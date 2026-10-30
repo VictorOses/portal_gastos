@@ -1,0 +1,727 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import { useState, useEffect, useMemo, lazy, Suspense } from 'react';
+import {
+  Wallet,
+  ChevronLeft,
+  ChevronRight,
+  LayoutDashboard,
+  CloudOff,
+  MonitorUp,
+  Loader2,
+  Plus,
+  SlidersHorizontal
+} from 'lucide-react';
+import { format, addMonths, subMonths } from 'date-fns';
+import { ptBR } from 'date-fns/locale';
+import { cn, formatCurrency, parseAmount } from './lib/utils';
+import { api, ApiError, configureApi, isMockApi } from './lib/api';
+import { downloadFile, readBrowserData } from './lib/backup';
+import { CATEGORIES, CATEGORY_ORDER } from './lib/categories';
+import { useLocalStorageState } from './hooks/useLocalStorageState';
+import { usePortalData } from './hooks/usePortalData';
+import { AppState, Category, CreditCard, Session, TransactionDraft } from './types';
+
+// Components
+import { BalanceSummary } from './components/BalanceSummary';
+import { Section } from './components/Section';
+import { CardsModal } from './components/CardsModal';
+import { TagsModal } from './components/TagsModal';
+import { SalaryModal } from './components/SalaryModal';
+import { DataModal, ImportOutcome } from './components/DataModal';
+import { LoginScreen } from './components/LoginScreen';
+import { SharedSummary } from './components/SharedSummary';
+import { NewTransactionModal } from './components/NewTransactionModal';
+import { UserMenu } from './components/UserMenu';
+import { SectionsModal } from './components/SectionsModal';
+import { SortableItem } from './components/SortableItem';
+import { Reorder } from 'motion/react';
+import { Toaster, toast } from 'sonner';
+
+// Charts (recharts) are only downloaded when the dashboard is opened
+const DashboardView = lazy(() => import('./components/DashboardView'));
+
+const AUTH_KEY = 'portal_gastos_auth';
+const LAST_BACKUP_KEY = 'portal_gastos_last_backup';
+const MIGRATED_KEY = 'portal_gastos_migrado_em';
+const OPEN_SECTIONS_KEY = 'portal_gastos_secoes_abertas';
+const HIDE_VALUES_KEY = 'portal_gastos_ocultar_valores';
+const SECTION_ORDER_KEY = 'portal_gastos_ordem_secoes';
+
+const isValidSession = (value: unknown): value is Session => {
+  const s = value as Session | null;
+  return !!s && typeof s.token === 'string' && !!s.user && new Date(s.expiresAt) > new Date();
+};
+
+export default function App() {
+  const [storedSession, setSession] = useLocalStorageState<Session | null>(AUTH_KEY, null);
+  const session = isValidSession(storedSession) ? storedSession : null;
+
+  // Token usado em todas as chamadas; 401 da API encerra a sessão
+  configureApi(session?.token ?? null, () => {
+    setSession(null);
+    toast.error('Sua sessão expirou. Entre novamente.');
+  });
+
+  return (
+    <>
+      {session ? (
+        <Portal session={session} onLogout={() => setSession(null)} />
+      ) : (
+        <LoginScreen
+          onAuthenticated={s => {
+            setSession(s);
+            toast.success(`Bem-vindo(a), ${s.user.name.split(' ')[0]}!`);
+          }}
+        />
+      )}
+      {/* No celular, sobe para não cobrir o botão de novo lançamento */}
+      <Toaster theme="dark" position="bottom-right" richColors closeButton mobileOffset={{ bottom: 88 }} />
+    </>
+  );
+}
+
+interface PortalProps {
+  session: Session;
+  onLogout: () => void;
+}
+
+function Portal({ session, onLogout }: PortalProps) {
+  const [currentView, setCurrentView] = useState<'home' | 'dashboard'>('home');
+  const [isCardsModalOpen, setIsCardsModalOpen] = useState(false);
+  const [isTagsModalOpen, setIsTagsModalOpen] = useState(false);
+  const [isSalaryModalOpen, setIsSalaryModalOpen] = useState(false);
+  const [isDataModalOpen, setIsDataModalOpen] = useState(false);
+  const [currentMonth, setCurrentMonth] = useState(new Date());
+  const [lastBackupAt, setLastBackupAt] = useLocalStorageState<string | null>(LAST_BACKUP_KEY, null);
+  const [migratedAt, setMigratedAt] = useLocalStorageState<string | null>(MIGRATED_KEY, null);
+  const [hideMigrationBanner, setHideMigrationBanner] = useState(false);
+  const [salaryDraft, setSalaryDraft] = useState('');
+  const [previousBalanceDraft, setPreviousBalanceDraft] = useState('');
+  const [isPreviousBalanceFocused, setIsPreviousBalanceFocused] = useState(false);
+  // Seções abertas (preferência deste navegador)
+  const [openSections, setOpenSections] = useLocalStorageState<Category[]>(OPEN_SECTIONS_KEY, []);
+  // Esconder valores em dinheiro (preferência deste navegador)
+  const [hideValues, setHideValues] = useLocalStorageState(HIDE_VALUES_KEY, false);
+  const [isSalaryFocused, setIsSalaryFocused] = useState(false);
+  // null = fechado; category null = o usuário escolhe no formulário
+  const [newTransaction, setNewTransaction] = useState<{ category: Category | null } | null>(null);
+  const [isSectionsModalOpen, setIsSectionsModalOpen] = useState(false);
+  // Ordem das seções (preferência deste navegador); categorias novas entram no fim
+  const [savedOrder, setSavedOrder] = useLocalStorageState<Category[]>(SECTION_ORDER_KEY, CATEGORY_ORDER);
+  const sectionOrder = [
+    ...savedOrder.filter(c => CATEGORY_ORDER.includes(c)),
+    ...CATEGORY_ORDER.filter(c => !savedOrder.includes(c)),
+  ];
+
+  const monthKey = format(currentMonth, 'yyyy-MM');
+  const data = usePortalData(session.token, monthKey, currentView === 'dashboard');
+  const { month, cards, tags } = data;
+
+  // Dados da versão antiga, salvos só neste navegador (lidos, nunca apagados)
+  const browserData = useMemo(readBrowserData, []);
+  const showMigrationBanner = !!browserData && !migratedAt && !hideMigrationBanner;
+
+  useEffect(() => {
+    setSalaryDraft(month?.salary ? String(month.salary) : '');
+  }, [month?.monthKey, month?.salary]);
+
+  useEffect(() => {
+    setPreviousBalanceDraft(month ? String(month.carryOverBalance) : '');
+  }, [month?.monthKey, month?.carryOverBalance]);
+
+  // Pede o salário ao abrir um mês que ainda não tem (exceto enquanto há dados do navegador para migrar)
+  const loadedMonthKey = month?.monthKey;
+  useEffect(() => {
+    if (!month || loadedMonthKey !== monthKey || month.salary !== 0 || showMigrationBanner) return;
+    // Delay slightly to allow the view to transition
+    const timer = setTimeout(() => setIsSalaryModalOpen(true), 500);
+    return () => clearTimeout(timer);
+  }, [loadedMonthKey]);
+
+  const addTransaction = async (category: Category, draft: TransactionDraft) => {
+    const updated = await data.addTransaction(monthKey, category, draft);
+    if (updated) toast.success(category === 'income' ? 'Entrada adicionada!' : 'Gasto adicionado!');
+    return !!updated;
+  };
+
+  const updateTransaction = async (id: string, draft: TransactionDraft) => {
+    const updated = await data.updateTransaction(monthKey, id, draft);
+    if (updated) toast.success('Registro atualizado!');
+    return !!updated;
+  };
+
+  const removeTransaction = async (id: string) => {
+    const removed = month?.transactions.find(t => t.id === id);
+    if (!removed) return;
+    // Guarda o mês: o "Desfazer" vale para ele mesmo se o usuário já tiver navegado
+    const key = monthKey;
+    if (!await data.removeTransaction(key, id)) return;
+
+    const { id: _id, category, ...draft } = removed;
+    toast('Registro removido', {
+      description: removed.description,
+      action: { label: 'Desfazer', onClick: () => void data.addTransaction(key, category, draft) },
+    });
+  };
+
+  const saveSalary = async (salary: number, previousBalance?: number) => {
+    const updated = await data.updateMonth(monthKey, { salary, previousBalance });
+    if (updated) toast.success('Salário atualizado!');
+    return !!updated;
+  };
+
+  const savePreviousBalance = async (previousBalance: number) => {
+    const updated = await data.updateMonth(monthKey, { previousBalance });
+    if (updated) toast.success('Saldo anterior atualizado!');
+    return !!updated;
+  };
+
+  const addTag = async (name: string) => {
+    const created = await data.addTag(name);
+    if (created) toast.success(`Tag "${created.name}" criada!`);
+    return created;
+  };
+
+  const renameTag = async (id: string, name: string) => {
+    const renamed = await data.renameTag(id, name);
+    if (renamed) toast.success('Tag renomeada!');
+    return !!renamed;
+  };
+
+  const removeTag = async (id: string) => {
+    const tag = tags.find(t => t.id === id);
+    if (!tag || !await data.removeTag(id)) return;
+    toast(`Tag "${tag.name}" excluída`, {
+      description: 'Os lançamentos que já a usam continuam com ela.',
+      action: { label: 'Desfazer', onClick: () => void data.restoreTag(id) },
+    });
+  };
+
+  const addCard = async (card: Omit<CreditCard, 'id'>) => {
+    const created = await data.addCard(card);
+    if (created) toast.success('Cartão cadastrado!');
+    return !!created;
+  };
+
+  // Seção escondida some da tela e para de contar no saldo a partir do mês exibido
+  const visibleCategories = sectionOrder.filter(c => !month?.hiddenCategories.includes(c));
+
+  /** Arrastar só mexe nas visíveis; as escondidas mantêm a posição relativa no fim */
+  const reorderVisible = (visible: Category[]) =>
+    setSavedOrder([...visible, ...sectionOrder.filter(c => !visible.includes(c))]);
+
+  /** Sobe/desce uma seção (alternativa ao arrasto, para teclado e leitor de tela) */
+  const moveSection = (category: Category, direction: -1 | 1) => {
+    const next = [...sectionOrder];
+    const index = next.indexOf(category);
+    const target = index + direction;
+    if (target < 0 || target >= next.length) return;
+    [next[index], next[target]] = [next[target], next[index]];
+    setSavedOrder(next);
+  };
+  const monthName = format(currentMonth, 'MMMM yyyy', { locale: ptBR });
+
+  const changeSectionVisibility = async (category: Category, visible: boolean) => {
+    const key = monthKey;
+    const updated = visible ? await data.showCategory(key, category) : await data.hideCategory(key, category);
+    if (!updated) return false;
+    const label = CATEGORIES[category].label;
+    if (visible) {
+      toast.success(`"${label}" voltou a aparecer e a contar no saldo.`);
+    } else {
+      toast(`"${label}" escondida`, {
+        description: `Não conta mais no saldo a partir de ${monthName}.`,
+        action: { label: 'Desfazer', onClick: () => void data.showCategory(key, category) },
+      });
+    }
+    return true;
+  };
+
+  const resetMonth = async () => {
+    const key = monthKey;
+    const updated = await data.resetMonth(key);
+    if (!updated) return false;
+    toast.success(`Dados de ${monthName} apagados.`, { description: 'O mês volta a ser gerado automaticamente a partir do mês anterior.' });
+    return true;
+  };
+
+  const removeCard = async (id: string) => {
+    const index = cards.findIndex(c => c.id === id);
+    if (index === -1 || !await data.removeCard(id)) return;
+    toast('Cartão removido', {
+      description: 'Os gastos já registrados não são afetados.',
+      action: { label: 'Desfazer', onClick: () => void data.restoreCard(id, index) },
+    });
+  };
+
+  const exportBackup = async () => {
+    try {
+      const backup = await api.exportBackup();
+      downloadFile(JSON.stringify(backup, null, 2), `portal-de-gastos-backup-${format(new Date(), 'yyyy-MM-dd')}.json`);
+      setLastBackupAt(new Date().toISOString());
+      toast.success('Backup baixado!', { description: 'Guarde o arquivo em um lugar seguro (ex.: Google Drive).' });
+    } catch (e) {
+      toast.error('Não foi possível gerar o backup', { description: e instanceof Error ? e.message : undefined });
+    }
+  };
+
+  const importData = async (state: AppState, replace: boolean): Promise<ImportOutcome> => {
+    try {
+      const result = await api.importBackup(state, replace);
+      if (state === browserData) setMigratedAt(new Date().toISOString());
+      setIsDataModalOpen(false);
+      data.reload();
+      const ignored = result.ignorados.length
+        ? ` ${result.ignorados.length} registro(s) inválido(s) ignorado(s): ${result.ignorados.slice(0, 3).join('; ')}${result.ignorados.length > 3 ? '…' : ''}`
+        : '';
+      toast.success('Dados importados!', {
+        description: `${result.meses} mês(es), ${result.lancamentos} lançamento(s) e ${result.cartoes} cartão(ões).${ignored}`,
+        duration: ignored ? 15000 : 5000,
+      });
+      return 'ok';
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) return 'conflict';
+      toast.error('Não foi possível importar', { description: e instanceof Error ? e.message : undefined });
+      return 'error';
+    }
+  };
+
+  const isShowingOtherMonth = !!month && month.monthKey !== monthKey;
+
+  const renderMain = () => {
+    if (data.loadError && (!month || isShowingOtherMonth)) {
+      return (
+        <div role="alert" className="bg-[#141414] border border-[#262626] rounded-3xl p-10 flex flex-col items-center text-center">
+          <div className="w-14 h-14 bg-rose-500/10 rounded-2xl flex items-center justify-center mb-4">
+            <CloudOff className="w-6 h-6 text-rose-400" aria-hidden="true" />
+          </div>
+          <h2 className="font-bold font-display text-lg">Não foi possível carregar seus dados</h2>
+          <p className="text-sm text-gray-400 mt-1 max-w-md">{data.loadError}</p>
+          <button
+            type="button"
+            onClick={data.reload}
+            className="mt-6 bg-yellow-400 hover:bg-yellow-300 text-black font-bold px-6 py-2.5 rounded-xl transition-colors"
+          >
+            Tentar novamente
+          </button>
+        </div>
+      );
+    }
+
+    if (!month) {
+      return (
+        <div role="status" className="flex flex-col items-center justify-center py-24 text-gray-400 gap-3">
+          <Loader2 className="w-8 h-8 animate-spin text-yellow-400" aria-hidden="true" />
+          <p className="text-sm">Carregando seus dados…</p>
+        </div>
+      );
+    }
+
+    if (currentView === 'dashboard') {
+      return (
+        <Suspense fallback={
+          <div className="bg-[#141414] border border-[#262626] rounded-3xl p-10 text-center text-sm text-gray-400" role="status">
+            Carregando gráficos…
+          </div>
+        }>
+          <DashboardView
+            totals={month.totals}
+            history={data.history ?? []}
+            insights={data.insights}
+            cards={cards}
+            cardUsage={month.cardUsage}
+          />
+        </Suspense>
+      );
+    }
+
+    const toggleSection = (category: Category) =>
+      setOpenSections(prev => prev.includes(category) ? prev.filter(c => c !== category) : [...prev, category]);
+
+    // Esconde o valor até o campo ganhar foco (clicar nele revela para editar)
+    const maskSalary = hideValues && !isSalaryFocused;
+    const salaryField = (
+      <div className="px-4 py-3 border-b border-[#262626]">
+        <label htmlFor="month-salary" className="block text-xs text-gray-400 mb-1">Salário do mês</label>
+        <div className="relative">
+          <input
+            id="month-salary"
+            type={maskSalary ? 'text' : 'number'}
+            inputMode="decimal"
+            min="0"
+            step="0.01"
+            className={cn(
+              "w-full bg-[#0a0a0a] border border-[#262626] rounded-xl px-4 py-2 text-emerald-400 font-bold focus:outline-none focus:border-emerald-500/50",
+              maskSalary && "text-transparent caret-transparent select-none",
+            )}
+            value={salaryDraft}
+            onChange={e => setSalaryDraft(e.target.value)}
+            onFocus={() => setIsSalaryFocused(true)}
+            onBlur={() => {
+              setIsSalaryFocused(false);
+              const value = salaryDraft ? parseAmount(salaryDraft) : 0;
+              if (isNaN(value) || value < 0) {
+                toast.error('Informe um salário válido.');
+                setSalaryDraft(month.salary ? String(month.salary) : '');
+              } else if (value !== month.salary) {
+                void saveSalary(value);
+              }
+            }}
+            onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()}
+            placeholder="R$ 0,00"
+          />
+          {maskSalary && (
+            <span className="absolute inset-0 flex items-center px-4 font-bold text-emerald-400 pointer-events-none">
+              ••••••
+            </span>
+          )}
+        </div>
+      </div>
+    );
+
+    // Mesma máscara de "esconder valores", agora para o saldo anterior
+    const maskPreviousBalance = hideValues && !isPreviousBalanceFocused;
+    const previousBalanceField = (
+      <div className="px-4 py-3 border-b border-[#262626]">
+        <label htmlFor="month-previous-balance" className="block text-xs text-gray-400 mb-1">
+          Quanto sobrou na conta no mês anterior
+          {month.carryOverBalanceInformed
+            ? <span className="text-gray-500"> (informado por você)</span>
+            : <span className="text-gray-500"> (estimado pelo app)</span>}
+        </label>
+        <div className="relative">
+          <input
+            id="month-previous-balance"
+            type={maskPreviousBalance ? 'text' : 'number'}
+            inputMode="decimal"
+            step="0.01"
+            className={cn(
+              "w-full bg-[#0a0a0a] border border-[#262626] rounded-xl px-4 py-2 text-emerald-400 font-bold focus:outline-none focus:border-emerald-500/50",
+              maskPreviousBalance && "text-transparent caret-transparent select-none",
+            )}
+            value={previousBalanceDraft}
+            onChange={e => setPreviousBalanceDraft(e.target.value)}
+            onFocus={() => setIsPreviousBalanceFocused(true)}
+            onBlur={() => {
+              setIsPreviousBalanceFocused(false);
+              const value = previousBalanceDraft ? parseAmount(previousBalanceDraft) : NaN;
+              if (isNaN(value)) {
+                toast.error('Informe um valor válido para o saldo anterior.');
+                setPreviousBalanceDraft(String(month.carryOverBalance));
+              } else if (value !== month.carryOverBalance) {
+                void savePreviousBalance(value);
+              }
+            }}
+            onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()}
+            placeholder="R$ 0,00"
+          />
+          {maskPreviousBalance && (
+            <span className="absolute inset-0 flex items-center px-4 font-bold text-emerald-400 pointer-events-none">
+              ••••••
+            </span>
+          )}
+        </div>
+      </div>
+    );
+
+    // Total, texto de apoio e conteúdo extra de cada seção
+    const sectionDetails = (category: Category) => {
+      if (category === 'income') {
+        return {
+          // Salário + entradas extras (a receita total inclui também o saldo anterior)
+          total: month.totals.income - month.carryOverBalance,
+          meta: `salário ${formatCurrency(month.salary)}`,
+          summary: <>{salaryField}{previousBalanceField}</>,
+        };
+      }
+      if (category === 'shared') {
+        return {
+          total: month.totals.shared,
+          meta: `sua parte ${formatCurrency(month.totals.sharedMine)}`,
+          summary: (
+            <SharedSummary
+              total={month.totals.shared}
+              mine={month.totals.sharedMine}
+              percent={month.sharedPercent}
+              onChangePercent={async sharedPercent => {
+                const updated = await data.updateMonth(monthKey, { sharedPercent });
+                if (updated) toast.success('Divisão dos compartilhados atualizada!');
+                return !!updated;
+              }}
+            />
+          ),
+        };
+      }
+      return { total: month.totals[category] };
+    };
+
+    return (
+      <>
+        <BalanceSummary
+          totals={month.totals}
+          carryOverBalance={month.carryOverBalance}
+          carryOverBalanceInformed={month.carryOverBalanceInformed}
+          targetReserve={month.targetReserve}
+          onChangeReserve={async targetReserve => {
+            if (await data.updateMonth(monthKey, { targetReserve })) toast.success('Reserva atualizada!');
+          }}
+          onChangeCarryOverBalance={savePreviousBalance}
+          hideValues={hideValues}
+          onToggleHideValues={() => setHideValues(v => !v)}
+        />
+
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <h2 className="text-sm font-bold text-gray-300 font-display mr-auto">Lançamentos</h2>
+            <button
+              type="button"
+              onClick={() => setIsSectionsModalOpen(true)}
+              className="flex items-center gap-2 min-h-[44px] px-3 rounded-xl text-sm text-gray-400 hover:text-white hover:bg-[#1a1a1a] transition-colors"
+            >
+              <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
+              Personalizar
+            </button>
+            {visibleCategories.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setNewTransaction({ category: null })}
+                className="hidden sm:flex items-center gap-2 bg-yellow-400 hover:bg-yellow-300 text-black text-sm font-bold px-4 py-2.5 rounded-xl transition-colors"
+              >
+                <Plus className="w-4 h-4" aria-hidden="true" />
+                Novo lançamento
+              </button>
+            )}
+          </div>
+
+          {visibleCategories.length === 0 && (
+            <div className="bg-[#141414] border border-[#262626] rounded-2xl p-8 text-center">
+              <p className="text-sm text-gray-300">Todas as seções estão escondidas neste mês.</p>
+              <button
+                type="button"
+                onClick={() => setIsSectionsModalOpen(true)}
+                className="mt-4 bg-yellow-400 hover:bg-yellow-300 text-black text-sm font-bold px-4 py-2.5 rounded-xl transition-colors"
+              >
+                Escolher seções
+              </button>
+            </div>
+          )}
+
+          <Reorder.Group as="div" axis="y" values={visibleCategories} onReorder={reorderVisible} className="space-y-3">
+          {visibleCategories.map(category => (
+            <div key={category}>
+            <SortableItem value={category} label={CATEGORIES[category].label}>
+              {handle => <Section
+                dragHandle={handle}
+                category={category}
+                items={month.transactions.filter(t => t.category === category)}
+                monthKey={month.monthKey}
+                cards={cards}
+                tags={tags}
+                onCreateTag={addTag}
+                {...sectionDetails(category)}
+                isOpen={openSections.includes(category)}
+                onToggle={() => toggleSection(category)}
+                onAddClick={() => setNewTransaction({ category })}
+                onUpdate={updateTransaction}
+                onRemove={removeTransaction}
+              />}
+            </SortableItem>
+            </div>
+          ))}
+          </Reorder.Group>
+        </div>
+
+        {/* Celular: botão fixo, sempre ao alcance do polegar */}
+        {visibleCategories.length > 0 && <button
+          type="button"
+          onClick={() => setNewTransaction({ category: null })}
+          aria-label="Novo lançamento"
+          className="sm:hidden fixed bottom-5 right-5 z-40 w-14 h-14 flex items-center justify-center bg-yellow-400 hover:bg-yellow-300 text-black rounded-2xl shadow-lg shadow-black/50 transition-colors"
+        >
+          <Plus className="w-6 h-6" aria-hidden="true" />
+        </button>}
+      </>
+    );
+  };
+
+  return (
+    <div className="min-h-screen bg-[#0a0a0a] text-white font-sans pb-20">
+      <header className="sticky top-0 z-50 bg-[#0a0a0a]/80 backdrop-blur-md border-b border-[#1a1a1a] px-4 py-3">
+        <div className="max-w-5xl mx-auto flex flex-wrap items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-3 mr-auto min-w-0">
+            <div className="w-10 h-10 bg-yellow-400 rounded-xl flex items-center justify-center shrink-0">
+              <Wallet className="text-black w-5 h-5" aria-hidden="true" />
+            </div>
+            <h1 className="font-bold text-lg leading-none font-display tracking-tight flex items-center gap-2">
+              <span className="hidden sm:inline">Portal de Gastos</span>
+              {isMockApi && (
+                <span
+                  title="Sem API: os dados ficam só neste navegador"
+                  className="text-[11px] font-bold uppercase tracking-wider text-sky-300 bg-sky-400/10 border border-sky-400/30 rounded-md px-1.5 py-0.5"
+                >
+                  Offline
+                </span>
+              )}
+            </h1>
+          </div>
+
+          <div className="order-last w-full sm:order-none sm:w-auto flex items-center justify-between bg-[#141414] border border-[#262626] rounded-xl p-1">
+            <button
+              onClick={() => setCurrentMonth(subMonths(currentMonth, 1))}
+              aria-label="Mês anterior"
+              className="w-11 h-11 flex items-center justify-center hover:bg-[#1a1a1a] rounded-lg transition-colors"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <span aria-live="polite" className="px-3 font-bold text-sm capitalize min-w-[130px] text-center">
+              {format(currentMonth, 'MMMM yyyy', { locale: ptBR })}
+            </span>
+            <button
+              onClick={() => setCurrentMonth(addMonths(currentMonth, 1))}
+              aria-label="Próximo mês"
+              className="w-11 h-11 flex items-center justify-center hover:bg-[#1a1a1a] rounded-lg transition-colors"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+
+          <nav aria-label="Navegação principal" className="flex items-center bg-[#141414] border border-[#262626] rounded-xl p-1 shrink-0">
+            <button
+              onClick={() => setCurrentView('home')}
+              aria-label="Início"
+              aria-current={currentView === 'home' ? 'page' : undefined}
+              className={cn(
+                "flex items-center gap-2 px-3 h-9 rounded-lg text-xs font-bold transition-all",
+                currentView === 'home' ? "bg-yellow-400 text-black" : "text-gray-400 hover:text-white"
+              )}
+            >
+              <Wallet className="w-4 h-4" aria-hidden="true" />
+              <span className="hidden min-[480px]:block">Início</span>
+            </button>
+            <button
+              onClick={() => setCurrentView('dashboard')}
+              aria-label="Dashboards"
+              aria-current={currentView === 'dashboard' ? 'page' : undefined}
+              className={cn(
+                "flex items-center gap-2 px-3 h-9 rounded-lg text-xs font-bold transition-all",
+                currentView === 'dashboard' ? "bg-yellow-400 text-black" : "text-gray-400 hover:text-white"
+              )}
+            >
+              <LayoutDashboard className="w-4 h-4" aria-hidden="true" />
+              <span className="hidden min-[480px]:block">Dashboards</span>
+            </button>
+          </nav>
+
+          <UserMenu
+            user={session.user}
+            onOpenCards={() => setIsCardsModalOpen(true)}
+            onOpenTags={() => setIsTagsModalOpen(true)}
+            onOpenBackup={() => setIsDataModalOpen(true)}
+            onLogout={onLogout}
+          />
+        </div>
+      </header>
+
+      <main className="max-w-5xl mx-auto p-4 md:p-6 space-y-6">
+        {showMigrationBanner && (
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-4 rounded-2xl border border-yellow-400/30 bg-yellow-400/5">
+            <MonitorUp className="w-5 h-5 text-yellow-400 shrink-0" aria-hidden="true" />
+            <p className="text-sm text-gray-300 flex-1">
+              Você tem <strong className="text-white">{Object.keys(browserData!.monthlyData).length} mês(es)</strong> salvos
+              só neste navegador, da versão anterior do app. Envie para sua conta para não perder nada.
+            </p>
+            <div className="flex gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsDataModalOpen(true)}
+                className="bg-yellow-400 hover:bg-yellow-300 text-black text-sm font-bold px-4 py-2 rounded-xl transition-colors"
+              >
+                Enviar para minha conta
+              </button>
+              <button
+                type="button"
+                onClick={() => setHideMigrationBanner(true)}
+                className="text-sm text-gray-400 hover:text-white px-3 py-2 rounded-xl transition-colors"
+              >
+                Agora não
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div
+          aria-busy={data.isFetchingMonth}
+          className={cn("space-y-6 transition-opacity", isShowingOtherMonth && "opacity-50 pointer-events-none")}
+        >
+          {renderMain()}
+        </div>
+      </main>
+
+      <TagsModal
+        isOpen={isTagsModalOpen}
+        onClose={() => setIsTagsModalOpen(false)}
+        tags={tags}
+        onAdd={async name => !!await addTag(name)}
+        onRename={renameTag}
+        onRemove={removeTag}
+      />
+
+      <CardsModal
+        isOpen={isCardsModalOpen}
+        onClose={() => setIsCardsModalOpen(false)}
+        cards={cards}
+        usage={month?.cardUsage ?? {}}
+        onAddCard={addCard}
+        onRemoveCard={removeCard}
+      />
+
+      <NewTransactionModal
+        isOpen={newTransaction !== null}
+        onClose={() => setNewTransaction(null)}
+        initialCategory={newTransaction?.category ?? null}
+        categories={visibleCategories}
+        monthKey={monthKey}
+        monthName={monthName}
+        cards={cards}
+        tags={tags}
+        onCreateTag={addTag}
+        onAdd={addTransaction}
+      />
+
+      <SectionsModal
+        isOpen={isSectionsModalOpen && !!month}
+        onClose={() => setIsSectionsModalOpen(false)}
+        monthName={monthName}
+        hidden={month?.hiddenCategories ?? []}
+        order={sectionOrder}
+        onMove={moveSection}
+        counts={Object.fromEntries(CATEGORY_ORDER.map(c => [c, month?.transactions.filter(t => t.category === c).length ?? 0])) as Record<Category, number>}
+        onChange={changeSectionVisibility}
+        monthSaved={month?.saved ?? false}
+        onResetMonth={resetMonth}
+      />
+
+      <SalaryModal
+        isOpen={isSalaryModalOpen}
+        onClose={() => setIsSalaryModalOpen(false)}
+        onSave={saveSalary}
+        monthName={format(currentMonth, 'MMMM yyyy', { locale: ptBR })}
+        estimatedPreviousBalance={month?.carryOverBalance}
+      />
+
+      <DataModal
+        isOpen={isDataModalOpen}
+        onClose={() => setIsDataModalOpen(false)}
+        onExport={exportBackup}
+        onImport={importData}
+        lastBackupAt={lastBackupAt}
+        browserData={browserData}
+        browserDataMigratedAt={migratedAt}
+      />
+    </div>
+  );
+}

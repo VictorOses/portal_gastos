@@ -1,0 +1,137 @@
+# Portal de Gastos — API
+
+API .NET 8 + PostgreSQL que guarda os dados do Portal de Gastos e concentra as regras de negócio
+(meses em cadeia, saldo herdado, parcelas, totais).
+
+## Estrutura
+
+| Projeto | Papel |
+|---|---|
+| `ApiPortalGastos` | Web API: controllers, JWT, Swagger, tratamento de erros |
+| `ApiPortalGastos.Application` | Serviços (casos de uso), DTOs e a regra de meses (`Financas/ResolvedorDeMeses.cs`) |
+| `ApiPortalGastos.Domain` | Entidades com validação (`Usuario`, `Cartao`, `MesFinanceiro`, `Lancamento`) |
+| `ApiPortalGastos.Infra.Data` | EF Core + PostgreSQL (Npgsql), mapeamentos, migrations, hash de senha (BCrypt) |
+| `ApiPortalGastos.IoC` | Registro de dependências |
+| `ApiPortalGastos.Tests` | Testes (xUnit) com banco em memória — não usam PostgreSQL |
+
+## Primeira vez
+
+Pré-requisitos: .NET SDK 8+ e PostgreSQL rodando (local, Docker, ou um banco gerenciado como o do Render).
+
+```bash
+cd api
+
+# 1. Ferramentas locais (dotnet-ef)
+dotnet tool restore
+
+# 2. Connection string — fica fora do projeto (user-secrets), nunca no appsettings
+cd ApiPortalGastos
+dotnet user-secrets set "ConnectionStrings:PortalGastos" "Host=localhost;Port=5432;Database=portal_gastos;Username=postgres;Password=SUA_SENHA"
+cd ..
+
+# 3. Cria o banco e as tabelas (o banco "portal_gastos" precisa já existir no servidor Postgres)
+dotnet ef database update -p ApiPortalGastos.Infra.Data -s ApiPortalGastos
+```
+
+> Prefere rodar o SQL na mão (ex.: psql, pgAdmin)? O script equivalente está em `sql/001_inicial.sql`
+> (crie o banco antes com `CREATE DATABASE portal_gastos;`).
+
+## Rodar
+
+Junto com o front, na raiz do projeto: `pnpm dev`. Só a API:
+
+```bash
+cd api/ApiPortalGastos
+dotnet run
+```
+
+- API: http://localhost:5117
+- Swagger (documentação e testes das rotas): http://localhost:5117/swagger
+- O front (`web/`) repassa `/api` para essa porta.
+
+## Testes
+
+```bash
+cd api
+dotnet test
+```
+
+(ou `pnpm test` na raiz)
+
+## Configuração
+
+| Chave | Onde | Observação |
+|---|---|---|
+| `ConnectionStrings:PortalGastos` | user-secrets / variável de ambiente | Obrigatória |
+| `Jwt:Chave` | `appsettings.Development.json` (só dev) | **Em produção**, defina por variável de ambiente (`Jwt__Chave`), com 32+ caracteres aleatórios |
+| `Jwt:ExpiracaoHoras` | `appsettings.json` | Padrão: 24 h |
+| `Cors:Origens` | `appsettings.json` | Origens do front que podem chamar a API diretamente |
+
+## Deploy (Render)
+
+Ver `render.yaml` na raiz do repositório (Blueprint: API via Docker + Postgres gerenciado + front como static site).
+Pontos importantes:
+
+- A connection string que o Render injeta (`ConnectionStrings__PortalGastos`) vem no formato URI
+  (`postgres://usuario:senha@host/banco`); `PostgresConfig.ParaFormatoNpgsql` converte automaticamente
+  para o formato que o Npgsql espera — nenhuma ação manual necessária.
+- `Jwt__Chave` é gerada automaticamente pelo Render (`generateValue: true`); não reaproveite a chave de
+  desenvolvimento (`appsettings.Development.json`) em produção.
+- `Cors__Origens__0` precisa ser definida manualmente no painel do Render com a URL do front, depois que
+  ela existir (referência circular: o front só existe depois do primeiro deploy).
+- As migrations **não** são aplicadas automaticamente no deploy — depois de criar o banco no Render, rode
+  você mesmo `dotnet ef database update` apontando a connection string externa do banco (disponível no
+  painel do Render), ou aplique o `sql/001_inicial.sql` direto via `psql`.
+- `/swagger` fica desabilitado fora de `Development` (não exposto em produção).
+
+## Rotas
+
+Todas exceto `registrar` e `login` exigem `Authorization: Bearer <token>`. Erros vêm como
+ProblemDetails com a mensagem em português no campo `detail`.
+
+| Método | Rota | O quê |
+|---|---|---|
+| POST | `/api/auth/registrar` | Cria conta e devolve o token |
+| POST | `/api/auth/login` | Devolve o token |
+| GET | `/api/auth/eu` | Usuário logado |
+| GET/POST | `/api/cartoes` | Lista / cria cartão |
+| PUT/DELETE | `/api/cartoes/{id}` | Edita / exclui (exclusão lógica) |
+| POST | `/api/cartoes/{id}/restaurar` | Desfaz a exclusão |
+| GET/POST | `/api/tags` | Lista (inclusive excluídas, `ativa: false`) / cria tag |
+| PUT/DELETE | `/api/tags/{id}` | Renomeia / exclui (exclusão lógica) |
+| POST | `/api/tags/{id}/restaurar` | Desfaz a exclusão |
+| GET/PATCH | `/api/meses/{yyyy-MM}` | Mês calculado / altera salário, reserva, % compartilhado e saldo anterior informado |
+| DELETE | `/api/meses/{yyyy-MM}` | Apaga o que foi salvo no mês (salário, reserva, saldo anterior informado e lançamentos); ele volta a ser derivado automaticamente do mês anterior |
+| POST | `/api/meses/{yyyy-MM}/lancamentos` | Novo lançamento |
+| PUT/DELETE | `/api/meses/{yyyy-MM}/lancamentos/{id}` | Edita / exclui lançamento |
+| PUT/DELETE | `/api/meses/{yyyy-MM}/categorias-ocultas/{Categoria}` | Esconde a categoria a partir do mês / mostra de novo |
+| GET | `/api/meses/{yyyy-MM}/insights` | Tendência, categoria que mais mudou, gasto por tag, maiores lançamentos, projeção e evolução por categoria |
+| GET | `/api/historico?ate=yyyy-MM&quantidade=6` | Entradas, gastos e saldo dos últimos meses |
+| GET | `/api/backup` | Exporta tudo (mesmo formato do backup do front) |
+| POST | `/api/backup?substituir=false` | Importa um backup (409 se a conta já tiver dados e `substituir` for false) |
+
+## Regras de negócio
+
+Ver `ApiPortalGastos.Application/Financas/ResolvedorDeMeses.cs`:
+
+- Mês **nunca editado** não existe no banco: é derivado do anterior (gastos fixos e parcelas em aberto
+  copiados, reserva herdada), em cadeia até o primeiro mês salvo. Na primeira alteração ele é gravado,
+  mantendo os mesmos IDs que o front já recebeu.
+- **Saldo anterior** é sempre recalculado = menor entre (salário + entradas − gastos do mês anterior) e a
+  reserva desejada dele. Editar um mês passado atualiza os seguintes. O usuário pode **informar** esse valor
+  manualmente (`saldoAnteriorInformado` no PATCH), substituindo o cálculo automático só para aquele mês.
+- **Gastos compartilhados** (categoria `Compartilhado`): no saldo entra só a parte do usuário
+  (`percentualCompartilhado` do mês, padrão 60%, herdado pelos meses seguintes). No uso do cartão conta o valor cheio.
+  Compartilhados marcados como `recorrente` são copiados para o mês seguinte (até serem desmarcados).
+- **Lançamento agrupado**: envie `itens` (descrição, valor, data) e o valor do lançamento vira a soma deles.
+  Funciona em qualquer categoria; grupos não podem ser parcelados.
+- Crédito exige cartão; só crédito pode ser parcelado; data do lançamento precisa estar no mês.
+- Cartão excluído vira inativo (os lançamentos antigos continuam apontando para ele).
+- **Tags**: cada usuário tem as suas (conta nova começa com `Tag.Sugestoes`); nomes únicos entre as ativas (sem diferenciar
+  maiúsculas), até 30 caracteres. Cada lançamento tem no máximo uma (`tagId`) e cada item de grupo pode ter a sua (vazio =
+  vale a do grupo). Só tags ativas do próprio usuário podem ser escolhidas; manter a que o lançamento já tinha é sempre
+  permitido. Excluir = inativar. Tags são copiadas junto nos meses derivados e vão no backup (`tags`). Não mudam nenhum cálculo.
+- **Categoria escondida** (`categorias_ocultas`, uma por usuário e categoria): a partir do mês escolhido, os lançamentos
+  dela continuam salvos (e copiados para os meses seguintes), mas não contam nos totais, no saldo, no histórico nem no uso
+  dos cartões. Meses anteriores não mudam. Mostrar de novo apaga o registro: volta a contar em todos os meses.
+  Não faz parte do backup.

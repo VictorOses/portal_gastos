@@ -1,0 +1,20 @@
+{
+  "name": "portal-de-gastos",
+  "private": true,
+  "description": "Scripts para rodar o front (web/) e a API (api/) juntos",
+  "scripts": {
+    "install:all": "pnpm install && pnpm --dir web install && cd api && dotnet tool restore",
+    "dev": "concurrently --names api,web --prefix-colors magenta,yellow \"pnpm dev:api\" \"pnpm dev:web\"",
+    "dev:demo": "concurrently --names api,web --prefix-colors magenta,yellow \"pnpm dev:api:demo\" \"pnpm dev:web\"",
+    "dev:mock": "pnpm --dir web dev:mock",
+    "dev:api": "dotnet run --project api/ApiPortalGastos",
+    "dev:api:demo": "dotnet run --project api/ApiPortalGastos -- --ModoDemo=true",
+    "dev:web": "pnpm --dir web dev",
+    "build": "pnpm --dir web build && dotnet build api/ApiPortalGastos.sln",
+    "lint": "pnpm --dir web lint",
+    "test": "dotnet test api/ApiPortalGastos.sln"
+  },
+  "devDependencies": {
+    "concurrently": "9.2.1"
+  }
+}

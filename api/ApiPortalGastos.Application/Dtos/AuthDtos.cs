@@ -1,0 +1,22 @@
+using System.ComponentModel.DataAnnotations;
+using ApiPortalGastos.Domain.Entidades;
+
+namespace ApiPortalGastos.Application.Dtos;
+
+public sealed record RegistrarRequest(
+    [Required(ErrorMessage = "Informe seu nome.")] string Nome,
+    [Required(ErrorMessage = "Informe seu e-mail.")] string Email,
+    [Required(ErrorMessage = "Informe uma senha.")]
+    [StringLength(100, MinimumLength = 6, ErrorMessage = "A senha deve ter entre 6 e 100 caracteres.")]
+    string Senha);
+
+public sealed record LoginRequest(
+    [Required(ErrorMessage = "Informe seu e-mail.")] string Email,
+    [Required(ErrorMessage = "Informe sua senha.")] string Senha);
+
+public sealed record UsuarioDto(Guid Id, string Nome, string Email)
+{
+    public static UsuarioDto De(Usuario u) => new(u.Id, u.Nome, u.Email);
+}
+
+public sealed record AuthResponse(string Token, DateTime ExpiraEm, UsuarioDto Usuario);

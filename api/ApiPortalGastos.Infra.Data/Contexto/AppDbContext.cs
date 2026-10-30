@@ -1,0 +1,26 @@
+using ApiPortalGastos.Application.Abstracoes;
+using ApiPortalGastos.Domain.Entidades;
+using Microsoft.EntityFrameworkCore;
+
+namespace ApiPortalGastos.Infra.Data.Contexto;
+
+public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options), IAppDbContext
+{
+    public DbSet<Usuario> Usuarios => Set<Usuario>();
+    public DbSet<Cartao> Cartoes => Set<Cartao>();
+    public DbSet<MesFinanceiro> Meses => Set<MesFinanceiro>();
+    public DbSet<Lancamento> Lancamentos => Set<Lancamento>();
+    public DbSet<CategoriaOculta> CategoriasOcultas => Set<CategoriaOculta>();
+    public DbSet<Tag> Tags => Set<Tag>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
+    }
+
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        // Valores em reais com centavos
+        configurationBuilder.Properties<decimal>().HavePrecision(12, 2);
+    }
+}

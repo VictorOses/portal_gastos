@@ -1,0 +1,110 @@
+using ApiPortalGastos.Domain.Entidades;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace ApiPortalGastos.Infra.Data.Configuracoes;
+
+// Os IDs são gerados pelo domínio (Guid), nunca pelo banco. Sem ValueGeneratedNever o EF trataria
+// um lançamento novo adicionado à coleção de um mês já salvo como "existente" e tentaria um UPDATE.
+
+public class UsuarioConfiguracao : IEntityTypeConfiguration<Usuario>
+{
+    public void Configure(EntityTypeBuilder<Usuario> builder)
+    {
+        builder.ToTable("usuarios");
+        builder.HasKey(u => u.Id);
+        builder.Property(u => u.Id).ValueGeneratedNever();
+        builder.Property(u => u.Nome).HasMaxLength(Usuario.NomeTamanhoMaximo).IsRequired();
+        builder.Property(u => u.Email).HasMaxLength(Usuario.EmailTamanhoMaximo).IsRequired();
+        builder.Property(u => u.SenhaHash).HasMaxLength(100).IsRequired();
+        builder.HasIndex(u => u.Email).IsUnique();
+    }
+}
+
+public class CartaoConfiguracao : IEntityTypeConfiguration<Cartao>
+{
+    public void Configure(EntityTypeBuilder<Cartao> builder)
+    {
+        builder.ToTable("cartoes");
+        builder.HasKey(c => c.Id);
+        builder.Property(c => c.Id).ValueGeneratedNever();
+        builder.Property(c => c.Nome).HasMaxLength(Cartao.NomeTamanhoMaximo).IsRequired();
+        builder.HasOne<Usuario>().WithMany().HasForeignKey(c => c.UsuarioId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(c => new { c.UsuarioId, c.Ativo });
+    }
+}
+
+public class MesFinanceiroConfiguracao : IEntityTypeConfiguration<MesFinanceiro>
+{
+    public void Configure(EntityTypeBuilder<MesFinanceiro> builder)
+    {
+        builder.ToTable("meses");
+        builder.HasKey(m => m.Id);
+        builder.Property(m => m.Id).ValueGeneratedNever();
+        builder.Property(m => m.Competencia).HasColumnType("char(7)").IsRequired();
+        builder.Property(m => m.PercentualCompartilhado).HasPrecision(5, 2);
+        builder.HasOne<Usuario>().WithMany().HasForeignKey(m => m.UsuarioId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(m => new { m.UsuarioId, m.Competencia }).IsUnique();
+
+        builder.HasMany(m => m.Lancamentos).WithOne().HasForeignKey(l => l.MesId).OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(m => m.Lancamentos).UsePropertyAccessMode(PropertyAccessMode.Field);
+    }
+}
+
+public class LancamentoConfiguracao : IEntityTypeConfiguration<Lancamento>
+{
+    public void Configure(EntityTypeBuilder<Lancamento> builder)
+    {
+        builder.ToTable("lancamentos");
+        builder.HasKey(l => l.Id);
+        builder.Property(l => l.Id).ValueGeneratedNever();
+        builder.Property(l => l.Descricao).HasMaxLength(Lancamento.DescricaoTamanhoMaximo).IsRequired();
+        builder.Property(l => l.Categoria).HasConversion<int>();
+        builder.Ignore(l => l.EhGasto);
+        builder.Ignore(l => l.TemParcelaSeguinte);
+        // Cartões e tags nunca são apagados fisicamente pelo app (só inativados)
+        builder.HasOne<Cartao>().WithMany().HasForeignKey(l => l.CartaoId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Tag>().WithMany().HasForeignKey(l => l.TagId).OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasMany(l => l.Itens).WithOne().HasForeignKey(i => i.LancamentoId).OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(l => l.Itens).UsePropertyAccessMode(PropertyAccessMode.Field);
+    }
+}
+
+public class ItemLancamentoConfiguracao : IEntityTypeConfiguration<ItemLancamento>
+{
+    public void Configure(EntityTypeBuilder<ItemLancamento> builder)
+    {
+        builder.ToTable("itens_lancamento");
+        builder.HasKey(i => i.Id);
+        builder.Property(i => i.Id).ValueGeneratedNever();
+        builder.Property(i => i.Descricao).HasMaxLength(Lancamento.DescricaoTamanhoMaximo).IsRequired();
+        builder.HasOne<Tag>().WithMany().HasForeignKey(i => i.TagId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public class TagConfiguracao : IEntityTypeConfiguration<Tag>
+{
+    public void Configure(EntityTypeBuilder<Tag> builder)
+    {
+        builder.ToTable("tags");
+        builder.HasKey(t => t.Id);
+        builder.Property(t => t.Id).ValueGeneratedNever();
+        builder.Property(t => t.Nome).HasMaxLength(Tag.NomeTamanhoMaximo).IsRequired();
+        builder.HasOne<Usuario>().WithMany().HasForeignKey(t => t.UsuarioId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(t => new { t.UsuarioId, t.Ativa });
+    }
+}
+
+public class CategoriaOcultaConfiguracao : IEntityTypeConfiguration<CategoriaOculta>
+{
+    public void Configure(EntityTypeBuilder<CategoriaOculta> builder)
+    {
+        builder.ToTable("categorias_ocultas");
+        // Uma linha por categoria escondida de cada usuário
+        builder.HasKey(c => new { c.UsuarioId, c.Categoria });
+        builder.Property(c => c.Categoria).HasConversion<int>();
+        builder.Property(c => c.APartirDe).HasColumnType("char(7)").IsRequired();
+        builder.HasOne<Usuario>().WithMany().HasForeignKey(c => c.UsuarioId).OnDelete(DeleteBehavior.Cascade);
+    }
+}

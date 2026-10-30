@@ -1,0 +1,38 @@
+databases:
+  - name: portal-gastos-db
+    plan: free
+    postgresMajorVersion: "16"
+
+services:
+  - type: web
+    name: portal-gastos-api
+    runtime: docker
+    dockerfilePath: ./api/Dockerfile
+    dockerContext: ./api
+    plan: free
+    healthCheckPath: /api/info
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: ConnectionStrings__PortalGastos
+        fromDatabase:
+          name: portal-gastos-db
+          property: connectionString
+      - key: Jwt__Chave
+        generateValue: true
+      - key: Cors__Origens__0
+        sync: false # defina com a URL do front depois que ela existir (ex.: https://portal-gastos.onrender.com)
+
+  - type: web
+    name: portal-gastos-web
+    runtime: static
+    rootDir: web
+    buildCommand: npm install -g pnpm && pnpm install && pnpm build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_URL
+        sync: false # defina com a URL da API + /api (ex.: https://portal-gastos-api.onrender.com/api)
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

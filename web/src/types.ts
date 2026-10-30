@@ -1,0 +1,194 @@
+/** shared = gasto dividido com outra pessoa (no saldo entra só a sua parte) */
+export type Category = 'fixed' | 'credit' | 'pix' | 'extra' | 'income' | 'shared';
+
+/** Item de um lançamento agrupado (ex.: cada corrida dentro de "Uber") */
+export interface TransactionItem {
+  id: string;
+  description: string;
+  value: number;
+  date: string; // yyyy-MM-dd
+  /** Tag própria do item (vazio = vale a tag do grupo) */
+  tagId?: string;
+}
+
+export interface Transaction {
+  id: string;
+  description: string;
+  /** Em lançamentos agrupados, é a soma dos itens */
+  value: number;
+  date: string; // yyyy-MM-dd
+  category: Category;
+  cardId?: string;
+  totalInstallments?: number;
+  currentInstallment?: number;
+  /** Preenchido = lançamento agrupado */
+  items?: TransactionItem[];
+  /** Só compartilhados: é copiado para os próximos meses */
+  recurring?: boolean;
+  /** Tag que classifica a compra (no máximo uma) */
+  tagId?: string;
+}
+
+// Campos preenchidos no formulário de um lançamento
+export type TransactionDraft = Pick<Transaction, 'description' | 'value' | 'date' | 'cardId' | 'totalInstallments' | 'currentInstallment' | 'recurring' | 'tagId'> & {
+  items?: Omit<TransactionItem, 'id'>[];
+};
+
+/** Marcador criado pelo usuário (ex.: Mercado, Transporte) */
+export interface Tag {
+  id: string;
+  name: string;
+  /** false = excluída: só aparece nos lançamentos antigos, não pode ser escolhida */
+  active: boolean;
+}
+
+export interface CreditCard {
+  id: string;
+  name: string;
+  limit: number;
+  closingDay: number;
+}
+
+export interface Totals {
+  income: number;
+  fixed: number;
+  credit: number;
+  pix: number;
+  extra: number;
+  /** Total dos compartilhados (valor cheio) */
+  shared: number;
+  /** Sua parte nos compartilhados — é o que entra em expenses */
+  sharedMine: number;
+  expenses: number;
+  balance: number;
+}
+
+/** Mês já calculado pela API (saldo anterior, totais, meses derivados) */
+export interface MonthView {
+  monthKey: string; // yyyy-MM
+  saved: boolean; // false = mês ainda não editado, derivado do anterior
+  salary: number;
+  targetReserve: number;
+  /** Sua parte (0–100%) nos gastos compartilhados */
+  sharedPercent: number;
+  carryOverBalance: number;
+  /** true = carryOverBalance foi digitado pelo usuário; false = calculado automaticamente */
+  carryOverBalanceInformed: boolean;
+  totals: Totals;
+  transactions: Transaction[];
+  cardUsage: Record<string, number>;
+  /** Categorias escondidas neste mês: os lançamentos vêm na lista, mas não contam nos totais */
+  hiddenCategories: Category[];
+}
+
+/** Campos do mês que podem ser alterados (os ausentes ficam como estão) */
+export interface MonthChanges {
+  salary?: number;
+  targetReserve?: number;
+  sharedPercent?: number;
+  /** Quanto sobrou na conta no mês anterior; substitui o cálculo automático */
+  previousBalance?: number;
+}
+
+export interface HistoryPoint {
+  monthKey: string;
+  income: number;
+  expenses: number;
+  balance: number;
+}
+
+/** "alta" | "baixa" | "estavel" */
+export type Direcao = 'alta' | 'baixa' | 'estavel';
+
+export interface Tendencia {
+  gastosAtual: number;
+  mediaAnterior: number;
+  /** null = sem base de comparação */
+  percentualVariacao: number | null;
+  direcao: Direcao;
+}
+
+/** Categorias de gasto consideradas para a variação (compartilhado = só a parte do usuário) */
+export type CategoriaGasto = 'fixed' | 'credit' | 'pix' | 'extra' | 'shared';
+
+export interface CategoriaVariacao {
+  categoria: CategoriaGasto;
+  valorAtual: number;
+  mediaAnterior: number;
+  /** null = categoria nova, sem base de comparação */
+  percentualVariacao: number | null;
+}
+
+export interface GastoPorTag {
+  /** undefined = lançamentos sem tag */
+  tagId?: string;
+  tagNome: string;
+  valor: number;
+  percentual: number;
+}
+
+export interface MaiorGasto {
+  descricao: string;
+  categoria: CategoriaGasto | 'income';
+  valor: number;
+  data: string;
+}
+
+export interface ProjecaoMes {
+  diasPassados: number;
+  diasNoMes: number;
+  gastosAteAgora: number;
+  gastosProjetados: number;
+  saldoProjetado: number;
+}
+
+export interface MesCategoria {
+  monthKey: string;
+  fixed: number;
+  credit: number;
+  pix: number;
+  extra: number;
+  shared: number;
+}
+
+export interface Insights {
+  mesesComparados: number;
+  tendencia: Tendencia | null;
+  categoriasVariacao: CategoriaVariacao[];
+  gastosPorTag: GastoPorTag[];
+  maioresGastos: MaiorGasto[];
+  /** null fora do mês corrente de verdade */
+  projecao: ProjecaoMes | null;
+  evolucaoPorCategoria: MesCategoria[];
+}
+
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+}
+
+export interface Session {
+  token: string;
+  expiresAt: string;
+  user: User;
+}
+
+// ---------- Formato antigo (localStorage / arquivo de backup) ----------
+
+export interface MonthlyData {
+  month: string; // YYYY-MM
+  salary: number;
+  carryOverBalance: number;
+  targetReserve: number;
+  /** Ausente em backups antigos (= 60%) */
+  sharedPercent?: number;
+  transactions: Transaction[];
+}
+
+export interface AppState {
+  cards: CreditCard[];
+  /** Ausente em backups antigos */
+  tags?: { id: string; name: string; active?: boolean }[];
+  monthlyData: Record<string, MonthlyData>;
+}

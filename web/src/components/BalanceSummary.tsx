@@ -1,0 +1,191 @@
+import { useState } from 'react';
+import { Pencil, CheckCircle2, AlertCircle, AlertTriangle, Eye, EyeOff } from 'lucide-react';
+import { cn, formatCurrency, parseAmount } from '../lib/utils';
+import { Totals } from '../types';
+
+/** Faixas de cor do "Disponível para guardar" */
+const AVAILABLE_HIGH = 2000;
+const AVAILABLE_MEDIUM = 1000;
+
+interface BalanceSummaryProps {
+  totals: Totals;
+  carryOverBalance: number;
+  /** true = o saldo anterior foi digitado pelo usuário; false = calculado automaticamente */
+  carryOverBalanceInformed: boolean;
+  targetReserve: number;
+  onChangeReserve: (value: number) => void;
+  onChangeCarryOverBalance: (value: number) => void;
+  /** Esconde os valores em dinheiro (ex.: olhando a tela perto de alguém) */
+  hideValues: boolean;
+  onToggleHideValues: () => void;
+}
+
+/** Destaque do mês: "Disponível para guardar" em evidência, demais números em segundo plano */
+export function BalanceSummary({
+  totals, carryOverBalance, carryOverBalanceInformed, targetReserve, onChangeReserve, onChangeCarryOverBalance, hideValues, onToggleHideValues,
+}: BalanceSummaryProps) {
+  const [isEditingReserve, setIsEditingReserve] = useState(false);
+  const [reserveDraft, setReserveDraft] = useState('');
+  const [isEditingCarryOver, setIsEditingCarryOver] = useState(false);
+  const [carryOverDraft, setCarryOverDraft] = useState('');
+
+  const spentPercent = (totals.expenses / (totals.income || 1)) * 100;
+  const available = Math.max(0, totals.balance - targetReserve);
+
+  // Esconde o valor, mas nunca o rótulo nem o ícone — a tela continua legível sobre o que é cada número
+  const mask = (value: number) => (hideValues ? '••••••' : formatCurrency(value));
+
+  // Status mediante o "Disponível para guardar": verde ≥ 2k, amarelo entre 1k e 2k, vermelho < 1k
+  const status = available >= AVAILABLE_HIGH
+    ? { level: 'alta' as const, label: 'Sobra alta para guardar', icon: CheckCircle2, text: 'text-emerald-300', bg: 'bg-emerald-500/10', bar: 'bg-emerald-500', border: 'border-emerald-500/20' }
+    : available >= AVAILABLE_MEDIUM
+    ? { level: 'media' as const, label: 'Sobra média para guardar', icon: AlertCircle, text: 'text-yellow-300', bg: 'bg-yellow-500/10', bar: 'bg-yellow-500', border: 'border-yellow-500/20' }
+    : { level: 'baixa' as const, label: 'Sobra baixa para guardar', icon: AlertTriangle, text: 'text-rose-300', bg: 'bg-rose-500/10', bar: 'bg-rose-500', border: 'border-rose-500/25' };
+  const StatusIcon = status.icon;
+
+  const startEditingReserve = () => {
+    setReserveDraft(String(targetReserve));
+    setIsEditingReserve(true);
+  };
+
+  const commitReserve = () => {
+    setIsEditingReserve(false);
+    const parsed = parseAmount(reserveDraft);
+    const next = isNaN(parsed) || parsed < 0 ? 0 : parsed;
+    if (next !== targetReserve) onChangeReserve(next);
+  };
+
+  const startEditingCarryOver = () => {
+    setCarryOverDraft(String(carryOverBalance));
+    setIsEditingCarryOver(true);
+  };
+
+  const commitCarryOver = () => {
+    setIsEditingCarryOver(false);
+    const parsed = parseAmount(carryOverDraft);
+    const next = isNaN(parsed) ? carryOverBalance : parsed;
+    if (next !== carryOverBalance) onChangeCarryOverBalance(next);
+  };
+
+  return (
+    <section
+      aria-labelledby="balance-title"
+      className={cn("bg-[#141414] border rounded-2xl p-4 md:p-5 space-y-4", status.border)}
+    >
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2">
+            <h2 id="balance-title" className="text-xs font-bold text-gray-400 uppercase tracking-widest font-display">Disponível para guardar</h2>
+            <button
+              type="button"
+              onClick={onToggleHideValues}
+              aria-label={hideValues ? 'Mostrar valores' : 'Esconder valores'}
+              title={hideValues ? 'Mostrar valores' : 'Esconder valores'}
+              className="p-1 -m-1 rounded-md text-gray-500 hover:text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-yellow-400/60"
+            >
+              {hideValues ? <EyeOff className="w-3.5 h-3.5" aria-hidden="true" /> : <Eye className="w-3.5 h-3.5" aria-hidden="true" />}
+            </button>
+          </div>
+          <p className={cn("text-2xl md:text-3xl font-semibold font-display tracking-tight tabular-nums mt-1", status.text)}>
+            {mask(available)}
+          </p>
+          <p className={cn("text-sm text-gray-400 mt-0.5", totals.balance < 0 && !hideValues && "text-rose-400")}>
+            Saldo do mês: {mask(totals.balance)}
+          </p>
+        </div>
+        <p className={cn(
+          "inline-flex items-center gap-2 self-start sm:self-auto text-sm font-medium px-3 py-1.5 rounded-full",
+          status.bg, status.text
+        )}>
+          <StatusIcon className="w-4 h-4" aria-hidden="true" />
+          {status.label}
+        </p>
+      </div>
+
+      <div className="space-y-2">
+        <div className="h-2 bg-[#262626] rounded-full overflow-hidden" aria-hidden="true">
+          <div
+            className={cn("h-full rounded-full transition-all", status.bar)}
+            style={{ width: `${Math.min(Math.max(spentPercent, 0), 100)}%` }}
+          />
+        </div>
+        <p className="text-xs text-gray-400">
+          Você gastou <strong className="text-gray-200">{spentPercent.toFixed(1)}%</strong> da receita
+        </p>
+      </div>
+
+      <dl className="grid grid-cols-2 md:grid-cols-3 gap-x-4 gap-y-4 pt-4 border-t border-[#262626]">
+        <div>
+          <dt className="text-xs text-gray-400">Receita</dt>
+          <dd className="font-bold font-display tabular-nums text-emerald-400">{mask(totals.income)}</dd>
+          <dd className="text-[11px] text-gray-400" id="carry-over-label">
+            {isEditingCarryOver ? (
+              <span className="inline-flex items-center gap-1">
+                inclui
+                <input
+                  autoFocus
+                  inputMode="decimal"
+                  aria-labelledby="carry-over-label"
+                  className="w-20 font-bold bg-transparent border-b border-yellow-400 focus:outline-none text-gray-200"
+                  value={carryOverDraft}
+                  onChange={e => setCarryOverDraft(e.target.value)}
+                  onBlur={commitCarryOver}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter') e.currentTarget.blur();
+                    if (e.key === 'Escape') setIsEditingCarryOver(false);
+                  }}
+                />
+                do mês anterior
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={startEditingCarryOver}
+                aria-label={`Editar quanto sobrou no mês anterior (${formatCurrency(carryOverBalance)}, ${carryOverBalanceInformed ? 'informado por você' : 'estimado pelo app'})`}
+                className="group inline-flex items-center gap-1 hover:text-yellow-400 transition-colors rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-yellow-400/60"
+              >
+                inclui {mask(carryOverBalance)} do mês anterior
+                {!carryOverBalanceInformed && <span className="italic">(estimado)</span>}
+                <Pencil className="w-3 h-3 text-gray-500 group-hover:text-yellow-400 transition-colors" aria-hidden="true" />
+              </button>
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-xs text-gray-400">Gastos</dt>
+          <dd className="font-bold font-display tabular-nums">{mask(totals.expenses)}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-gray-400" id="reserve-label">Quanto deixar em conta</dt>
+          <dd>
+            {isEditingReserve ? (
+              <input
+                autoFocus
+                inputMode="decimal"
+                aria-labelledby="reserve-label"
+                className="w-full max-w-[140px] font-bold font-display bg-transparent border-b border-yellow-400 focus:outline-none"
+                value={reserveDraft}
+                onChange={e => setReserveDraft(e.target.value)}
+                onBlur={commitReserve}
+                onKeyDown={e => {
+                  if (e.key === 'Enter') e.currentTarget.blur();
+                  if (e.key === 'Escape') setIsEditingReserve(false);
+                }}
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={startEditingReserve}
+                aria-label={`Editar quanto deixar em conta (${formatCurrency(targetReserve)})`}
+                className="group inline-flex items-center gap-1.5 font-bold font-display tabular-nums hover:text-yellow-400 transition-colors rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-yellow-400/60"
+              >
+                {mask(targetReserve)}
+                <Pencil className="w-3.5 h-3.5 text-gray-500 group-hover:text-yellow-400 transition-colors" aria-hidden="true" />
+              </button>
+            )}
+          </dd>
+        </div>
+      </dl>
+    </section>
+  );
+}

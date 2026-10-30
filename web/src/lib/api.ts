@@ -1,0 +1,310 @@
+import { AppState, Category, CategoriaGasto, CreditCard, Direcao, GastoPorTag, HistoryPoint, Insights, MaiorGasto, MesCategoria, MonthChanges, MonthView, Session, Tag, Transaction, TransactionDraft } from '../types';
+import { ApiError, ImportResult } from './apiError';
+import { createMockApi } from './mockApi';
+
+export { ApiError } from './apiError';
+export type { ImportResult } from './apiError';
+
+// Em desenvolvimento o Vite repassa /api para a API .NET (ver vite.config.ts).
+// Em produção, o front e a API ficam em domínios diferentes (ex.: Render), então a URL completa
+// vem da variável de build VITE_API_URL (ex.: https://portal-gastos-api.onrender.com/api).
+const BASE_URL = import.meta.env.VITE_API_URL || '/api';
+
+const OFFLINE_MESSAGE = 'Não foi possível conectar à API. Verifique se ela está rodando (dotnet run em api/ApiPortalGastos).';
+
+/** "pnpm dev:mock": o front simula a API no próprio navegador (ver mockApi.ts) */
+export const isMockApi = import.meta.env.MODE === 'mock';
+
+let authToken: string | null = null;
+let onUnauthorized: (() => void) | null = null;
+
+export function configureApi(token: string | null, handleUnauthorized: () => void) {
+  authToken = token;
+  onUnauthorized = handleUnauthorized;
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${BASE_URL}${path}`, {
+      method,
+      headers: {
+        ...(body !== undefined && { 'Content-Type': 'application/json' }),
+        ...(authToken && { Authorization: `Bearer ${authToken}` }),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new ApiError(0, OFFLINE_MESSAGE);
+  }
+
+  if (response.status === 401 && authToken) onUnauthorized?.();
+
+  if (!response.ok) {
+    const problem = await response.json().catch(() => null) as { detail?: string; title?: string } | null;
+    // Sem corpo JSON e erro 5xx = o proxy do Vite não alcançou a API
+    if (!problem && response.status >= 500) throw new ApiError(response.status, OFFLINE_MESSAGE);
+    throw new ApiError(response.status, problem?.detail ?? problem?.title ?? `Erro ${response.status}`);
+  }
+
+  return response.status === 204 ? (undefined as T) : response.json();
+}
+
+// ---------- Mapeamento API (português) <-> front ----------
+
+const CATEGORY_TO_API: Record<Category, string> = {
+  fixed: 'GastoFixo',
+  credit: 'CartaoCredito',
+  pix: 'Pix',
+  extra: 'GastoExtra',
+  income: 'Receita',
+  shared: 'Compartilhado',
+};
+const CATEGORY_FROM_API = Object.fromEntries(
+  Object.entries(CATEGORY_TO_API).map(([front, api]) => [api, front]),
+) as Record<string, Category>;
+
+interface UsuarioDto { id: string; nome: string; email: string }
+interface AuthResponse { token: string; expiraEm: string; usuario: UsuarioDto }
+interface CartaoDto { id: string; nome: string; limite: number; diaFechamento: number }
+interface TagDto { id: string; nome: string; ativa: boolean }
+interface LancamentoDto {
+  id: string;
+  categoria: string;
+  descricao: string;
+  valor: number;
+  data: string;
+  cartaoId: string | null;
+  parcelaAtual: number | null;
+  totalParcelas: number | null;
+  itens: { id: string; descricao: string; valor: number; data: string; tagId: string | null }[];
+  recorrente: boolean;
+  tagId: string | null;
+}
+interface MesDto {
+  competencia: string;
+  salvo: boolean;
+  salario: number;
+  reservaDesejada: number;
+  percentualCompartilhado: number;
+  saldoAnterior: number;
+  saldoAnteriorInformado: boolean;
+  totais: {
+    receita: number; fixos: number; cartao: number; pix: number; extras: number;
+    compartilhados: number; minhaParteCompartilhados: number; gastos: number; saldo: number;
+  };
+  lancamentos: LancamentoDto[];
+  usoCartoes: Record<string, number>;
+  categoriasOcultas: string[];
+}
+interface HistoricoItemDto { competencia: string; entradas: number; gastos: number; saldoFinal: number }
+interface TendenciaDto { gastosAtual: number; mediaAnterior: number; percentualVariacao: number | null; direcao: string }
+interface CategoriaVariacaoDto { categoria: string; valorAtual: number; mediaAnterior: number; percentualVariacao: number | null }
+interface GastoPorTagDto { tagId: string | null; tagNome: string; valor: number; percentual: number }
+interface MaiorGastoDto { descricao: string; categoria: string; valor: number; data: string }
+interface ProjecaoMesDto { diasPassados: number; diasNoMes: number; gastosAteAgora: number; gastosProjetados: number; saldoProjetado: number }
+interface MesCategoriaDto { competencia: string; fixos: number; cartao: number; pix: number; extras: number; compartilhados: number }
+interface InsightsDto {
+  mesesComparados: number;
+  tendencia: TendenciaDto | null;
+  categoriasVariacao: CategoriaVariacaoDto[];
+  gastosPorTag: GastoPorTagDto[];
+  maioresGastos: MaiorGastoDto[];
+  projecao: ProjecaoMesDto | null;
+  evolucaoPorCategoria: MesCategoriaDto[];
+}
+
+const toSession = (r: AuthResponse): Session => ({
+  token: r.token,
+  expiresAt: r.expiraEm,
+  user: { id: r.usuario.id, name: r.usuario.nome, email: r.usuario.email },
+});
+
+const toCard = (c: CartaoDto): CreditCard => ({ id: c.id, name: c.nome, limit: c.limite, closingDay: c.diaFechamento });
+
+const toTag = (t: TagDto): Tag => ({ id: t.id, name: t.nome, active: t.ativa });
+
+const toTransaction = (l: LancamentoDto): Transaction => ({
+  id: l.id,
+  category: CATEGORY_FROM_API[l.categoria],
+  description: l.descricao,
+  value: l.valor,
+  date: l.data,
+  cardId: l.cartaoId ?? undefined,
+  currentInstallment: l.parcelaAtual ?? undefined,
+  totalInstallments: l.totalParcelas ?? undefined,
+  items: l.itens.length > 0
+    ? l.itens.map(i => ({ id: i.id, description: i.descricao, value: i.valor, date: i.data, tagId: i.tagId ?? undefined }))
+    : undefined,
+  recurring: l.recorrente || undefined,
+  tagId: l.tagId ?? undefined,
+});
+
+const toMonth = (m: MesDto): MonthView => ({
+  monthKey: m.competencia,
+  saved: m.salvo,
+  salary: m.salario,
+  targetReserve: m.reservaDesejada,
+  sharedPercent: m.percentualCompartilhado,
+  carryOverBalance: m.saldoAnterior,
+  carryOverBalanceInformed: m.saldoAnteriorInformado,
+  totals: {
+    income: m.totais.receita,
+    fixed: m.totais.fixos,
+    credit: m.totais.cartao,
+    pix: m.totais.pix,
+    extra: m.totais.extras,
+    shared: m.totais.compartilhados,
+    sharedMine: m.totais.minhaParteCompartilhados,
+    expenses: m.totais.gastos,
+    balance: m.totais.saldo,
+  },
+  transactions: m.lancamentos.map(toTransaction),
+  cardUsage: m.usoCartoes,
+  hiddenCategories: m.categoriasOcultas.map(c => CATEGORY_FROM_API[c]).filter(Boolean),
+});
+
+const toMesCategoria = (m: MesCategoriaDto): MesCategoria => ({
+  monthKey: m.competencia,
+  fixed: m.fixos,
+  credit: m.cartao,
+  pix: m.pix,
+  extra: m.extras,
+  shared: m.compartilhados,
+});
+
+const toInsights = (i: InsightsDto): Insights => ({
+  mesesComparados: i.mesesComparados,
+  tendencia: i.tendencia && {
+    gastosAtual: i.tendencia.gastosAtual,
+    mediaAnterior: i.tendencia.mediaAnterior,
+    percentualVariacao: i.tendencia.percentualVariacao,
+    direcao: i.tendencia.direcao as Direcao,
+  },
+  categoriasVariacao: i.categoriasVariacao.map(c => ({
+    categoria: CATEGORY_FROM_API[c.categoria] as CategoriaGasto,
+    valorAtual: c.valorAtual,
+    mediaAnterior: c.mediaAnterior,
+    percentualVariacao: c.percentualVariacao,
+  })),
+  gastosPorTag: i.gastosPorTag.map((g): GastoPorTag => ({
+    tagId: g.tagId ?? undefined,
+    tagNome: g.tagNome,
+    valor: g.valor,
+    percentual: g.percentual,
+  })),
+  maioresGastos: i.maioresGastos.map((g): MaiorGasto => ({
+    descricao: g.descricao,
+    categoria: CATEGORY_FROM_API[g.categoria] as MaiorGasto['categoria'],
+    valor: g.valor,
+    data: g.data,
+  })),
+  projecao: i.projecao,
+  evolucaoPorCategoria: i.evolucaoPorCategoria.map(toMesCategoria),
+});
+
+const fromDraft = (draft: TransactionDraft) => ({
+  descricao: draft.description,
+  valor: draft.value,
+  data: draft.date,
+  cartaoId: draft.cardId ?? null,
+  parcelaAtual: draft.currentInstallment ?? null,
+  totalParcelas: draft.totalInstallments ?? null,
+  itens: draft.items?.map(i => ({ descricao: i.description, valor: i.value, data: i.date, tagId: i.tagId ?? null })) ?? null,
+  recorrente: draft.recurring ?? false,
+  tagId: draft.tagId ?? null,
+});
+
+// ---------- Endpoints ----------
+
+const httpApi = {
+  /** Usuário de teste, se a API estiver em modo demonstração (senão null) */
+  getDemoCredentials: async (): Promise<{ email: string; password: string } | null> => {
+    try {
+      const info = await request<{ modoDemo: boolean; credenciaisDemo: { email: string; senha: string } | null }>('GET', '/info');
+      return info.credenciaisDemo ? { email: info.credenciaisDemo.email, password: info.credenciaisDemo.senha } : null;
+    } catch {
+      return null;
+    }
+  },
+
+  login: async (email: string, senha: string) =>
+    toSession(await request<AuthResponse>('POST', '/auth/login', { email, senha })),
+
+  register: async (nome: string, email: string, senha: string) =>
+    toSession(await request<AuthResponse>('POST', '/auth/registrar', { nome, email, senha })),
+
+  getCards: async () => (await request<CartaoDto[]>('GET', '/cartoes')).map(toCard),
+
+  createCard: async (card: Omit<CreditCard, 'id'>) =>
+    toCard(await request<CartaoDto>('POST', '/cartoes', { nome: card.name, limite: card.limit, diaFechamento: card.closingDay })),
+
+  deleteCard: (id: string) => request<void>('DELETE', `/cartoes/${id}`),
+
+  restoreCard: async (id: string) => toCard(await request<CartaoDto>('POST', `/cartoes/${id}/restaurar`)),
+
+  /** Todas as tags, inclusive as excluídas (active = false), em ordem alfabética */
+  getTags: async () => (await request<TagDto[]>('GET', '/tags')).map(toTag),
+
+  createTag: async (name: string) => toTag(await request<TagDto>('POST', '/tags', { nome: name })),
+
+  renameTag: async (id: string, name: string) => toTag(await request<TagDto>('PUT', `/tags/${id}`, { nome: name })),
+
+  deleteTag: (id: string) => request<void>('DELETE', `/tags/${id}`),
+
+  restoreTag: async (id: string) => toTag(await request<TagDto>('POST', `/tags/${id}/restaurar`)),
+
+  getMonth: async (monthKey: string) => toMonth(await request<MesDto>('GET', `/meses/${monthKey}`)),
+
+  updateMonth: async (monthKey: string, changes: MonthChanges) =>
+    toMonth(await request<MesDto>('PATCH', `/meses/${monthKey}`, {
+      salario: changes.salary ?? null,
+      reservaDesejada: changes.targetReserve ?? null,
+      percentualCompartilhado: changes.sharedPercent ?? null,
+      saldoAnteriorInformado: changes.previousBalance ?? null,
+    })),
+
+  addTransaction: async (monthKey: string, category: Category, draft: TransactionDraft) =>
+    toMonth(await request<MesDto>('POST', `/meses/${monthKey}/lancamentos`, { categoria: CATEGORY_TO_API[category], ...fromDraft(draft) })),
+
+  updateTransaction: async (monthKey: string, id: string, draft: TransactionDraft) =>
+    toMonth(await request<MesDto>('PUT', `/meses/${monthKey}/lancamentos/${id}`, fromDraft(draft))),
+
+  deleteTransaction: async (monthKey: string, id: string) =>
+    toMonth(await request<MesDto>('DELETE', `/meses/${monthKey}/lancamentos/${id}`)),
+
+  /** Esconde a categoria a partir deste mês (os lançamentos ficam salvos, mas param de contar) */
+  hideCategory: async (monthKey: string, category: Category) =>
+    toMonth(await request<MesDto>('PUT', `/meses/${monthKey}/categorias-ocultas/${CATEGORY_TO_API[category]}`)),
+
+  /** Mostra a categoria de novo (volta a contar em todos os meses) */
+  showCategory: async (monthKey: string, category: Category) =>
+    toMonth(await request<MesDto>('DELETE', `/meses/${monthKey}/categorias-ocultas/${CATEGORY_TO_API[category]}`)),
+
+  /** Apaga o que foi salvo neste mês: ele volta a ser derivado automaticamente do mês anterior */
+  resetMonth: async (monthKey: string) => toMonth(await request<MesDto>('DELETE', `/meses/${monthKey}`)),
+
+  /** Tendência, categoria que mais mudou, gasto por tag, maiores lançamentos, projeção e evolução por categoria */
+  getInsights: async (monthKey: string) => toInsights(await request<InsightsDto>('GET', `/meses/${monthKey}/insights`)),
+
+  getHistory: async (untilMonthKey: string, count = 6): Promise<HistoryPoint[]> =>
+    (await request<HistoricoItemDto[]>('GET', `/historico?ate=${untilMonthKey}&quantidade=${count}`)).map(h => ({
+      monthKey: h.competencia,
+      income: h.entradas,
+      expenses: h.gastos,
+      balance: h.saldoFinal,
+    })),
+
+  /** Mesmo formato do backup .json do front */
+  exportBackup: () => request<unknown>('GET', '/backup'),
+
+  /** Sem `replace`, a API recusa (409) se a conta já tiver dados */
+  importBackup: (state: AppState, replace: boolean) =>
+    request<ImportResult>('POST', `/backup?substituir=${replace}`, { app: 'portal-de-gastos', version: 1, data: state }),
+};
+
+export type PortalApi = typeof httpApi;
+
+export const api: PortalApi = isMockApi
+  ? createMockApi(() => authToken, () => onUnauthorized?.())
+  : httpApi;

@@ -1,0 +1,23 @@
+# Dependências e builds do front
+node_modules/
+build/
+dist/
+coverage/
+
+# Builds e arquivos locais da API (.NET) — ver também api/.gitignore
+bin/
+obj/
+.vs/
+*.user
+
+# Sistema / logs
+.DS_Store
+*.log
+
+# Segredos e configurações locais
+.env*
+!.env.example
+appsettings.*.local.json
+
+# Instruções locais do Claude (privadas)
+CLAUDE.local.md
