@@ -27,7 +27,7 @@ services:
     name: portal-gastos-web
     runtime: static
     rootDir: web
-    buildCommand: npm install -g pnpm && pnpm install && pnpm build
+    buildCommand: npx pnpm@9 install && npx pnpm@9 build
     staticPublishPath: dist
     envVars:
       - key: VITE_API_URL
