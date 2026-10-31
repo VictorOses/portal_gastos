@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using ApiPortalGastos.Infra.Data.Contexto;
@@ -42,7 +41,7 @@ public class ApiHttpTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         var auth = await resposta.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(email, auth.GetProperty("usuario").GetProperty("email").GetString());
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.GetProperty("token").GetString());
+        // O token vem num cookie httpOnly (Set-Cookie); o HttpClient de teste reenvia automaticamente.
         return client;
     }
 

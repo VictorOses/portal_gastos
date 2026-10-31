@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
 using ApiPortalGastos.Application.Abstracoes;
 using ApiPortalGastos.Infra.Data.Contexto;
 using ApiPortalGastos.Infra.Data.Demo;
@@ -8,6 +9,7 @@ using ApiPortalGastos.Seguranca;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 
@@ -39,8 +41,35 @@ builder.Services
             ValidateLifetime = true,
             ClockSkew = TimeSpan.FromMinutes(1),
         };
+        // O token vem de um cookie httpOnly (não fica acessível via JavaScript); o header
+        // Authorization continua funcionando também (ex.: Swagger, chamadas diretas).
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                if (string.IsNullOrEmpty(context.Token) && context.Request.Cookies.TryGetValue(CookieDeAutenticacao.Nome, out var token))
+                {
+                    context.Token = token;
+                }
+                return Task.CompletedTask;
+            },
+        };
     });
 builder.Services.AddAuthorization();
+
+// ---------- Rate limiting (login/registro): freia tentativas repetidas de senha ----------
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("auth", httpContext => RateLimitPartition.GetFixedWindowLimiter(
+        partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "desconhecido",
+        factory: _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 10,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+        }));
+});
 
 // ---------- MVC / JSON / erros ----------
 builder.Services
@@ -65,9 +94,11 @@ builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<TratadorDeExcecoes>();
 
 // ---------- CORS (o front em dev usa o proxy do Vite, mas também pode chamar direto) ----------
+// AllowCredentials é necessário para o cookie de autenticação atravessar domínios diferentes
+// (front e API em hosts separados em produção); por isso as origens não podem ser "*".
 var origensPermitidas = builder.Configuration.GetSection("Cors:Origens").Get<string[]>() ?? ["http://localhost:3000"];
 builder.Services.AddCors(options =>
-    options.AddDefaultPolicy(policy => policy.WithOrigins(origensPermitidas).AllowAnyMethod().AllowAnyHeader()));
+    options.AddDefaultPolicy(policy => policy.WithOrigins(origensPermitidas).AllowAnyMethod().AllowAnyHeader().AllowCredentials()));
 
 // ---------- Swagger ----------
 builder.Services.AddEndpointsApiExplorer();
@@ -77,7 +108,7 @@ builder.Services.AddSwaggerGen(c =>
     c.IncludeXmlComments(Path.Combine(AppContext.BaseDirectory, "ApiPortalGastos.xml"));
     c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
-        Description = "Cole o token retornado por /api/auth/login",
+        Description = "A sessão normalmente vai por cookie httpOnly (automático); use este campo só para testar com um token obtido manualmente.",
         Name = "Authorization",
         In = ParameterLocation.Header,
         Type = SecuritySchemeType.Http,
@@ -138,6 +169,7 @@ else
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapControllers();
 

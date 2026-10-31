@@ -169,7 +169,8 @@ export interface User {
 }
 
 export interface Session {
-  token: string;
+  /** Só usado no modo mock (offline); na API real o token fica num cookie httpOnly, nunca aqui. */
+  token?: string;
   expiresAt: string;
   user: User;
 }

@@ -53,14 +53,15 @@ const SECTION_ORDER_KEY = 'portal_gastos_ordem_secoes';
 
 const isValidSession = (value: unknown): value is Session => {
   const s = value as Session | null;
-  return !!s && typeof s.token === 'string' && !!s.user && new Date(s.expiresAt) > new Date();
+  return !!s && !!s.user && new Date(s.expiresAt) > new Date();
 };
 
 export default function App() {
   const [storedSession, setSession] = useLocalStorageState<Session | null>(AUTH_KEY, null);
   const session = isValidSession(storedSession) ? storedSession : null;
 
-  // Token usado em todas as chamadas; 401 da API encerra a sessão
+  // No modo mock, identifica o usuário simulado; na API real a sessão vai por cookie httpOnly.
+  // Em ambos os casos, um 401 inesperado da API encerra a sessão.
   configureApi(session?.token ?? null, () => {
     setSession(null);
     toast.error('Sua sessão expirou. Entre novamente.');
@@ -69,7 +70,13 @@ export default function App() {
   return (
     <>
       {session ? (
-        <Portal session={session} onLogout={() => setSession(null)} />
+        <Portal
+          session={session}
+          onLogout={() => {
+            setSession(null);
+            api.logout().catch(() => {}); // já desloga localmente mesmo se a chamada falhar
+          }}
+        />
       ) : (
         <LoginScreen
           onAuthenticated={s => {
@@ -118,7 +125,7 @@ function Portal({ session, onLogout }: PortalProps) {
   ];
 
   const monthKey = format(currentMonth, 'yyyy-MM');
-  const data = usePortalData(session.token, monthKey, currentView === 'dashboard');
+  const data = usePortalData(session.user.id, monthKey, currentView === 'dashboard');
   const { month, cards, tags } = data;
 
   // Dados da versão antiga, salvos só neste navegador (lidos, nunca apagados)

@@ -687,6 +687,11 @@ export function createMockApi(getToken: () => string | null, onUnauthorized: () 
       return toSession(user);
     },
 
+    /** No modo mock não há cookie de verdade; o front descarta a sessão guardada localmente. */
+    logout: async () => {
+      await delay();
+    },
+
     getCards: () => withUser(data =>
       data.cards.filter(c => c.active).sort((a, b) => a.createdAt - b.createdAt).map(publicCard)),
 

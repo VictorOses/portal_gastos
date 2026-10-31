@@ -20,3 +20,6 @@ public sealed record UsuarioDto(Guid Id, string Nome, string Email)
 }
 
 public sealed record AuthResponse(string Token, DateTime ExpiraEm, UsuarioDto Usuario);
+
+/// <summary>Devolvida ao front: sem o token (ele vai num cookie httpOnly, nunca no corpo da resposta).</summary>
+public sealed record SessaoDto(DateTime ExpiraEm, UsuarioDto Usuario);

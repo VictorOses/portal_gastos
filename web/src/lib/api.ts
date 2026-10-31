@@ -15,30 +15,33 @@ const OFFLINE_MESSAGE = 'Não foi possível conectar à API. Verifique se ela es
 /** "pnpm dev:mock": o front simula a API no próprio navegador (ver mockApi.ts) */
 export const isMockApi = import.meta.env.MODE === 'mock';
 
-let authToken: string | null = null;
+// Token do modo mock (offline) — na API real a sessão vai num cookie httpOnly, nunca aqui;
+// mantido só para o mockApi.ts encontrar o "usuário logado" na simulação local.
+let mockToken: string | null = null;
 let onUnauthorized: (() => void) | null = null;
 
 export function configureApi(token: string | null, handleUnauthorized: () => void) {
-  authToken = token;
+  mockToken = token;
   onUnauthorized = handleUnauthorized;
 }
+
+const AUTH_PATHS_SEM_SESSAO = ['/auth/login', '/auth/registrar'];
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${BASE_URL}${path}`, {
       method,
-      headers: {
-        ...(body !== undefined && { 'Content-Type': 'application/json' }),
-        ...(authToken && { Authorization: `Bearer ${authToken}` }),
-      },
+      credentials: 'include', // envia/recebe o cookie httpOnly de sessão (front e API em domínios diferentes em produção)
+      headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch {
     throw new ApiError(0, OFFLINE_MESSAGE);
   }
 
-  if (response.status === 401 && authToken) onUnauthorized?.();
+  // Login/registro devolvendo 401/400 é credencial errada, não sessão expirada — não desloga.
+  if (response.status === 401 && !AUTH_PATHS_SEM_SESSAO.includes(path)) onUnauthorized?.();
 
   if (!response.ok) {
     const problem = await response.json().catch(() => null) as { detail?: string; title?: string } | null;
@@ -65,7 +68,7 @@ const CATEGORY_FROM_API = Object.fromEntries(
 ) as Record<string, Category>;
 
 interface UsuarioDto { id: string; nome: string; email: string }
-interface AuthResponse { token: string; expiraEm: string; usuario: UsuarioDto }
+interface AuthResponse { expiraEm: string; usuario: UsuarioDto }
 interface CartaoDto { id: string; nome: string; limite: number; diaFechamento: number }
 interface TagDto { id: string; nome: string; ativa: boolean }
 interface LancamentoDto {
@@ -115,7 +118,6 @@ interface InsightsDto {
 }
 
 const toSession = (r: AuthResponse): Session => ({
-  token: r.token,
   expiresAt: r.expiraEm,
   user: { id: r.usuario.id, name: r.usuario.nome, email: r.usuario.email },
 });
@@ -234,6 +236,9 @@ const httpApi = {
   register: async (nome: string, email: string, senha: string) =>
     toSession(await request<AuthResponse>('POST', '/auth/registrar', { nome, email, senha })),
 
+  /** Apaga o cookie httpOnly de sessão no servidor. */
+  logout: () => request<void>('POST', '/auth/logout'),
+
   getCards: async () => (await request<CartaoDto[]>('GET', '/cartoes')).map(toCard),
 
   createCard: async (card: Omit<CreditCard, 'id'>) =>
@@ -306,5 +311,5 @@ const httpApi = {
 export type PortalApi = typeof httpApi;
 
 export const api: PortalApi = isMockApi
-  ? createMockApi(() => authToken, () => onUnauthorized?.())
+  ? createMockApi(() => mockToken, () => onUnauthorized?.())
   : httpApi;

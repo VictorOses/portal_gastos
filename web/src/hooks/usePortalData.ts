@@ -10,7 +10,7 @@ const errorMessage = (e: unknown) => (e instanceof Error ? e.message : 'Erro ine
  * Toda alteração devolve o mês recalculado pela API, que substitui o que está na tela.
  * As operações retornam o resultado (ou null em caso de erro, já avisado com toast).
  */
-export function usePortalData(token: string | null, monthKey: string, withHistory: boolean) {
+export function usePortalData(userId: string | null, monthKey: string, withHistory: boolean) {
   const [cards, setCards] = useState<CreditCard[]>([]);
   const [tags, setTags] = useState<Tag[]>([]);
   const [month, setMonth] = useState<MonthView | null>(null);
@@ -31,13 +31,13 @@ export function usePortalData(token: string | null, monthKey: string, withHistor
   }, []);
 
   useEffect(() => {
-    if (!token) return;
+    if (!userId) return;
     api.getCards().then(setCards).catch(e => setLoadError(errorMessage(e)));
     api.getTags().then(setTags).catch(e => setLoadError(errorMessage(e)));
-  }, [token, reloadCount]);
+  }, [userId, reloadCount]);
 
   useEffect(() => {
-    if (!token) return;
+    if (!userId) return;
     let cancelled = false;
     setIsFetchingMonth(true);
     api.getMonth(monthKey)
@@ -51,11 +51,11 @@ export function usePortalData(token: string | null, monthKey: string, withHistor
     return () => {
       cancelled = true;
     };
-  }, [token, monthKey, reloadCount]);
+  }, [userId, monthKey, reloadCount]);
 
   // Recarrega histórico e insights quando o mês exibido muda (navegação ou alteração)
   useEffect(() => {
-    if (!token || !withHistory || !month) return;
+    if (!userId || !withHistory || !month) return;
     let cancelled = false;
     api.getHistory(month.monthKey)
       .then(h => !cancelled && setHistory(h))
@@ -66,7 +66,7 @@ export function usePortalData(token: string | null, monthKey: string, withHistor
     return () => {
       cancelled = true;
     };
-  }, [token, withHistory, month]);
+  }, [userId, withHistory, month]);
 
   const run = useCallback(async <T,>(action: () => Promise<T>): Promise<T | null> => {
     try {
