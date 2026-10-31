@@ -69,7 +69,13 @@ dotnet test
 
 ## Deploy (Render)
 
-Ver `render.yaml` na raiz do repositório (Blueprint: API via Docker + Postgres gerenciado + front como static site).
+Ver `render.yaml` na raiz do repositório (Blueprint: um único serviço Docker + Postgres gerenciado).
+A própria API serve o front: o `Dockerfile` builda o `web/` (Vite) e copia `dist/` para `wwwroot/`
+dentro da imagem; `Program.cs` serve esses arquivos (`UseStaticFiles` + `MapFallbackToFile` para as
+rotas da SPA) no mesmo domínio e porta da API. **Front e API no mesmo domínio é proposital**: hospedar
+em subdomínios diferentes do Render faz o cookie de sessão virar cookie de terceiros, bloqueado pelo
+Safari/iOS (e cada vez mais por outros navegadores) mesmo com `SameSite=None; Secure` configurado certo.
+
 Pontos importantes:
 
 - A connection string que o Render injeta (`ConnectionStrings__PortalGastos`) vem no formato URI
@@ -77,8 +83,10 @@ Pontos importantes:
   para o formato que o Npgsql espera — nenhuma ação manual necessária.
 - `Jwt__Chave` é gerada automaticamente pelo Render (`generateValue: true`); não reaproveite a chave de
   desenvolvimento (`appsettings.Development.json`) em produção.
-- `Cors__Origens__0` precisa ser definida manualmente no painel do Render com a URL do front, depois que
-  ela existir (referência circular: o front só existe depois do primeiro deploy).
+- `VITE_API_URL` **não é usada** nesse deploy (front e API são a mesma origem; `api.ts` usa `/api`
+  relativo). Só define essa variável se um dia o front voltar a ser hospedado separado.
+- `Cors:Origens` continua existindo para desenvolvimento/testes diretos, mas não é mais necessária em
+  produção (mesma origem não aciona CORS).
 - As migrations **não** são aplicadas automaticamente no deploy — depois de criar o banco no Render, rode
   você mesmo `dotnet ef database update` apontando a connection string externa do banco (disponível no
   painel do Render), ou aplique o `sql/001_inicial.sql` direto via `psql`.

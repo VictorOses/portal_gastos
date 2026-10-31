@@ -4,11 +4,14 @@ databases:
     postgresMajorVersion: "16"
 
 services:
+  # Serviço único: a própria API serve o front (arquivos estáticos do build do Vite em wwwroot/).
+  # Front e API no mesmo domínio evita o bloqueio de cookie de terceiros do Safari/iOS entre
+  # subdomínios diferentes do onrender.com.
   - type: web
-    name: portal-gastos-api
+    name: portal-gastos
     runtime: docker
     dockerfilePath: ./api/Dockerfile
-    dockerContext: ./api
+    dockerContext: .
     plan: free
     healthCheckPath: /api/info
     envVars:
@@ -20,19 +23,3 @@ services:
           property: connectionString
       - key: Jwt__Chave
         generateValue: true
-      - key: Cors__Origens__0
-        sync: false # defina com a URL do front depois que ela existir (ex.: https://portal-gastos.onrender.com)
-
-  - type: web
-    name: portal-gastos-web
-    runtime: static
-    rootDir: web
-    buildCommand: npx pnpm@9 install && npx pnpm@9 build
-    staticPublishPath: dist
-    envVars:
-      - key: VITE_API_URL
-        sync: false # defina com a URL da API + /api (ex.: https://portal-gastos-api.onrender.com/api)
-    routes:
-      - type: rewrite
-        source: /*
-        destination: /index.html

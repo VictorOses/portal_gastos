@@ -173,6 +173,14 @@ app.UseRateLimiter();
 
 app.MapControllers();
 
+// Arquivos do front (web/dist, copiados para wwwroot/ no build do Docker). Mesma origem da API,
+// então o cookie de sessão não é mais um cookie de terceiros em nenhum navegador.
+app.UseDefaultFiles();
+app.UseStaticFiles();
+// Rotas da SPA (ex.: recarregar a página num caminho interno) caem no index.html; "/api/..." não
+// cai aqui porque já foi tratado por MapControllers acima.
+app.MapFallbackToFile("index.html");
+
 app.Run();
 
 // Permite que os testes de integração subam a API (WebApplicationFactory)
