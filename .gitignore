@@ -19,5 +19,6 @@ obj/
 !.env.example
 appsettings.*.local.json
 
-# Instruções locais do Claude (privadas)
+# Instruções e configuração locais do Claude (privadas)
 CLAUDE.local.md
+.claude/
