@@ -9,14 +9,12 @@ interface LoginScreenProps {
   onAuthenticated: (session: Session) => void;
 }
 
-type Mode = 'login' | 'register';
-
 const inputClass = "w-full bg-[#1a1a1a] border border-[#262626] rounded-xl px-4 py-3 placeholder:text-gray-500 focus:outline-none focus:border-yellow-400 transition-colors";
 const labelClass = "block text-xs font-medium text-gray-400 uppercase tracking-wider mb-1.5 ml-1";
 
+// Cadastro não é público (só quem já está logado cria conta nova, no menu ⋯ → Criar conta).
 export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
-  const [mode, setMode] = useState<Mode>('login');
-  const [form, setForm] = useState({ name: '', email: '', password: '' });
+  const [form, setForm] = useState({ email: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -32,23 +30,14 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
     setError('');
   };
 
-  const switchMode = (next: Mode) => {
-    setMode(next);
-    setError('');
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (mode === 'register' && !form.name.trim()) return setError('Informe seu nome.');
     if (!form.email.trim()) return setError('Informe seu e-mail.');
-    if (mode === 'register' && form.password.length < 6) return setError('A senha deve ter pelo menos 6 caracteres.');
     if (!form.password) return setError('Informe sua senha.');
 
     setIsSubmitting(true);
     try {
-      const session = mode === 'login'
-        ? await api.login(form.email, form.password)
-        : await api.register(form.name, form.email, form.password);
+      const session = await api.login(form.email, form.password);
       onAuthenticated(session);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível entrar.');
@@ -82,13 +71,12 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
                 ? 'Os dados ficam só neste navegador. '
                 : 'Os dados ficam na memória da API e somem quando ela é desligada. '}
               Use <strong className="text-white">{demoCredentials.email}</strong> /{' '}
-              <strong className="text-white">{demoCredentials.password}</strong> ou crie uma conta.
+              <strong className="text-white">{demoCredentials.password}</strong>.
             </p>
             <button
               type="button"
               onClick={() => {
-                setMode('login');
-                setForm({ name: '', email: demoCredentials.email, password: demoCredentials.password });
+                setForm({ email: demoCredentials.email, password: demoCredentials.password });
                 setError('');
               }}
               className="mt-2 text-sky-300 hover:text-sky-200 font-bold underline underline-offset-2"
@@ -98,38 +86,7 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
           </div>
         )}
 
-        <div role="tablist" aria-label="Acesso" className="grid grid-cols-2 bg-[#0a0a0a] border border-[#262626] rounded-xl p-1 mb-6">
-          {(['login', 'register'] as const).map(m => (
-            <button
-              key={m}
-              type="button"
-              role="tab"
-              aria-selected={mode === m}
-              onClick={() => switchMode(m)}
-              className={cn(
-                "py-2 rounded-lg text-sm font-bold transition-colors",
-                mode === m ? "bg-yellow-400 text-black" : "text-gray-400 hover:text-white"
-              )}
-            >
-              {m === 'login' ? 'Entrar' : 'Criar conta'}
-            </button>
-          ))}
-        </div>
-
         <form className="space-y-4" onSubmit={handleSubmit} noValidate>
-          {mode === 'register' && (
-            <div>
-              <label htmlFor="auth-name" className={labelClass}>Nome</label>
-              <input
-                id="auth-name"
-                autoComplete="name"
-                className={inputClass}
-                placeholder="Como quer ser chamado"
-                value={form.name}
-                onChange={e => updateField('name', e.target.value)}
-              />
-            </div>
-          )}
           <div>
             <label htmlFor="auth-email" className={labelClass}>E-mail</label>
             <input
@@ -148,9 +105,9 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
               <input
                 id="auth-password"
                 type={showPassword ? 'text' : 'password'}
-                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                autoComplete="current-password"
                 className={cn(inputClass, "pr-12")}
-                placeholder={mode === 'register' ? 'Mínimo de 6 caracteres' : '••••••••'}
+                placeholder="••••••••"
                 value={form.password}
                 onChange={e => updateField('password', e.target.value)}
               />
@@ -173,7 +130,7 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
             className="w-full flex items-center justify-center gap-2 bg-yellow-400 hover:bg-yellow-500 disabled:opacity-60 disabled:cursor-wait text-black font-bold py-3 rounded-xl transition-all transform active:scale-[0.98] mt-2"
           >
             {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
-            {mode === 'login' ? 'Entrar no Portal' : 'Criar minha conta'}
+            Entrar no Portal
           </button>
         </form>
       </motion.div>

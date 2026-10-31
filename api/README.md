@@ -86,15 +86,16 @@ Pontos importantes:
 
 ## Rotas
 
-Todas exceto `registrar` e `login` exigem sessão autenticada — normalmente via o cookie httpOnly que
-`registrar`/`login` definem automaticamente (`credentials: 'include'` no front), ou via
-`Authorization: Bearer <token>` para chamadas diretas (ex.: Swagger, scripts). Erros vêm como
-ProblemDetails com a mensagem em português no campo `detail`. `registrar`, `login` e `logout` têm
-rate limiting (10 requisições/minuto por IP, 429 ao estourar).
+Todas exceto `login` exigem sessão autenticada — normalmente via o cookie httpOnly que `login` define
+automaticamente (`credentials: 'include'` no front), ou via `Authorization: Bearer <token>` para
+chamadas diretas (ex.: Swagger, scripts). **`registrar` não é público**: só quem já tem sessão pode
+criar conta nova (não existe fluxo de autocadastro). Erros vêm como ProblemDetails com a mensagem em
+português no campo `detail`. `registrar`, `login` e `logout` têm rate limiting (10 requisições/minuto
+por IP, 429 ao estourar).
 
 | Método | Rota | O quê |
 |---|---|---|
-| POST | `/api/auth/registrar` | Cria conta; define o cookie de sessão |
+| POST | `/api/auth/registrar` | Cria conta nova (exige estar logado; não muda a sessão de quem está criando) |
 | POST | `/api/auth/login` | Define o cookie de sessão |
 | POST | `/api/auth/logout` | Apaga o cookie de sessão |
 | GET | `/api/auth/eu` | Usuário logado |

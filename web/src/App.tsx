@@ -32,6 +32,7 @@ import { CardsModal } from './components/CardsModal';
 import { TagsModal } from './components/TagsModal';
 import { SalaryModal } from './components/SalaryModal';
 import { DataModal, ImportOutcome } from './components/DataModal';
+import { CreateAccountModal } from './components/CreateAccountModal';
 import { LoginScreen } from './components/LoginScreen';
 import { SharedSummary } from './components/SharedSummary';
 import { NewTransactionModal } from './components/NewTransactionModal';
@@ -102,6 +103,7 @@ function Portal({ session, onLogout }: PortalProps) {
   const [isTagsModalOpen, setIsTagsModalOpen] = useState(false);
   const [isSalaryModalOpen, setIsSalaryModalOpen] = useState(false);
   const [isDataModalOpen, setIsDataModalOpen] = useState(false);
+  const [isCreateAccountModalOpen, setIsCreateAccountModalOpen] = useState(false);
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [lastBackupAt, setLastBackupAt] = useLocalStorageState<string | null>(LAST_BACKUP_KEY, null);
   const [migratedAt, setMigratedAt] = useLocalStorageState<string | null>(MIGRATED_KEY, null);
@@ -254,6 +256,17 @@ function Portal({ session, onLogout }: PortalProps) {
     if (!updated) return false;
     toast.success(`Dados de ${monthName} apagados.`, { description: 'O mês volta a ser gerado automaticamente a partir do mês anterior.' });
     return true;
+  };
+
+  const createAccount = async (name: string, email: string, password: string) => {
+    try {
+      await api.register(name, email, password);
+      toast.success(`Conta de ${name.split(' ')[0]} criada.`, { description: 'Agora é só ela entrar com o login dela.' });
+      return true;
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Não foi possível criar a conta.');
+      return false;
+    }
   };
 
   const removeCard = async (id: string) => {
@@ -628,6 +641,7 @@ function Portal({ session, onLogout }: PortalProps) {
             onOpenCards={() => setIsCardsModalOpen(true)}
             onOpenTags={() => setIsTagsModalOpen(true)}
             onOpenBackup={() => setIsDataModalOpen(true)}
+            onCreateAccount={() => setIsCreateAccountModalOpen(true)}
             onLogout={onLogout}
           />
         </div>
@@ -728,6 +742,12 @@ function Portal({ session, onLogout }: PortalProps) {
         lastBackupAt={lastBackupAt}
         browserData={browserData}
         browserDataMigratedAt={migratedAt}
+      />
+
+      <CreateAccountModal
+        isOpen={isCreateAccountModalOpen}
+        onClose={() => setIsCreateAccountModalOpen(false)}
+        onCreate={createAccount}
       />
     </div>
   );

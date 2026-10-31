@@ -684,7 +684,7 @@ export function createMockApi(getToken: () => string | null, onUnauthorized: () 
       db.users.push(user);
       db.data[user.id] = { cards: [], months: {}, tags: suggestedTags() };
       saveDb(db);
-      return toSession(user);
+      return { id: user.id, name: user.name, email: user.email };
     },
 
     /** No modo mock não há cookie de verdade; o front descarta a sessão guardada localmente. */

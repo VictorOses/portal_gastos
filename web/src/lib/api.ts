@@ -1,4 +1,4 @@
-import { AppState, Category, CategoriaGasto, CreditCard, Direcao, GastoPorTag, HistoryPoint, Insights, MaiorGasto, MesCategoria, MonthChanges, MonthView, Session, Tag, Transaction, TransactionDraft } from '../types';
+import { AppState, Category, CategoriaGasto, CreditCard, Direcao, GastoPorTag, HistoryPoint, Insights, MaiorGasto, MesCategoria, MonthChanges, MonthView, Session, Tag, Transaction, TransactionDraft, User } from '../types';
 import { ApiError, ImportResult } from './apiError';
 import { createMockApi } from './mockApi';
 
@@ -233,8 +233,11 @@ const httpApi = {
   login: async (email: string, senha: string) =>
     toSession(await request<AuthResponse>('POST', '/auth/login', { email, senha })),
 
-  register: async (nome: string, email: string, senha: string) =>
-    toSession(await request<AuthResponse>('POST', '/auth/registrar', { nome, email, senha })),
+  /** Só quem já está logado pode criar conta nova; não muda a sessão de quem está criando. */
+  register: async (nome: string, email: string, senha: string): Promise<User> => {
+    const u = await request<UsuarioDto>('POST', '/auth/registrar', { nome, email, senha });
+    return { id: u.id, name: u.nome, email: u.email };
+  },
 
   /** Apaga o cookie httpOnly de sessão no servidor. */
   logout: () => request<void>('POST', '/auth/logout'),

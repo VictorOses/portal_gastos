@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using ApiPortalGastos.Application.Dtos;
+using ApiPortalGastos.Application.Servicos;
 using ApiPortalGastos.Infra.Data.Contexto;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -32,15 +34,26 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 /// <summary>Garante o contrato JSON que o front (src/lib/api.ts) espera.</summary>
 public class ApiHttpTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
+    /// <summary>
+    /// Cria o usuário de teste direto pelo serviço (o registro via HTTP agora exige estar logado)
+    /// e faz login normalmente para pegar o cookie de sessão.
+    /// </summary>
     private async Task<HttpClient> ClienteAutenticadoAsync()
     {
         var client = factory.CreateClient();
         var email = $"{Guid.NewGuid():N}@exemplo.com";
-        var resposta = await client.PostAsJsonAsync("/api/auth/registrar", new { nome = "Teste", email, senha = "123456" });
-        resposta.EnsureSuccessStatusCode();
+        const string senha = "123456";
 
-        var auth = await resposta.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal(email, auth.GetProperty("usuario").GetProperty("email").GetString());
+        using (var scope = factory.Services.CreateScope())
+        {
+            var auth = scope.ServiceProvider.GetRequiredService<AuthService>();
+            await auth.RegistrarAsync(new RegistrarRequest("Teste", email, senha), CancellationToken.None);
+        }
+
+        var resposta = await client.PostAsJsonAsync("/api/auth/login", new { email, senha });
+        resposta.EnsureSuccessStatusCode();
+        var sessao = await resposta.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(email, sessao.GetProperty("usuario").GetProperty("email").GetString());
         // O token vem num cookie httpOnly (Set-Cookie); o HttpClient de teste reenvia automaticamente.
         return client;
     }

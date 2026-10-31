@@ -13,9 +13,14 @@ namespace ApiPortalGastos.Controllers;
 [EnableRateLimiting("auth")]
 public class AuthController(AuthService auth, IWebHostEnvironment ambiente) : ControllerBase
 {
+    /// <summary>
+    /// Cria uma conta nova. Só quem já está logado pode criar (não é cadastro público) — a sessão de
+    /// quem está criando não muda; a conta nova entra com login próprio depois, normalmente.
+    /// </summary>
+    [Authorize]
     [HttpPost("registrar")]
-    public async Task<ActionResult<SessaoDto>> Registrar(RegistrarRequest request, CancellationToken ct) =>
-        Ok(DefinirCookieEResponder(await auth.RegistrarAsync(request, ct)));
+    public async Task<ActionResult<UsuarioDto>> Registrar(RegistrarRequest request, CancellationToken ct) =>
+        Ok((await auth.RegistrarAsync(request, ct)).Usuario);
 
     [HttpPost("login")]
     public async Task<ActionResult<SessaoDto>> Login(LoginRequest request, CancellationToken ct) =>
