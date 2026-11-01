@@ -55,3 +55,13 @@ body {
   }
 }
 
+/* Campos com menos de 16px fazem o Safari/Chrome no celular dar zoom automático ao focar
+   (e às vezes não volta sozinho ao desfocar, deixando a tela "presa" com zoom). */
+@media (max-width: 640px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
