@@ -13,6 +13,7 @@ import type { PortalApi } from './api';
 const STORAGE_KEY = 'portal_gastos_mock';
 const DEFAULT_RESERVE = 400;
 const DEFAULT_SHARED_PERCENT = 60;
+const NOTA_TAMANHO_MAXIMO = 1000;
 const MAX_ITEMS = 200;
 const TAG_MAX_LENGTH = 30;
 /** Mesmas sugestões da API (Tag.Sugestoes) */
@@ -30,6 +31,8 @@ interface MockMonth {
   transactions: Transaction[];
   /** Quanto sobrou na conta no mês anterior, digitado pelo usuário; substitui o cálculo automático */
   previousBalance?: number;
+  /** Anotação livre do mês; não é copiada para o mês seguinte */
+  note?: string;
 }
 /** hiddenCategories: categoria escondida → primeiro mês (yyyy-MM) em que ela deixa de contar */
 interface MockUserData {
@@ -52,6 +55,7 @@ interface ResolvedMonth {
   transactions: Transaction[];
   /** Categorias escondidas neste mês: os lançamentos ficam na lista, mas não contam */
   hidden: Category[];
+  note?: string;
 }
 
 // ---------- Datas ----------
@@ -170,6 +174,7 @@ function createResolver(months: Record<string, MockMonth>, hiddenCategories: Moc
         carryOverBalanceInformed,
         transactions: saved.transactions,
         hidden,
+        note: saved.note,
       };
     }
     return {
@@ -182,6 +187,7 @@ function createResolver(months: Record<string, MockMonth>, hiddenCategories: Moc
       carryOverBalanceInformed: false,
       transactions: deriveTransactions(monthKey, prev),
       hidden,
+      // A anotação é específica de cada mês, não é copiada do anterior
     };
   };
 
@@ -223,6 +229,7 @@ function toMonthView(m: ResolvedMonth, cards: MockCard[]): MonthView {
     sharedPercent: m.sharedPercent,
     carryOverBalance: m.carryOverBalance,
     carryOverBalanceInformed: m.carryOverBalanceInformed,
+    note: m.note,
     totals: {
       income,
       fixed: totalOf(m, 'fixed'),
@@ -753,6 +760,11 @@ export function createMockApi(getToken: () => string | null, onUnauthorized: () 
       if (changes.salary !== undefined) month.salary = changes.salary;
       if (changes.targetReserve !== undefined) month.targetReserve = changes.targetReserve;
       if (changes.previousBalance !== undefined) month.previousBalance = changes.previousBalance;
+      if (changes.note !== undefined) {
+        const nota = changes.note.trim();
+        if (nota.length > NOTA_TAMANHO_MAXIMO) throw new ApiError(400, `A anotação pode ter no máximo ${NOTA_TAMANHO_MAXIMO} caracteres.`);
+        month.note = nota === '' ? undefined : nota;
+      }
       return viewMonth(data, monthKey);
     }),
 

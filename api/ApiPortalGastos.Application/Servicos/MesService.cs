@@ -49,6 +49,7 @@ public class MesService(IAppDbContext db)
             if (request.ReservaDesejada.HasValue) mes.DefinirReserva(request.ReservaDesejada.Value);
             if (request.PercentualCompartilhado.HasValue) mes.DefinirPercentualCompartilhado(request.PercentualCompartilhado.Value);
             if (request.SaldoAnteriorInformado.HasValue) mes.DefinirSaldoAnteriorInformado(request.SaldoAnteriorInformado.Value);
+            if (request.Nota is not null) mes.DefinirNota(request.Nota);
             return Task.CompletedTask;
         });
 
@@ -209,6 +210,6 @@ public class MesService(IAppDbContext db)
             .ToList();
 
         return new MesDto(mes.Competencia, mes.Salvo, mes.Salario, mes.ReservaDesejada, mes.PercentualCompartilhado,
-            mes.SaldoAnterior, mes.SaldoAnteriorInformadoPeloUsuario, mes.Totais, lancamentos, usoCartoes, mes.CategoriasOcultas.Order().ToList());
+            mes.SaldoAnterior, mes.SaldoAnteriorInformadoPeloUsuario, mes.Totais, lancamentos, usoCartoes, mes.CategoriasOcultas.Order().ToList(), mes.Nota);
     }
 }

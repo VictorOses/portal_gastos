@@ -49,6 +49,7 @@ public sealed record Totais(
     decimal Saldo);
 
 /// <param name="SaldoAnteriorInformadoPeloUsuario">true = o saldo anterior veio de um valor que o usuário digitou, não do cálculo automático.</param>
+/// <param name="Nota">Anotação livre do mês; não é herdada por meses derivados (é específica de cada mês).</param>
 public sealed record MesResolvido(
     string Competencia,
     bool Salvo,
@@ -57,7 +58,8 @@ public sealed record MesResolvido(
     decimal PercentualCompartilhado,
     decimal SaldoAnterior,
     IReadOnlyList<LancamentoResolvido> Lancamentos,
-    bool SaldoAnteriorInformadoPeloUsuario = false)
+    bool SaldoAnteriorInformadoPeloUsuario = false,
+    string? Nota = null)
 {
     /// <summary>Categorias escondidas pelo usuário neste mês: os lançamentos continuam na lista, mas não contam.</summary>
     public IReadOnlySet<CategoriaLancamento> CategoriasOcultas { get; init; } = new HashSet<CategoriaLancamento>();
@@ -175,7 +177,8 @@ public sealed class ResolvedorDeMeses
                 salvo.PercentualCompartilhado,
                 saldoAnterior,
                 salvo.Lancamentos.Select(LancamentoResolvido.De).ToList(),
-                SaldoAnteriorInformadoPeloUsuario: salvo.SaldoAnteriorInformado.HasValue);
+                SaldoAnteriorInformadoPeloUsuario: salvo.SaldoAnteriorInformado.HasValue,
+                Nota: salvo.Nota);
         }
 
         return new MesResolvido(

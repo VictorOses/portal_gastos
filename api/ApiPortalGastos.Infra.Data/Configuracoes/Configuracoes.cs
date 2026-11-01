@@ -43,6 +43,7 @@ public class MesFinanceiroConfiguracao : IEntityTypeConfiguration<MesFinanceiro>
         builder.Property(m => m.Id).ValueGeneratedNever();
         builder.Property(m => m.Competencia).HasColumnType("char(7)").IsRequired();
         builder.Property(m => m.PercentualCompartilhado).HasPrecision(5, 2);
+        builder.Property(m => m.Nota).HasMaxLength(MesFinanceiro.NotaTamanhoMaximo);
         builder.HasOne<Usuario>().WithMany().HasForeignKey(m => m.UsuarioId).OnDelete(DeleteBehavior.Cascade);
         builder.HasIndex(m => new { m.UsuarioId, m.Competencia }).IsUnique();
 

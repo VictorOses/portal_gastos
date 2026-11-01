@@ -171,6 +171,10 @@ namespace ApiPortalGastos.Infra.Data.Migrations
                     b.Property<DateTime>("CriadoEm")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("Nota")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
                     b.Property<decimal>("PercentualCompartilhado")
                         .HasPrecision(5, 2)
                         .HasColumnType("numeric(5,2)");

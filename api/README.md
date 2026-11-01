@@ -113,7 +113,7 @@ por IP, 429 ao estourar).
 | GET/POST | `/api/tags` | Lista (inclusive excluídas, `ativa: false`) / cria tag |
 | PUT/DELETE | `/api/tags/{id}` | Renomeia / exclui (exclusão lógica) |
 | POST | `/api/tags/{id}/restaurar` | Desfaz a exclusão |
-| GET/PATCH | `/api/meses/{yyyy-MM}` | Mês calculado / altera salário, reserva, % compartilhado e saldo anterior informado |
+| GET/PATCH | `/api/meses/{yyyy-MM}` | Mês calculado / altera salário, reserva, % compartilhado, saldo anterior informado e anotação |
 | DELETE | `/api/meses/{yyyy-MM}` | Apaga o que foi salvo no mês (salário, reserva, saldo anterior informado e lançamentos); ele volta a ser derivado automaticamente do mês anterior |
 | POST | `/api/meses/{yyyy-MM}/lancamentos` | Novo lançamento |
 | PUT/DELETE | `/api/meses/{yyyy-MM}/lancamentos/{id}` | Edita / exclui lançamento |
@@ -148,3 +148,5 @@ Ver `ApiPortalGastos.Application/Financas/ResolvedorDeMeses.cs`:
   dela continuam salvos (e copiados para os meses seguintes), mas não contam nos totais, no saldo, no histórico nem no uso
   dos cartões. Meses anteriores não mudam. Mostrar de novo apaga o registro: volta a contar em todos os meses.
   Não faz parte do backup.
+- **Anotação do mês** (`Nota`, até 1000 caracteres): texto livre, não entra em nenhum cálculo e não é
+  copiada para o mês seguinte. `null`/omitido no PATCH não altera; string vazia apaga.

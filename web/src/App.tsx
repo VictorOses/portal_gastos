@@ -27,6 +27,7 @@ import { AppState, Category, CreditCard, Session, TransactionDraft } from './typ
 
 // Components
 import { BalanceSummary } from './components/BalanceSummary';
+import { MonthNote } from './components/MonthNote';
 import { Section } from './components/Section';
 import { CardsModal } from './components/CardsModal';
 import { TagsModal } from './components/TagsModal';
@@ -492,6 +493,16 @@ function Portal({ session, onLogout }: PortalProps) {
           onChangeCarryOverBalance={savePreviousBalance}
           hideValues={hideValues}
           onToggleHideValues={() => setHideValues(v => !v)}
+        />
+
+        <MonthNote
+          monthKey={monthKey}
+          note={month.note}
+          onSave={async note => {
+            const updated = await data.updateMonth(monthKey, { note });
+            if (updated) toast.success(note ? 'Anotação salva.' : 'Anotação removida.');
+            return !!updated;
+          }}
         />
 
         <div className="space-y-3">

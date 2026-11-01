@@ -6,11 +6,13 @@ namespace ApiPortalGastos.Application.Dtos;
 
 /// <param name="PercentualCompartilhado">Sua parte (0–100%) nos gastos compartilhados.</param>
 /// <param name="SaldoAnteriorInformado">Quanto sobrou na conta no mês anterior; substitui o cálculo automático.</param>
+/// <param name="Nota">Anotação livre do mês. Omitido = não altera; vazio ("") apaga a anotação.</param>
 public sealed record AtualizarMesRequest(
     [Range(0, 9_999_999_999, ErrorMessage = "Informe um salário válido.")] decimal? Salario,
     [Range(0, 9_999_999_999, ErrorMessage = "Informe uma reserva válida.")] decimal? ReservaDesejada,
     [Range(0, 100, ErrorMessage = "A sua parte nos gastos compartilhados deve estar entre 0% e 100%.")] decimal? PercentualCompartilhado = null,
-    decimal? SaldoAnteriorInformado = null);
+    decimal? SaldoAnteriorInformado = null,
+    string? Nota = null);
 
 /// <param name="TagId">Tag própria do item (vazio = vale a tag do grupo).</param>
 public sealed record ItemLancamentoRequest(string Descricao, decimal Valor, DateOnly Data, Guid? TagId = null);
@@ -70,6 +72,7 @@ public sealed record LancamentoDto(
 /// <param name="UsoCartoes">Total do mês lançado em cada cartão ativo (id do cartão → valor).</param>
 /// <param name="CategoriasOcultas">Categorias escondidas neste mês (os lançamentos vêm na lista, mas não contam nos totais).</param>
 /// <param name="SaldoAnteriorInformado">true = o saldo anterior foi digitado pelo usuário, não calculado automaticamente.</param>
+/// <param name="Nota">Anotação livre do mês (lembrete); null = sem anotação. Não entra em nenhum cálculo.</param>
 public sealed record MesDto(
     string Competencia,
     bool Salvo,
@@ -81,6 +84,7 @@ public sealed record MesDto(
     Totais Totais,
     IReadOnlyList<LancamentoDto> Lancamentos,
     IReadOnlyDictionary<Guid, decimal> UsoCartoes,
-    IReadOnlyList<CategoriaLancamento> CategoriasOcultas);
+    IReadOnlyList<CategoriaLancamento> CategoriasOcultas,
+    string? Nota);
 
 public sealed record HistoricoItemDto(string Competencia, decimal Entradas, decimal Gastos, decimal SaldoFinal);

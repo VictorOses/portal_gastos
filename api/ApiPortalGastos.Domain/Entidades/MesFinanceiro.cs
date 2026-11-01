@@ -42,6 +42,11 @@ public class MesFinanceiro : EntityBase
     /// </summary>
     public decimal? SaldoAnteriorInformado { get; private set; }
 
+    public const int NotaTamanhoMaximo = 1000;
+
+    /// <summary>Anotação livre do usuário sobre o mês (lembrete, ex.: "Pagar IPVA dia 10"). Não entra em nenhum cálculo.</summary>
+    public string? Nota { get; private set; }
+
     public IReadOnlyCollection<Lancamento> Lancamentos => _lancamentos;
 
     public void DefinirSalario(decimal salario)
@@ -64,6 +69,22 @@ public class MesFinanceiro : EntityBase
 
     /// <summary>Informa (ou corrige) quanto sobrou na conta no mês anterior. Nulo volta a usar o cálculo automático.</summary>
     public void DefinirSaldoAnteriorInformado(decimal? saldoAnterior) => SaldoAnteriorInformado = saldoAnterior;
+
+    /// <summary>Define a anotação do mês. Vazio (ou só espaços) apaga a anotação.</summary>
+    public void DefinirNota(string? nota)
+    {
+        var tratada = nota?.Trim();
+        if (string.IsNullOrEmpty(tratada))
+        {
+            Nota = null;
+            return;
+        }
+        if (tratada.Length > NotaTamanhoMaximo)
+        {
+            throw new RegraDeNegocioException($"A anotação pode ter no máximo {NotaTamanhoMaximo} caracteres.");
+        }
+        Nota = tratada;
+    }
 
     /// <param name="id">Informado ao materializar um mês derivado, para manter o mesmo ID que o front já recebeu.</param>
     public Lancamento AdicionarLancamento(CategoriaLancamento categoria, DadosLancamento dados, Guid? id = null)

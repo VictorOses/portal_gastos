@@ -99,6 +99,7 @@ interface MesDto {
   lancamentos: LancamentoDto[];
   usoCartoes: Record<string, number>;
   categoriasOcultas: string[];
+  nota: string | null;
 }
 interface HistoricoItemDto { competencia: string; entradas: number; gastos: number; saldoFinal: number }
 interface TendenciaDto { gastosAtual: number; mediaAnterior: number; percentualVariacao: number | null; direcao: string }
@@ -164,6 +165,7 @@ const toMonth = (m: MesDto): MonthView => ({
   transactions: m.lancamentos.map(toTransaction),
   cardUsage: m.usoCartoes,
   hiddenCategories: m.categoriasOcultas.map(c => CATEGORY_FROM_API[c]).filter(Boolean),
+  note: m.nota ?? undefined,
 });
 
 const toMesCategoria = (m: MesCategoriaDto): MesCategoria => ({
@@ -270,6 +272,7 @@ const httpApi = {
       reservaDesejada: changes.targetReserve ?? null,
       percentualCompartilhado: changes.sharedPercent ?? null,
       saldoAnteriorInformado: changes.previousBalance ?? null,
+      nota: changes.note ?? null,
     })),
 
   addTransaction: async (monthKey: string, category: Category, draft: TransactionDraft) =>

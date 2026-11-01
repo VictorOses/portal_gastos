@@ -79,6 +79,8 @@ export interface MonthView {
   cardUsage: Record<string, number>;
   /** Categorias escondidas neste mês: os lançamentos vêm na lista, mas não contam nos totais */
   hiddenCategories: Category[];
+  /** Anotação livre do mês (lembrete); não entra em nenhum cálculo. undefined = sem anotação */
+  note?: string;
 }
 
 /** Campos do mês que podem ser alterados (os ausentes ficam como estão) */
@@ -88,6 +90,8 @@ export interface MonthChanges {
   sharedPercent?: number;
   /** Quanto sobrou na conta no mês anterior; substitui o cálculo automático */
   previousBalance?: number;
+  /** Anotação livre do mês; string vazia apaga */
+  note?: string;
 }
 
 export interface HistoryPoint {
