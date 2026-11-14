@@ -15,7 +15,8 @@ export interface CategoryConfig {
 export const CATEGORIES: Record<Category, CategoryConfig> = {
   fixed: { label: 'Gastos Fixos', dotClass: 'bg-yellow-400', card: 'none', installments: false, recurring: false },
   credit: { label: 'Cartão de Crédito', dotClass: 'bg-purple-500', card: 'required', installments: true, recurring: false },
-  pix: { label: 'PIX', dotClass: 'bg-blue-500', card: 'none', installments: false, recurring: false },
+  // Ciano, não azul: azul e o roxo do Cartão ficavam quase idênticos para daltônicos (deuteranopia)
+  pix: { label: 'PIX', dotClass: 'bg-cyan-500', card: 'none', installments: false, recurring: false },
   shared: { label: 'Compartilhados', dotClass: 'bg-pink-500', card: 'optional', installments: true, recurring: true },
   extra: { label: 'Extras (dia a dia)', dotClass: 'bg-orange-500', card: 'optional', installments: false, recurring: false },
   income: { label: 'Entradas', dotClass: 'bg-emerald-500', card: 'none', installments: false, recurring: false },

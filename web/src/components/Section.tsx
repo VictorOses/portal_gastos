@@ -1,5 +1,5 @@
-import React, { useId, useState } from 'react';
-import { Plus, Pencil, Trash2, ChevronDown, Layers, Repeat, CreditCard as CardIcon, Tag as TagIcon } from 'lucide-react';
+import React, { useId, useMemo, useState } from 'react';
+import { Plus, Pencil, Trash2, ChevronDown, Layers, Repeat, CreditCard as CardIcon, Tag as TagIcon, Search } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { format, parseISO } from 'date-fns';
 import { cn, formatCurrency } from '../lib/utils';
@@ -57,11 +57,23 @@ export function Section({
   const [editingId, setEditingId] = useState<string | null>(null);
   // Grupos com os itens visíveis na lista
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  // Busca por descrição (só aparece quando há itens suficientes pra valer a pena)
+  const [query, setQuery] = useState('');
+  const SEARCH_THRESHOLD = 8;
 
   const sortedItems = items
     .map((item, index) => ({ item, index }))
     .sort((a, b) => b.item.date.localeCompare(a.item.date) || b.index - a.index)
     .map(({ item }) => item);
+
+  const matchesQuery = (item: Transaction, q: string) =>
+    item.description.toLowerCase().includes(q) || (item.items ?? []).some(i => i.description.toLowerCase().includes(q));
+
+  const filteredItems = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return q ? sortedItems.filter(item => matchesQuery(item, q)) : sortedItems;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sortedItems, query]);
 
   const countLabel = items.length === 0
     ? 'nenhum registro'
@@ -250,12 +262,29 @@ export function Section({
                 Adicionar em {label}
               </button>
 
+              {items.length > SEARCH_THRESHOLD && (
+                <div className="relative mb-1">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-500" aria-hidden="true" />
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={e => setQuery(e.target.value)}
+                    placeholder={`Buscar em ${label.toLowerCase()}`}
+                    aria-label={`Buscar lançamentos em ${label}`}
+                    className="w-full bg-[#0a0a0a] border border-[#262626] rounded-lg pl-9 pr-3 py-2 text-sm placeholder:text-gray-500 focus:outline-none focus:border-yellow-400 transition-colors"
+                  />
+                </div>
+              )}
+
               <AnimatePresence initial={false}>
-                {sortedItems.map(item => renderRow(item))}
+                {filteredItems.map(item => renderRow(item))}
               </AnimatePresence>
 
               {items.length === 0 && (
                 <p className="py-4 text-center text-gray-400 text-xs">Nenhum registro neste mês</p>
+              )}
+              {items.length > 0 && filteredItems.length === 0 && (
+                <p className="py-4 text-center text-gray-400 text-xs">Nenhum lançamento encontrado para "{query}"</p>
               )}
             </div>
           </motion.div>

@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   TrendingUp,
@@ -10,6 +11,8 @@ import {
   CalendarClock,
   Tag as TagIcon,
   Trophy,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import {
   BarChart,
@@ -31,6 +34,7 @@ import { format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { cn, formatCurrency } from '../lib/utils';
 import { HistoryPoint, Totals, monthKeyToDate } from '../lib/finance';
+import { api } from '../lib/api';
 import { CategoriaGasto, CreditCard, Insights } from '../types';
 import { CardUsage } from './CardUsage';
 
@@ -53,7 +57,7 @@ const HISTORY_COLORS = {
 const CATEGORY_META: Record<CategoriaGasto, { label: string; color: string }> = {
   fixed: { label: 'Fixos', color: '#facc15' },
   credit: { label: 'Cartão', color: '#a855f7' },
-  pix: { label: 'PIX', color: '#3b82f6' },
+  pix: { label: 'PIX', color: '#06b6d4' },
   extra: { label: 'Extras', color: '#f97316' },
   shared: { label: 'Compartilhados', color: '#ec4899' },
 };
@@ -109,6 +113,110 @@ function InsightTile({ icon: Icon, title, value, valueClass, support, badge }: {
       </div>
       <p className={cn("text-xl font-bold font-display tabular-nums", valueClass)}>{value}</p>
       <p className="text-xs text-gray-400 mt-1">{support}</p>
+    </div>
+  );
+}
+
+/** Totais do ano escolhido (soma de jan–dez), buscando o histórico desse ano sob demanda */
+function YearlyOverview() {
+  const currentYear = new Date().getFullYear();
+  const [year, setYear] = useState(currentYear);
+  const [points, setPoints] = useState<HistoryPoint[] | null>(null);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setPoints(null);
+    setError(false);
+    api.getHistory(`${year}-12`, 12)
+      .then(p => !cancelled && setPoints(p))
+      .catch(() => !cancelled && setError(true));
+    return () => {
+      cancelled = true;
+    };
+  }, [year]);
+
+  const monthsWithData = (points ?? []).filter(p => p.monthKey.startsWith(`${year}-`));
+  const totalIncome = monthsWithData.reduce((sum, p) => sum + p.income, 0);
+  const totalExpenses = monthsWithData.reduce((sum, p) => sum + p.expenses, 0);
+  const yearBalance = totalIncome - totalExpenses;
+  const chartData = monthsWithData.map(p => ({ ...p, label: format(monthKeyToDate(p.monthKey), 'MMM', { locale: ptBR }) }));
+
+  return (
+    <div className={panelClass}>
+      <div className="flex items-center justify-between mb-6">
+        <h3 className={cn(panelTitleClass, "mb-0")}>Visão anual</h3>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setYear(y => y - 1)}
+            aria-label="Ano anterior"
+            className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:text-white hover:bg-white/10 transition-colors"
+          >
+            <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+          </button>
+          <span className="text-sm font-bold font-display tabular-nums w-12 text-center">{year}</span>
+          <button
+            type="button"
+            onClick={() => setYear(y => y + 1)}
+            disabled={year >= currentYear}
+            aria-label="Próximo ano"
+            className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:text-white hover:bg-white/10 disabled:opacity-30 disabled:hover:bg-transparent transition-colors"
+          >
+            <ChevronRight className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      {error ? (
+        <p className="text-sm text-rose-400 py-10 text-center">Não foi possível carregar o histórico de {year}.</p>
+      ) : points === null ? (
+        <p className="text-sm text-gray-400 py-10 text-center" role="status">Carregando…</p>
+      ) : monthsWithData.every(p => p.income === 0 && p.expenses === 0) ? (
+        <p className="text-sm text-gray-400 py-10 text-center">Sem movimentação registrada em {year}.</p>
+      ) : (
+        <>
+          <div className="grid grid-cols-3 gap-3 mb-6">
+            <div className="bg-[#0a0a0a] border border-[#262626] rounded-2xl p-4">
+              <p className="text-[11px] font-bold text-gray-400 uppercase tracking-widest">Entradas</p>
+              <p className="text-lg font-bold font-display tabular-nums text-emerald-400 mt-1">{formatCurrency(totalIncome)}</p>
+            </div>
+            <div className="bg-[#0a0a0a] border border-[#262626] rounded-2xl p-4">
+              <p className="text-[11px] font-bold text-gray-400 uppercase tracking-widest">Gastos</p>
+              <p className="text-lg font-bold font-display tabular-nums mt-1">{formatCurrency(totalExpenses)}</p>
+            </div>
+            <div className="bg-[#0a0a0a] border border-[#262626] rounded-2xl p-4">
+              <p className="text-[11px] font-bold text-gray-400 uppercase tracking-widest">Saldo do ano</p>
+              <p className={cn("text-lg font-bold font-display tabular-nums mt-1", yearBalance < 0 && "text-rose-400")}>
+                {formatCurrency(yearBalance)}
+              </p>
+            </div>
+          </div>
+          <div className="h-[260px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={chartData} barGap={2} barCategoryGap="25%">
+                <CartesianGrid strokeDasharray="3 3" stroke="#262626" vertical={false} />
+                <XAxis dataKey="label" axisLine={false} tickLine={false} tick={axisTick} />
+                <YAxis
+                  axisLine={false}
+                  tickLine={false}
+                  width={72}
+                  tick={axisTick}
+                  tickFormatter={(val: number) => compactCurrency.format(val)}
+                />
+                <RechartsTooltip cursor={{ fill: 'rgba(255,255,255,0.05)' }} {...tooltipProps} />
+                <Legend
+                  iconType="circle"
+                  iconSize={10}
+                  formatter={(value: string) => <span className="text-xs text-gray-300">{value}</span>}
+                />
+                <Bar dataKey="income" name="Entradas" fill={HISTORY_COLORS.income} radius={[4, 4, 0, 0]} maxBarSize={28} />
+                <Bar dataKey="expenses" name="Gastos" fill={HISTORY_COLORS.expenses} radius={[4, 4, 0, 0]} maxBarSize={28} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -252,6 +360,8 @@ export default function DashboardView({ totals, history, insights, cards, cardUs
           </>
         )}
       </div>
+
+      <YearlyOverview />
 
       {/* Evolução por categoria */}
       {evolucaoData.length > 0 && evolucaoData.some(m => CATEGORY_ORDER.some(c => m[c] > 0)) && (
