@@ -205,20 +205,17 @@ public sealed class ResolvedorDeMeses
                 .ToList(),
         };
 
-        var fixos = anterior.Lancamentos
-            .Where(l => l.Categoria == CategoriaLancamento.GastoFixo)
-            .Select(Copiar);
-
         var parcelas = anterior.Lancamentos
             .Where(l => l.TemParcelaSeguinte)
             .Select(l => Copiar(l) with { ParcelaAtual = l.ParcelaAtual + 1 });
 
-        // Compartilhados marcados como recorrentes (continuam recorrentes no mês seguinte)
-        var compartilhados = anterior.Lancamentos
-            .Where(l => l.Categoria == CategoriaLancamento.Compartilhado && l.Recorrente)
+        // Gastos fixos e compartilhados marcados como recorrentes (continuam recorrentes no mês seguinte).
+        // Só repete o que foi marcado — nenhuma categoria copia automaticamente sem essa marcação.
+        var recorrentes = anterior.Lancamentos
+            .Where(l => l.Recorrente && l.Categoria is CategoriaLancamento.GastoFixo or CategoriaLancamento.Compartilhado)
             .Select(Copiar);
 
-        return [.. fixos, .. parcelas, .. compartilhados];
+        return [.. recorrentes, .. parcelas];
     }
 
     /// <summary>

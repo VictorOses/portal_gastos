@@ -14,7 +14,7 @@ public class MesServiceTests
     private MesService Servico() => new(_amb.NovoContexto());
 
     private static NovoLancamentoRequest Fixo(string descricao, decimal valor, string data) =>
-        new(CategoriaLancamento.GastoFixo, descricao, valor, DateOnly.Parse(data), null, null, null);
+        new(CategoriaLancamento.GastoFixo, descricao, valor, DateOnly.Parse(data), null, null, null, Recorrente: true);
 
     [Fact]
     public async Task Mes_nunca_editado_nao_e_gravado_ao_consultar()
@@ -48,7 +48,7 @@ public class MesServiceTests
         var aluguelDerivado = Assert.Single(dezembro.Lancamentos);
 
         var editado = await Servico().AtualizarLancamentoAsync(_amb.UsuarioId, "2026-12", aluguelDerivado.Id,
-            new AtualizarLancamentoRequest("Aluguel reajustado", 1600, new DateOnly(2026, 12, 5), null, null, null), _ct);
+            new AtualizarLancamentoRequest("Aluguel reajustado", 1600, new DateOnly(2026, 12, 5), null, null, null, Recorrente: true), _ct);
 
         Assert.True(editado.Salvo);
         var aluguel = Assert.Single(editado.Lancamentos);

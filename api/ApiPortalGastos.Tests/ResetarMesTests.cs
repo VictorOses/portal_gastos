@@ -16,7 +16,7 @@ public class ResetarMesTests
     {
         await Servico().AtualizarAsync(_amb.UsuarioId, "2026-10", new AtualizarMesRequest(5000, null), _ct);
         await Servico().AdicionarLancamentoAsync(_amb.UsuarioId, "2026-10",
-            new NovoLancamentoRequest(CategoriaLancamento.GastoFixo, "Aluguel", 1000, new DateOnly(2026, 10, 10), null, null, null), _ct);
+            new NovoLancamentoRequest(CategoriaLancamento.GastoFixo, "Aluguel", 1000, new DateOnly(2026, 10, 10), null, null, null, Recorrente: true), _ct);
 
         var novembroSalvo = await Servico().AtualizarAsync(_amb.UsuarioId, "2026-11",
             new AtualizarMesRequest(2000, null), _ct);

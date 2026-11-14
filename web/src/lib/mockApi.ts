@@ -139,14 +139,14 @@ function deriveTransactions(monthKey: string, prev: ResolvedMonth | null): Trans
     date: sameDayIn(t.date, monthKey),
     items: t.items?.map(i => ({ ...i, id: derivedId(i.id), date: sameDayIn(i.date, monthKey) })),
   });
-  const fixed = prev.transactions.filter(t => t.category === 'fixed').map(copy);
   const installments = prev.transactions
     .filter(t => (t.category === 'credit' || t.category === 'shared')
       && t.currentInstallment && t.totalInstallments && t.currentInstallment < t.totalInstallments)
     .map(t => ({ ...copy(t), currentInstallment: t.currentInstallment! + 1 }));
-  // Compartilhados marcados como recorrentes (continuam recorrentes no mês seguinte)
-  const recurringShared = prev.transactions.filter(t => t.category === 'shared' && t.recurring).map(copy);
-  return [...fixed, ...installments, ...recurringShared];
+  // Fixos e compartilhados marcados como recorrentes (continuam recorrentes no mês seguinte).
+  // Só repete o que foi marcado — nenhuma categoria copia automaticamente sem essa marcação.
+  const recurring = prev.transactions.filter(t => (t.category === 'fixed' || t.category === 'shared') && t.recurring).map(copy);
+  return [...recurring, ...installments];
 }
 
 function createResolver(months: Record<string, MockMonth>, hiddenCategories: MockUserData['hiddenCategories'] = {}) {
@@ -364,8 +364,8 @@ function buildTransaction(id: string, category: Category, draft: TransactionDraf
     if (!draft.cardId) throw new ApiError(400, 'Escolha um cartão para parcelar esse gasto.');
     if (current < 1 || current > total) throw new ApiError(400, 'A parcela atual deve estar entre 1 e o total.');
   }
-  if (draft.recurring && category !== 'shared') {
-    throw new ApiError(400, 'Só gastos compartilhados podem ser marcados para repetir nos próximos meses.');
+  if (draft.recurring && category !== 'shared' && category !== 'fixed') {
+    throw new ApiError(400, 'Só gastos fixos ou compartilhados podem ser marcados para repetir nos próximos meses.');
   }
 
   const draftItems = draft.items ?? [];
@@ -548,7 +548,7 @@ function importState(state: AppState): { data: MockUserData; result: ImportResul
           currentInstallment: t.currentInstallment,
           totalInstallments: t.totalInstallments,
           items: t.items?.map(i => ({ description: i.description, value: i.value, date: normalizeDate(i.date, monthKey), tagId: i.tagId })),
-          recurring: t.category === 'shared' && t.recurring === true ? true : undefined,
+          recurring: (t.category === 'shared' || t.category === 'fixed') && t.recurring === true ? true : undefined,
           tagId: t.tagId,
         };
         if (!CATEGORIES.includes(t.category)) throw new ApiError(400, `categoria desconhecida "${t.category}".`);

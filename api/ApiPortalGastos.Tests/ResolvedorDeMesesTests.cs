@@ -13,7 +13,7 @@ public class ResolvedorDeMesesTests
     private static MesFinanceiro Outubro(decimal salario = 5000)
     {
         var mes = new MesFinanceiro(Usuario, "2026-10", salario, 400);
-        mes.AdicionarLancamento(CategoriaLancamento.GastoFixo, new DadosLancamento("Aluguel", 1000, new DateOnly(2026, 10, 10)));
+        mes.AdicionarLancamento(CategoriaLancamento.GastoFixo, new DadosLancamento("Aluguel", 1000, new DateOnly(2026, 10, 10), Recorrente: true));
         mes.AdicionarLancamento(CategoriaLancamento.CartaoCredito, new DadosLancamento("TV", 300, new DateOnly(2026, 10, 31), Cartao, 1, 3));
         mes.AdicionarLancamento(CategoriaLancamento.Receita, new DadosLancamento("Freela", 200, new DateOnly(2026, 10, 5)));
         return mes;

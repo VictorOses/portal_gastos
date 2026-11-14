@@ -31,7 +31,8 @@ public class Lancamento : EntityBase
     public Guid? CartaoId { get; private set; }
     public int? ParcelaAtual { get; private set; }
     public int? TotalParcelas { get; private set; }
-    /// <summary>Compartilhado marcado para se repetir: é copiado para o mês seguinte (como os gastos fixos).</summary>
+    /// <summary>Gasto fixo ou compartilhado marcado para se repetir: é copiado para o mês seguinte.
+    /// Só repete o que for marcado — nenhuma categoria copia automaticamente sem essa marcação.</summary>
     public bool Recorrente { get; private set; }
     /// <summary>Tag que classifica a compra (opcional; no máximo uma).</summary>
     public Guid? TagId { get; private set; }
@@ -75,9 +76,9 @@ public class Lancamento : EntityBase
             if (dados.CartaoId is null) throw new RegraDeNegocioException("Escolha um cartão para parcelar esse gasto.");
             if (dados.ParcelaAtual < 1 || dados.ParcelaAtual > dados.TotalParcelas) throw new RegraDeNegocioException("A parcela atual deve estar entre 1 e o total.");
         }
-        if (dados.Recorrente && Categoria != CategoriaLancamento.Compartilhado)
+        if (dados.Recorrente && Categoria is not (CategoriaLancamento.GastoFixo or CategoriaLancamento.Compartilhado))
         {
-            throw new RegraDeNegocioException("Só gastos compartilhados podem ser marcados para repetir nos próximos meses.");
+            throw new RegraDeNegocioException("Só gastos fixos ou compartilhados podem ser marcados para repetir nos próximos meses.");
         }
 
         // Agrupado: o valor é a soma dos itens (validados antes de alterar qualquer coisa)
@@ -106,7 +107,7 @@ public class Lancamento : EntityBase
 
 /// <summary>Campos editáveis de um lançamento.</summary>
 /// <param name="Itens">Preenchido = lançamento agrupado; o Valor informado é ignorado (vira a soma dos itens).</param>
-/// <param name="Recorrente">Só para compartilhados: copiar para os próximos meses.</param>
+/// <param name="Recorrente">Só para gastos fixos ou compartilhados: copiar para os próximos meses.</param>
 /// <param name="TagId">Tag da compra (a validação de que é do usuário fica no serviço).</param>
 public sealed record DadosLancamento(
     string Descricao,

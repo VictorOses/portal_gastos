@@ -72,7 +72,7 @@ public class GruposTests
     {
         await Servico().AdicionarLancamentoAsync(_amb.UsuarioId, "2026-10",
             new NovoLancamentoRequest(CategoriaLancamento.GastoFixo, "Assinaturas", 0, new DateOnly(2026, 10, 1), null, null, null,
-                [new("Streaming", 39.90m, new DateOnly(2026, 10, 5)), new("Música", 21.90m, new DateOnly(2026, 10, 31))]), default);
+                [new("Streaming", 39.90m, new DateOnly(2026, 10, 5)), new("Música", 21.90m, new DateOnly(2026, 10, 31))], Recorrente: true), default);
 
         var novembro = await Servico().ObterAsync(_amb.UsuarioId, "2026-11", default);
         var assinaturas = Assert.Single(novembro.Lancamentos);
@@ -165,11 +165,11 @@ public class CompartilhadosTests
     }
 
     [Fact]
-    public async Task So_compartilhados_podem_ser_recorrentes()
+    public async Task So_fixos_ou_compartilhados_podem_ser_recorrentes()
     {
         var ex = await Assert.ThrowsAsync<RegraDeNegocioException>(() => Servico().AdicionarLancamentoAsync(_amb.UsuarioId, "2026-10",
             new NovoLancamentoRequest(CategoriaLancamento.Pix, "Academia", 99, new DateOnly(2026, 10, 3), null, null, null, Recorrente: true), default));
-        Assert.Contains("Só gastos compartilhados", ex.Message);
+        Assert.Contains("Só gastos fixos ou compartilhados", ex.Message);
     }
 
     [Fact]

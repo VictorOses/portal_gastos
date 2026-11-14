@@ -218,7 +218,7 @@ public class BackupService(IAppDbContext db)
                         TagId: ResolverTag(i.TagId, idsDasTags))).ToList();
                     mes.AdicionarLancamento(categoria, new DadosLancamento(
                         t.Description, t.Value, data, cartaoId, t.CurrentInstallment, t.TotalInstallments, itens,
-                        Recorrente: categoria == CategoriaLancamento.Compartilhado && t.Recurring == true,
+                        Recorrente: categoria is CategoriaLancamento.GastoFixo or CategoriaLancamento.Compartilhado && t.Recurring == true,
                         TagId: ResolverTag(t.TagId, idsDasTags)));
                 }
                 catch (RegraDeNegocioException e)

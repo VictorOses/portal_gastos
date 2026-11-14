@@ -16,7 +16,7 @@ public class TagsTests
     private MesService Meses() => new(_amb.NovoContexto());
 
     private static NovoLancamentoRequest Fixo(string descricao, Guid? tagId, IReadOnlyList<ItemLancamentoRequest>? itens = null) =>
-        new(CategoriaLancamento.GastoFixo, descricao, 100, new DateOnly(2026, 10, 5), null, null, null, itens, TagId: tagId);
+        new(CategoriaLancamento.GastoFixo, descricao, 100, new DateOnly(2026, 10, 5), null, null, null, itens, Recorrente: true, TagId: tagId);
 
     [Fact]
     public async Task Conta_nova_comeca_com_as_tags_sugeridas()

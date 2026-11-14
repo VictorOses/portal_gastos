@@ -17,7 +17,7 @@ public class CategoriasOcultasTests
     private static MesFinanceiro Outubro()
     {
         var mes = new MesFinanceiro(Usuario, "2026-10", 5000, 400);
-        mes.AdicionarLancamento(CategoriaLancamento.GastoFixo, new DadosLancamento("Aluguel", 1000, new DateOnly(2026, 10, 10)));
+        mes.AdicionarLancamento(CategoriaLancamento.GastoFixo, new DadosLancamento("Aluguel", 1000, new DateOnly(2026, 10, 10), Recorrente: true));
         mes.AdicionarLancamento(CategoriaLancamento.CartaoCredito, new DadosLancamento("TV", 300, new DateOnly(2026, 10, 31), Guid.NewGuid(), 1, 3));
         mes.AdicionarLancamento(CategoriaLancamento.Receita, new DadosLancamento("Freela", 200, new DateOnly(2026, 10, 5)));
         return mes;
@@ -26,7 +26,7 @@ public class CategoriasOcultasTests
     private MesService Servico() => new(_amb.NovoContexto());
 
     private static NovoLancamentoRequest Fixo(decimal valor, string data) =>
-        new(CategoriaLancamento.GastoFixo, "Aluguel", valor, DateOnly.Parse(data), null, null, null);
+        new(CategoriaLancamento.GastoFixo, "Aluguel", valor, DateOnly.Parse(data), null, null, null, Recorrente: true);
 
     [Fact]
     public void Categoria_escondida_para_de_contar_so_a_partir_do_mes_escolhido()
