@@ -19,6 +19,15 @@ body {
   outline-offset: 2px;
 }
 
+/* Elevação consistente dos cards principais: sombra suave + um fio de luz no topo
+   (sugere uma fonte de luz vindo de cima), pra dar profundidade sem fugir do tema escuro. */
+.card-elevated {
+  box-shadow:
+    0 10px 30px -5px rgba(0, 0, 0, 0.45),
+    0 2px 8px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.045);
+}
+
 /* Custom Scrollbar */
 ::-webkit-scrollbar {
   width: 6px;

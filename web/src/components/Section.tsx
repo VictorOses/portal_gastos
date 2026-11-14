@@ -214,7 +214,7 @@ export function Section({
   };
 
   return (
-    <section aria-label={label} className="bg-[#141414] border border-[#262626] rounded-2xl overflow-hidden">
+    <section aria-label={label} className="card-elevated bg-[#141414] border border-[#262626] rounded-2xl overflow-hidden">
       <div className="flex items-stretch">
       {dragHandle}
       <h3 className="flex-1 min-w-0">

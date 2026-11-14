@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pencil, CheckCircle2, AlertCircle, AlertTriangle, Eye, EyeOff } from 'lucide-react';
 import { cn, formatCurrency, parseAmount } from '../lib/utils';
+import { AnimatedNumber } from './AnimatedNumber';
 import { Totals } from '../types';
 
 /** Faixas de cor do "Disponível para guardar" */
@@ -70,7 +71,7 @@ export function BalanceSummary({
   return (
     <section
       aria-labelledby="balance-title"
-      className={cn("bg-[#141414] border rounded-2xl p-4 md:p-5 space-y-4", status.border)}
+      className={cn("card-elevated bg-[#141414] border rounded-2xl p-4 md:p-5 space-y-4", status.border)}
     >
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
@@ -87,10 +88,10 @@ export function BalanceSummary({
             </button>
           </div>
           <p className={cn("text-2xl md:text-3xl font-semibold font-display tracking-tight tabular-nums mt-1", status.text)}>
-            {mask(available)}
+            <AnimatedNumber value={available} mask={hideValues} />
           </p>
           <p className={cn("text-sm text-gray-400 mt-0.5", totals.balance < 0 && !hideValues && "text-rose-400")}>
-            Saldo do mês: {mask(totals.balance)}
+            Saldo do mês: <AnimatedNumber value={totals.balance} mask={hideValues} />
           </p>
         </div>
         <p className={cn(

@@ -58,7 +58,7 @@ export function MonthNote({ monthKey, note, onSave }: MonthNoteProps) {
 
   if (!isEditing) {
     return (
-      <div className="bg-[#141414] border border-[#262626] rounded-xl p-3.5 flex items-start gap-3">
+      <div className="card-elevated bg-[#141414] border border-[#262626] rounded-xl p-3.5 flex items-start gap-3">
         <StickyNote className="w-4 h-4 shrink-0 mt-0.5 text-yellow-400" aria-hidden="true" />
         <p className="flex-1 text-sm text-gray-200 whitespace-pre-wrap break-words min-w-0">{note}</p>
         <button
@@ -74,7 +74,7 @@ export function MonthNote({ monthKey, note, onSave }: MonthNoteProps) {
   }
 
   return (
-    <div className="bg-[#141414] border border-yellow-400/40 rounded-xl p-3.5 space-y-2">
+    <div className="card-elevated bg-[#141414] border border-yellow-400/40 rounded-xl p-3.5 space-y-2">
       <label htmlFor="month-note-input" className="flex items-center gap-2 text-xs font-bold text-gray-400 uppercase tracking-wider">
         <StickyNote className="w-3.5 h-3.5" aria-hidden="true" />
         Anotação do mês

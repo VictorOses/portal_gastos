@@ -80,7 +80,7 @@ const axisTick = { fill: '#9ca3af', fontSize: 12 };
 
 const monthLabel = (monthKey: string) => format(monthKeyToDate(monthKey), 'MMM/yy', { locale: ptBR });
 
-const panelClass = "bg-[#141414] border border-[#262626] rounded-3xl p-6";
+const panelClass = "card-elevated bg-[#141414] border border-[#262626] rounded-3xl p-6";
 const panelTitleClass = "text-[11px] font-bold text-gray-400 uppercase tracking-widest mb-6 font-display";
 
 /** Alta = vermelho (gastou mais), baixa = verde (gastou menos); nunca só pela cor, sempre com ícone + texto */

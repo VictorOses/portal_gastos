@@ -8,7 +8,6 @@ import {
   Wallet,
   ChevronLeft,
   ChevronRight,
-  LayoutDashboard,
   CloudOff,
   MonitorUp,
   Loader2,
@@ -28,6 +27,7 @@ import { AppState, Category, CreditCard, Session, TransactionDraft } from './typ
 // Components
 import { BalanceSummary } from './components/BalanceSummary';
 import { MonthNote } from './components/MonthNote';
+import { BottomTabBar, MainView } from './components/BottomTabBar';
 import { Section } from './components/Section';
 import { CardsModal } from './components/CardsModal';
 import { TagsModal } from './components/TagsModal';
@@ -40,7 +40,7 @@ import { NewTransactionModal } from './components/NewTransactionModal';
 import { UserMenu } from './components/UserMenu';
 import { SectionsModal } from './components/SectionsModal';
 import { SortableItem } from './components/SortableItem';
-import { Reorder } from 'motion/react';
+import { Reorder, AnimatePresence, motion } from 'motion/react';
 import { Toaster, toast } from 'sonner';
 
 // Charts (recharts) are only downloaded when the dashboard is opened
@@ -87,8 +87,8 @@ export default function App() {
           }}
         />
       )}
-      {/* No celular, sobe para não cobrir o botão de novo lançamento */}
-      <Toaster theme="dark" position="bottom-right" richColors closeButton mobileOffset={{ bottom: 88 }} />
+      {/* No celular, sobe para não cobrir o botão de novo lançamento nem a barra de abas */}
+      <Toaster theme="dark" position="bottom-right" richColors closeButton mobileOffset={{ bottom: 152 }} />
     </>
   );
 }
@@ -99,7 +99,7 @@ interface PortalProps {
 }
 
 function Portal({ session, onLogout }: PortalProps) {
-  const [currentView, setCurrentView] = useState<'home' | 'dashboard'>('home');
+  const [currentView, setCurrentView] = useState<MainView>('home');
   const [isCardsModalOpen, setIsCardsModalOpen] = useState(false);
   const [isTagsModalOpen, setIsTagsModalOpen] = useState(false);
   const [isSalaryModalOpen, setIsSalaryModalOpen] = useState(false);
@@ -311,6 +311,9 @@ function Portal({ session, onLogout }: PortalProps) {
     }
   };
 
+  const toggleSection = (category: Category) =>
+    setOpenSections(prev => prev.includes(category) ? prev.filter(c => c !== category) : [...prev, category]);
+
   const isShowingOtherMonth = !!month && month.monthKey !== monthKey;
 
   const renderMain = () => {
@@ -359,9 +362,6 @@ function Portal({ session, onLogout }: PortalProps) {
         </Suspense>
       );
     }
-
-    const toggleSection = (category: Category) =>
-      setOpenSections(prev => prev.includes(category) ? prev.filter(c => c !== category) : [...prev, category]);
 
     // Esconde o valor até o campo ganhar foco (clicar nele revela para editar)
     const maskSalary = hideValues && !isSalaryFocused;
@@ -520,7 +520,7 @@ function Portal({ session, onLogout }: PortalProps) {
               <button
                 type="button"
                 onClick={() => setNewTransaction({ category: null })}
-                className="hidden sm:flex items-center gap-2 bg-yellow-400 hover:bg-yellow-300 text-black text-sm font-bold px-4 py-2.5 rounded-xl transition-colors"
+                className="hidden sm:flex items-center gap-2 bg-yellow-400 hover:bg-yellow-300 text-black text-sm font-bold px-4 py-2.5 rounded-xl transition-colors active:scale-95"
               >
                 <Plus className="w-4 h-4" aria-hidden="true" />
                 Novo lançamento
@@ -529,12 +529,12 @@ function Portal({ session, onLogout }: PortalProps) {
           </div>
 
           {visibleCategories.length === 0 && (
-            <div className="bg-[#141414] border border-[#262626] rounded-2xl p-8 text-center">
+            <div className="card-elevated bg-[#141414] border border-[#262626] rounded-2xl p-8 text-center">
               <p className="text-sm text-gray-300">Todas as seções estão escondidas neste mês.</p>
               <button
                 type="button"
                 onClick={() => setIsSectionsModalOpen(true)}
-                className="mt-4 bg-yellow-400 hover:bg-yellow-300 text-black text-sm font-bold px-4 py-2.5 rounded-xl transition-colors"
+                className="mt-4 bg-yellow-400 hover:bg-yellow-300 text-black text-sm font-bold px-4 py-2.5 rounded-xl transition-colors active:scale-95"
               >
                 Escolher seções
               </button>
@@ -566,22 +566,27 @@ function Portal({ session, onLogout }: PortalProps) {
           </Reorder.Group>
         </div>
 
-        {/* Celular: botão fixo, sempre ao alcance do polegar */}
-        {visibleCategories.length > 0 && <button
+        {/* Celular: botão fixo, sempre ao alcance do polegar (acima da barra de abas) */}
+        {visibleCategories.length > 0 && <motion.button
           type="button"
           onClick={() => setNewTransaction({ category: null })}
           aria-label="Novo lançamento"
-          className="sm:hidden fixed bottom-5 right-5 z-40 w-14 h-14 flex items-center justify-center bg-yellow-400 hover:bg-yellow-300 text-black rounded-2xl shadow-lg shadow-black/50 transition-colors"
+          whileTap={{ scale: 0.9 }}
+          initial={{ scale: 0, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={{ type: 'spring', stiffness: 400, damping: 25 }}
+          className="sm:hidden fixed right-5 z-40 w-14 h-14 flex items-center justify-center bg-yellow-400 hover:bg-yellow-300 text-black rounded-2xl shadow-lg shadow-black/50 transition-colors"
+          style={{ bottom: 'calc(72px + env(safe-area-inset-bottom) + 12px)' }}
         >
           <Plus className="w-6 h-6" aria-hidden="true" />
-        </button>}
+        </motion.button>}
       </>
     );
   };
 
   return (
-    <div className="min-h-screen bg-[#0a0a0a] text-white font-sans pb-20">
-      <header className="sticky top-0 z-50 bg-[#0a0a0a]/80 backdrop-blur-md border-b border-[#1a1a1a] px-4 py-3">
+    <div className="min-h-screen bg-[#0a0a0a] text-white font-sans" style={{ paddingBottom: 'calc(72px + env(safe-area-inset-bottom))' }}>
+      <header className="sticky top-0 z-50 bg-[#0a0a0a] border-b border-[#1a1a1a] px-4 py-3">
         <div className="max-w-5xl mx-auto flex flex-wrap items-center gap-2 sm:gap-3">
           <div className="flex items-center gap-3 mr-auto min-w-0">
             <div className="w-10 h-10 bg-yellow-400 rounded-xl flex items-center justify-center shrink-0">
@@ -619,33 +624,6 @@ function Portal({ session, onLogout }: PortalProps) {
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
-
-          <nav aria-label="Navegação principal" className="flex items-center bg-[#141414] border border-[#262626] rounded-xl p-1 shrink-0">
-            <button
-              onClick={() => setCurrentView('home')}
-              aria-label="Início"
-              aria-current={currentView === 'home' ? 'page' : undefined}
-              className={cn(
-                "flex items-center gap-2 px-3 h-9 rounded-lg text-xs font-bold transition-all",
-                currentView === 'home' ? "bg-yellow-400 text-black" : "text-gray-400 hover:text-white"
-              )}
-            >
-              <Wallet className="w-4 h-4" aria-hidden="true" />
-              <span className="hidden min-[480px]:block">Início</span>
-            </button>
-            <button
-              onClick={() => setCurrentView('dashboard')}
-              aria-label="Dashboards"
-              aria-current={currentView === 'dashboard' ? 'page' : undefined}
-              className={cn(
-                "flex items-center gap-2 px-3 h-9 rounded-lg text-xs font-bold transition-all",
-                currentView === 'dashboard' ? "bg-yellow-400 text-black" : "text-gray-400 hover:text-white"
-              )}
-            >
-              <LayoutDashboard className="w-4 h-4" aria-hidden="true" />
-              <span className="hidden min-[480px]:block">Dashboards</span>
-            </button>
-          </nav>
 
           <UserMenu
             user={session.user}
@@ -687,9 +665,20 @@ function Portal({ session, onLogout }: PortalProps) {
 
         <div
           aria-busy={data.isFetchingMonth}
-          className={cn("space-y-6 transition-opacity", isShowingOtherMonth && "opacity-50 pointer-events-none")}
+          className={cn("transition-opacity", isShowingOtherMonth && "opacity-50 pointer-events-none")}
         >
-          {renderMain()}
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={currentView}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.18 }}
+              className="space-y-6"
+            >
+              {renderMain()}
+            </motion.div>
+          </AnimatePresence>
         </div>
       </main>
 
@@ -760,6 +749,8 @@ function Portal({ session, onLogout }: PortalProps) {
         onClose={() => setIsCreateAccountModalOpen(false)}
         onCreate={createAccount}
       />
+
+      <BottomTabBar current={currentView} onChange={setCurrentView} />
     </div>
   );
 }
