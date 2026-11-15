@@ -41,10 +41,10 @@ export function TagPicker({ tags, value, onChange, onCreate }: TagPickerProps) {
       key={id || 'none'}
       className={cn(
         chipClass,
-        "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-yellow-400/60",
+        "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent/60",
         value === id
           ? "border-white/60 bg-white/10 text-white"
-          : "border-[#333] text-gray-400 hover:text-white hover:border-[#4a4a4a]"
+          : "border-zinc-700 text-gray-400 hover:text-white hover:border-[#4a4a4a]"
       )}
     >
       <input
@@ -68,7 +68,7 @@ export function TagPicker({ tags, value, onChange, onCreate }: TagPickerProps) {
           <>
             <TagIcon className="w-3 h-3" aria-hidden="true" />
             {t.name}
-            {!t.active && <span className="text-gray-500">(excluída)</span>}
+            {!t.active && <span className="text-gray-400">(excluída)</span>}
           </>
         )))}
 
@@ -79,7 +79,7 @@ export function TagPicker({ tags, value, onChange, onCreate }: TagPickerProps) {
               aria-label="Nome da nova tag"
               placeholder="Nova tag"
               maxLength={30}
-              className="w-32 min-h-[36px] bg-[#0a0a0a] border border-[#262626] rounded-full px-3 text-xs focus:outline-none focus:border-white/30"
+              className="w-32 min-h-[36px] bg-canvas border border-line rounded-full px-3 text-xs focus:outline-none focus:border-white/30"
               value={newName}
               onChange={e => setNewName(e.target.value)}
               onKeyDown={e => {
@@ -108,7 +108,7 @@ export function TagPicker({ tags, value, onChange, onCreate }: TagPickerProps) {
           <button
             type="button"
             onClick={() => setIsCreating(true)}
-            className={cn(chipClass, "border-dashed border-[#333] text-gray-400 hover:text-white hover:border-gray-500")}
+            className={cn(chipClass, "border-dashed border-zinc-700 text-gray-400 hover:text-white hover:border-gray-500")}
           >
             <Plus className="w-3 h-3" aria-hidden="true" />
             Nova tag

@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { X } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
+import { Plus } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { CATEGORIES } from '../lib/categories';
 import { useModal } from '../hooks/useModal';
 import { Category, CreditCard, Tag, TransactionDraft } from '../types';
 import { TransactionForm } from './TransactionForm';
+import { ModalShell } from './ModalShell';
 
 interface NewTransactionModalProps {
   isOpen: boolean;
@@ -37,83 +37,64 @@ export function NewTransactionModal({ isOpen, onClose, initialCategory, categori
   }, [isOpen, initialCategory]);
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <div
-          className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center sm:p-4 bg-black/80 backdrop-blur-sm"
-          onClick={e => e.target === e.currentTarget && onClose()}
-        >
-          <motion.div
-            ref={dialogRef}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="new-transaction-title"
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 20 }}
-            className="w-full sm:max-w-lg max-h-[92vh] overflow-y-auto bg-[#141414] border border-[#262626] rounded-t-3xl sm:rounded-3xl shadow-2xl"
-          >
-            <div className="sticky top-0 z-10 bg-[#141414] px-5 pt-5 pb-3 flex items-start justify-between gap-3 border-b border-[#262626]">
-              <div>
-                <h2 id="new-transaction-title" className="text-lg font-bold font-display">Novo lançamento</h2>
-                <p className="text-xs text-gray-400 capitalize">{monthName}</p>
-              </div>
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Fechar"
-                className="p-2.5 -mr-2 rounded-xl text-gray-400 hover:text-white hover:bg-white/10 transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+    <ModalShell
+      isOpen={isOpen}
+      dialogRef={dialogRef}
+      onClose={onClose}
+      titleId="new-transaction-title"
+      title="Novo lançamento"
+      description={monthName}
+      icon={Plus}
+    >
+      <div className="p-6 space-y-5">
+        <fieldset>
+          <legend className="block text-xs font-semibold text-gray-300 mb-2">Categoria</legend>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {categories.map(cat => {
+              const { label, icon: Icon, tileClass } = CATEGORIES[cat];
+              const selected = category === cat;
+              return (
+                <label
+                  key={cat}
+                  className={cn(
+                    "flex items-center gap-2.5 min-h-[44px] px-2.5 py-2 rounded-xl border text-sm cursor-pointer transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent/70",
+                    selected
+                      ? "border-accent bg-accent/10 text-white font-bold"
+                      : "border-line bg-canvas text-gray-300 hover:border-zinc-600 hover:text-white"
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="new-transaction-category"
+                    value={cat}
+                    checked={selected}
+                    onChange={() => setCategory(cat)}
+                    className="sr-only"
+                  />
+                  <span className={cn("w-7 h-7 rounded-lg flex items-center justify-center shrink-0", tileClass)} aria-hidden="true">
+                    <Icon className="w-3.5 h-3.5" />
+                  </span>
+                  <span className="min-w-0 truncate">{label}</span>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
 
-            <div className="p-5 space-y-5">
-              <fieldset>
-                <legend className="block text-[11px] text-gray-400 font-bold uppercase mb-2">Categoria</legend>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {categories.map(cat => (
-                    <label
-                      key={cat}
-                      className={cn(
-                        "flex items-center gap-2 min-h-[44px] px-3 rounded-xl border text-sm cursor-pointer transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-yellow-400/60",
-                        category === cat
-                          ? "border-white/60 bg-white/10 text-white font-bold"
-                          : "border-[#262626] text-gray-300 hover:border-[#404040]"
-                      )}
-                    >
-                      <input
-                        type="radio"
-                        name="new-transaction-category"
-                        value={cat}
-                        checked={category === cat}
-                        onChange={() => setCategory(cat)}
-                        className="sr-only"
-                      />
-                      <span className={cn("w-2.5 h-2.5 rounded-full shrink-0", CATEGORIES[cat].dotClass)} aria-hidden="true" />
-                      {CATEGORIES[cat].label}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-
-              <TransactionForm
-                category={category}
-                monthKey={monthKey}
-                cards={cards}
-                tags={tags}
-                onCreateTag={onCreateTag}
-                onSubmit={async draft => {
-                  const saved = await onAdd(category, draft);
-                  if (saved) onClose();
-                  return saved;
-                }}
-                onCancel={onClose}
-              />
-            </div>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
+        <TransactionForm
+          category={category}
+          monthKey={monthKey}
+          cards={cards}
+          tags={tags}
+          onCreateTag={onCreateTag}
+          onSubmit={async draft => {
+            const saved = await onAdd(category, draft);
+            if (saved) onClose();
+            return saved;
+          }}
+          onCancel={onClose}
+        />
+      </div>
+    </ModalShell>
   );
 }

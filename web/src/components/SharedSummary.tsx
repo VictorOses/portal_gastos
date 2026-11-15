@@ -88,7 +88,7 @@ export function SharedSummary({ total, mine, percent, onChangePercent }: SharedS
   };
 
   return (
-    <div className="px-4 py-3 border-b border-[#262626] space-y-3">
+    <div className="px-4 py-3 border-b border-line space-y-3">
       <div className="grid grid-cols-2 gap-3">
         <div>
           <p className="text-[11px] text-gray-400 font-bold uppercase">Sua parte ({formatPercent(percent)})</p>
@@ -120,7 +120,7 @@ export function SharedSummary({ total, mine, percent, onChangePercent }: SharedS
           onKeyDown={handleKeyDown}
           className="relative h-5 flex items-center cursor-grab active:cursor-grabbing touch-none select-none rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-500/60"
         >
-          <div className="h-1.5 w-full bg-[#333] rounded-full overflow-hidden" aria-hidden="true">
+          <div className="h-1.5 w-full bg-zinc-600 rounded-full overflow-hidden" aria-hidden="true">
             <div className="h-full bg-pink-500 rounded-full" style={{ width: `${clamp(displayPercent)}%` }} />
           </div>
           <div
@@ -143,7 +143,7 @@ export function SharedSummary({ total, mine, percent, onChangePercent }: SharedS
             step="1"
             aria-invalid={!!error}
             aria-describedby={error ? `${inputId}-erro` : undefined}
-            className="w-20 bg-[#0a0a0a] border border-[#262626] rounded-lg px-2 py-1.5 text-sm text-right font-bold focus:outline-none focus:border-pink-500/60"
+            className="w-20 bg-canvas border border-line rounded-lg px-2 py-1.5 text-sm text-right font-bold focus:outline-none focus:border-pink-500/60"
             value={draft}
             onChange={e => {
               setDraft(e.target.value);

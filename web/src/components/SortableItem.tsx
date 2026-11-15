@@ -20,7 +20,7 @@ export function SortableItem<T>({ value, label, children }: SortableItemProps<T>
       title="Arraste para reordenar"
       onPointerDown={e => controls.start(e)}
       style={{ touchAction: 'none' }}
-      className="flex items-center justify-center w-11 shrink-0 text-gray-500 hover:text-white cursor-grab active:cursor-grabbing"
+      className="flex items-center justify-center w-11 shrink-0 text-gray-400 hover:text-white cursor-grab active:cursor-grabbing"
     >
       <GripVertical className="w-4 h-4" aria-hidden="true" />
     </button>

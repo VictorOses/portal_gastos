@@ -40,7 +40,7 @@ export function CardUsage({ card, used }: CardUsageProps) {
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(Math.min(percent, 100))}
-        className="h-1.5 bg-[#262626] rounded-full overflow-hidden"
+        className="h-1.5 bg-line rounded-full overflow-hidden"
       >
         <div
           className={cn(

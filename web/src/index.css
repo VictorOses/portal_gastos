@@ -15,7 +15,7 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid #facc15;
+  outline: 2px solid #818cf8;
   outline-offset: 2px;
 }
 
@@ -43,7 +43,7 @@ body {
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #333;
+  background: #3f3f46;
 }
 
 .scrollbar-hide::-webkit-scrollbar {

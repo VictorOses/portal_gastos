@@ -9,7 +9,7 @@ interface LoginScreenProps {
   onAuthenticated: (session: Session) => void;
 }
 
-const inputClass = "w-full bg-[#1a1a1a] border border-[#262626] rounded-xl px-4 py-3 placeholder:text-gray-500 focus:outline-none focus:border-yellow-400 transition-colors";
+const inputClass = "w-full bg-raised border border-line rounded-xl px-4 py-3 placeholder:text-gray-400 focus:outline-none focus:border-accent transition-colors";
 const labelClass = "block text-xs font-medium text-gray-400 uppercase tracking-wider mb-1.5 ml-1";
 
 // Cadastro não é público (só quem já está logado cria conta nova, no menu ⋯ → Criar conta).
@@ -47,15 +47,15 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
   };
 
   return (
-    <div className="min-h-screen bg-[#0a0a0a] flex items-center justify-center p-4 font-sans text-white">
+    <div className="min-h-screen bg-canvas flex items-center justify-center p-4 font-sans text-white">
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="w-full max-w-md bg-[#141414] border border-[#262626] rounded-2xl p-8 shadow-2xl"
+        className="w-full max-w-md bg-surface border border-line rounded-2xl p-8 shadow-2xl"
       >
         <div className="flex flex-col items-center mb-8">
-          <div className="w-16 h-16 bg-yellow-400 rounded-2xl flex items-center justify-center mb-4 shadow-[0_0_20px_rgba(250,204,21,0.3)]">
-            <Wallet className="text-black w-8 h-8" aria-hidden="true" />
+          <div className="w-16 h-16 bg-accent-solid rounded-2xl flex items-center justify-center mb-4 shadow-[0_0_24px_rgba(79,70,229,0.4)]">
+            <Wallet className="text-white w-8 h-8" aria-hidden="true" />
           </div>
           <h1 className="text-2xl font-bold tracking-tighter font-display uppercase">Portal de Gastos</h1>
           <p className="text-gray-400 text-[11px] font-bold uppercase tracking-[0.2em] mt-2">Controle Financeiro Pessoal</p>
@@ -127,7 +127,7 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full flex items-center justify-center gap-2 bg-yellow-400 hover:bg-yellow-500 disabled:opacity-60 disabled:cursor-wait text-black font-bold py-3 rounded-xl transition-all transform active:scale-[0.98] mt-2"
+            className="w-full flex items-center justify-center gap-2 bg-accent-solid hover:bg-accent-solid-hover disabled:opacity-60 disabled:cursor-wait text-white font-bold py-3 rounded-xl transition-all transform active:scale-[0.98] mt-2"
           >
             {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
             Entrar no Portal

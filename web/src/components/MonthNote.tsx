@@ -48,9 +48,11 @@ export function MonthNote({ monthKey, note, onSave }: MonthNoteProps) {
       <button
         type="button"
         onClick={startEditing}
-        className="w-full min-h-[44px] flex items-center gap-2 px-4 rounded-xl border border-dashed border-[#262626] text-sm text-gray-400 hover:text-white hover:border-[#404040] transition-colors"
+        className="w-full min-h-[44px] flex items-center gap-3 px-4 py-2.5 rounded-2xl border border-dashed border-zinc-700 text-sm text-gray-400 hover:text-white hover:border-zinc-500 hover:bg-raised transition-colors"
       >
-        <StickyNote className="w-4 h-4 shrink-0" aria-hidden="true" />
+        <span className="w-8 h-8 rounded-xl bg-raised flex items-center justify-center shrink-0">
+          <StickyNote className="w-4 h-4" aria-hidden="true" />
+        </span>
         Adicionar uma anotação para este mês
       </button>
     );
@@ -58,14 +60,19 @@ export function MonthNote({ monthKey, note, onSave }: MonthNoteProps) {
 
   if (!isEditing) {
     return (
-      <div className="card-elevated bg-[#141414] border border-[#262626] rounded-xl p-3.5 flex items-start gap-3">
-        <StickyNote className="w-4 h-4 shrink-0 mt-0.5 text-yellow-400" aria-hidden="true" />
-        <p className="flex-1 text-sm text-gray-200 whitespace-pre-wrap break-words min-w-0">{note}</p>
+      <div className="card-elevated bg-surface border border-line rounded-2xl p-4 flex items-start gap-3">
+        <span className="shrink-0 w-8 h-8 rounded-xl bg-accent/15 text-accent-soft flex items-center justify-center">
+          <StickyNote className="w-4 h-4" aria-hidden="true" />
+        </span>
+        <div className="flex-1 min-w-0">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-0.5">Anotação do mês</p>
+          <p className="text-sm text-gray-200 whitespace-pre-wrap break-words">{note}</p>
+        </div>
         <button
           type="button"
           onClick={startEditing}
           aria-label="Editar anotação do mês"
-          className="shrink-0 p-1.5 -m-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/10 transition-colors"
+          className="shrink-0 w-11 h-11 -my-2 -mr-2 flex items-center justify-center rounded-xl text-gray-400 hover:text-white hover:bg-white/10 transition-colors"
         >
           <Pencil className="w-4 h-4" aria-hidden="true" />
         </button>
@@ -74,7 +81,7 @@ export function MonthNote({ monthKey, note, onSave }: MonthNoteProps) {
   }
 
   return (
-    <div className="card-elevated bg-[#141414] border border-yellow-400/40 rounded-xl p-3.5 space-y-2">
+    <div className="card-elevated bg-surface border border-accent/40 rounded-2xl p-4 space-y-2">
       <label htmlFor="month-note-input" className="flex items-center gap-2 text-xs font-bold text-gray-400 uppercase tracking-wider">
         <StickyNote className="w-3.5 h-3.5" aria-hidden="true" />
         Anotação do mês
@@ -85,7 +92,7 @@ export function MonthNote({ monthKey, note, onSave }: MonthNoteProps) {
         rows={3}
         maxLength={NOTA_TAMANHO_MAXIMO}
         placeholder="Ex.: Pagar IPVA dia 10"
-        className="w-full bg-[#0a0a0a] border border-[#262626] rounded-lg px-3 py-2 text-sm placeholder:text-gray-500 focus:outline-none focus:border-yellow-400 transition-colors resize-none"
+        className="w-full bg-canvas border border-line rounded-lg px-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:border-accent transition-colors resize-none"
         value={draft}
         onChange={e => setDraft(e.target.value)}
         onKeyDown={e => {
@@ -93,7 +100,7 @@ export function MonthNote({ monthKey, note, onSave }: MonthNoteProps) {
         }}
       />
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] text-gray-500">{draft.length}/{NOTA_TAMANHO_MAXIMO}</span>
+        <span className="text-[11px] text-gray-400">{draft.length}/{NOTA_TAMANHO_MAXIMO}</span>
         <div className="flex items-center gap-2">
           {note && (
             <button
@@ -118,7 +125,7 @@ export function MonthNote({ monthKey, note, onSave }: MonthNoteProps) {
             onClick={save}
             disabled={isSaving}
             className={cn(
-              "min-h-[36px] px-4 text-xs font-bold bg-yellow-400 hover:bg-yellow-500 disabled:opacity-60 text-black rounded-lg transition-colors flex items-center gap-1.5"
+              "min-h-[36px] px-4 text-xs font-bold bg-accent-solid hover:bg-accent-solid-hover disabled:opacity-60 text-white rounded-lg transition-colors flex items-center gap-1.5"
             )}
           >
             {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}

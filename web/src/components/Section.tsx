@@ -1,9 +1,12 @@
 import React, { useId, useMemo, useState } from 'react';
-import { Plus, Pencil, Trash2, ChevronDown, Layers, Repeat, CreditCard as CardIcon, Tag as TagIcon, Search } from 'lucide-react';
+import { Plus, Pencil, Trash2, ChevronDown, Layers, Repeat, CreditCard as CardIcon, Tag as TagIcon, Search, Share2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { toast } from 'sonner';
 import { format, parseISO } from 'date-fns';
+import { ptBR } from 'date-fns/locale';
 import { cn, formatCurrency } from '../lib/utils';
 import { CATEGORIES } from '../lib/categories';
+import { monthKeyToDate } from '../lib/finance';
 import { Category, Transaction, TransactionDraft, CreditCard, Tag } from '../types';
 import { EditTransactionModal } from './EditTransactionModal';
 
@@ -49,7 +52,7 @@ export function Section({
   dragHandle,
 }: SectionProps) {
   const fieldId = useId();
-  const { label, dotClass } = CATEGORIES[category];
+  const { label, icon: Icon, tileClass } = CATEGORIES[category];
   const isIncome = category === 'income';
   const bodyId = `${fieldId}-conteudo`;
 
@@ -78,6 +81,39 @@ export function Section({
   const countLabel = items.length === 0
     ? 'nenhum registro'
     : `${items.length} ${items.length === 1 ? 'registro' : 'registros'}`;
+
+  /** Monta um texto simples com os lançamentos da categoria, pra compartilhar ou copiar */
+  const buildShareText = () => {
+    const monthLabel = format(monthKeyToDate(monthKey), 'MMMM yyyy', { locale: ptBR });
+    const linhas = sortedItems.map(item => {
+      const data = format(parseISO(item.date), 'dd/MM');
+      const parcela = item.totalInstallments ? ` (${item.currentInstallment}/${item.totalInstallments})` : '';
+      return `• ${item.description}${parcela} — ${data} — ${formatCurrency(item.value)}`;
+    });
+    return [
+      `${label} — ${monthLabel}`,
+      ...(linhas.length > 0 ? linhas : ['Nenhum lançamento.']),
+      `Total: ${formatCurrency(total)}`,
+    ].join('\n');
+  };
+
+  const share = async () => {
+    const text = buildShareText();
+    if (navigator.share) {
+      try {
+        await navigator.share({ text, title: `${label} — Portal de Gastos` });
+      } catch {
+        // Usuário cancelou o compartilhamento; não é um erro
+      }
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success('Copiado!', { description: 'Cole onde quiser compartilhar.' });
+    } catch {
+      toast.error('Não foi possível copiar.');
+    }
+  };
 
   const tagName = (id?: string) => (id ? tags.find(t => t.id === id)?.name : undefined);
 
@@ -112,7 +148,7 @@ export function Section({
         initial={{ opacity: 0, x: -10 }}
         animate={{ opacity: 1, x: 0 }}
         exit={{ opacity: 0, x: 10 }}
-        className="rounded-xl hover:bg-[#1a1a1a] transition-colors"
+        className="rounded-xl hover:bg-raised transition-colors"
       >
         <div className="group flex items-center justify-between gap-1">
           <button
@@ -167,7 +203,7 @@ export function Section({
                 aria-controls={listId}
                 aria-label={isExpanded ? `Esconder itens de ${item.description}` : `Ver itens de ${item.description}`}
                 title={isExpanded ? 'Esconder itens' : 'Ver itens'}
-                className="p-2 rounded-lg text-gray-400 hover:text-white hover:bg-white/10 transition-colors"
+                className="w-11 h-11 flex items-center justify-center rounded-xl text-gray-400 hover:text-white hover:bg-white/10 transition-colors"
               >
                 <ChevronDown className={cn("w-4 h-4 transition-transform", isExpanded && "rotate-180")} />
               </button>
@@ -177,7 +213,7 @@ export function Section({
               onClick={() => setEditingId(item.id)}
               aria-label={`Editar ${item.description}`}
               title="Editar"
-              className="hidden sm:block p-2 rounded-lg text-gray-500 hover:text-white hover:bg-white/10 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 transition-all"
+              className="hidden sm:flex w-11 h-11 items-center justify-center rounded-xl text-gray-400 hover:text-white hover:bg-white/10 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 transition-all"
             >
               <Pencil className="w-4 h-4" />
             </button>
@@ -186,7 +222,7 @@ export function Section({
               onClick={() => onRemove(item.id)}
               aria-label={`Excluir ${item.description}`}
               title="Excluir"
-              className="p-2 rounded-lg text-gray-500 hover:text-red-500 hover:bg-red-500/10 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 transition-all"
+              className="w-11 h-11 flex items-center justify-center rounded-xl text-gray-400 hover:text-red-500 hover:bg-red-500/10 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 transition-all"
             >
               <Trash2 className="w-4 h-4" />
             </button>
@@ -194,11 +230,11 @@ export function Section({
         </div>
 
         {isGroup && isExpanded && (
-          <ul id={listId} aria-label={`Itens de ${item.description}`} className="ml-4 mr-2 mb-2 pl-3 border-l border-[#333] space-y-1">
+          <ul id={listId} aria-label={`Itens de ${item.description}`} className="ml-4 mr-2 mb-2 pl-3 border-l border-zinc-700 space-y-1">
             {groupItems.map(groupItem => (
               <li key={groupItem.id} className="flex items-center justify-between gap-2 text-xs py-1">
                 <span className="flex items-center gap-2 min-w-0">
-                  <time dateTime={groupItem.date} className="text-gray-500 shrink-0 tabular-nums">
+                  <time dateTime={groupItem.date} className="text-gray-400 shrink-0 tabular-nums">
                     {format(parseISO(groupItem.date), 'dd/MM')}
                   </time>
                   <span className="text-gray-300 truncate">{groupItem.description}</span>
@@ -214,7 +250,7 @@ export function Section({
   };
 
   return (
-    <section aria-label={label} className="card-elevated bg-[#141414] border border-[#262626] rounded-2xl overflow-hidden">
+    <section aria-label={label} className={cn("card-elevated bg-surface border rounded-2xl overflow-hidden transition-colors", isOpen ? "border-zinc-700" : "border-line")}>
       <div className="flex items-stretch">
       {dragHandle}
       <h3 className="flex-1 min-w-0">
@@ -223,19 +259,24 @@ export function Section({
           onClick={onToggle}
           aria-expanded={isOpen}
           aria-controls={bodyId}
-          className={cn("w-full min-h-[60px] py-3 pr-4", dragHandle ? "pl-1" : "pl-4", " flex items-center gap-3 text-left hover:bg-[#1a1a1a] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-yellow-400/60")}
+          className={cn("w-full min-h-[68px] py-3 pr-3", dragHandle ? "pl-1" : "pl-3.5", "flex items-center gap-3 text-left hover:bg-raised/60 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/70")}
         >
-          <span className={cn("w-2.5 h-2.5 rounded-full shrink-0", dotClass)} aria-hidden="true" />
+          {/* Selo com o ícone da categoria: a cor identifica, o nome em texto confirma */}
+          <span className={cn("w-10 h-10 rounded-xl flex items-center justify-center shrink-0", tileClass)} aria-hidden="true">
+            <Icon className="w-5 h-5" />
+          </span>
           <span className="flex-1 min-w-0">
             <span className="block text-sm font-bold font-display truncate">{label}</span>
             <span className="block text-xs text-gray-400 truncate">
               {countLabel}{meta && ` · ${meta}`}
             </span>
           </span>
-          <span className={cn("font-bold font-display tabular-nums", isIncome && "text-emerald-400")}>
+          <span className={cn("font-bold font-display text-base tabular-nums", isIncome && "text-emerald-400")}>
             {formatCurrency(total)}
           </span>
-          <ChevronDown className={cn("w-4 h-4 text-gray-400 shrink-0 transition-transform", isOpen && "rotate-180")} aria-hidden="true" />
+          <span className={cn("w-7 h-7 rounded-full bg-raised flex items-center justify-center shrink-0 transition-transform", isOpen && "rotate-180")} aria-hidden="true">
+            <ChevronDown className="w-4 h-4 text-gray-300" />
+          </span>
         </button>
       </h3>
       </div>
@@ -248,30 +289,43 @@ export function Section({
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
             transition={{ duration: 0.2 }}
-            className="overflow-hidden border-t border-[#262626]"
+            className="overflow-hidden border-t border-line"
           >
             {summary}
 
             <div className="p-2 space-y-1">
-              <button
-                type="button"
-                onClick={onAddClick}
-                className="w-full mb-1 py-2.5 border border-dashed border-[#333] rounded-xl text-gray-400 hover:text-white hover:border-gray-500 hover:bg-[#1a1a1a] transition-all flex items-center justify-center gap-2 text-xs font-medium"
-              >
-                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                Adicionar em {label}
-              </button>
+              <div className="flex gap-1.5 mb-1">
+                <button
+                  type="button"
+                  onClick={onAddClick}
+                  className="flex-1 min-h-[44px] py-2.5 border border-dashed border-zinc-700 rounded-xl text-gray-400 hover:text-white hover:border-gray-500 hover:bg-raised transition-all flex items-center justify-center gap-2 text-xs font-medium"
+                >
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  Adicionar em {label}
+                </button>
+                {items.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => void share()}
+                    aria-label={`Compartilhar lançamentos de ${label}`}
+                    title="Compartilhar"
+                    className="shrink-0 w-11 min-h-[44px] flex items-center justify-center border border-dashed border-zinc-700 rounded-xl text-gray-400 hover:text-white hover:border-gray-500 hover:bg-raised transition-all"
+                  >
+                    <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
 
               {items.length > SEARCH_THRESHOLD && (
                 <div className="relative mb-1">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-500" aria-hidden="true" />
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" aria-hidden="true" />
                   <input
                     type="search"
                     value={query}
                     onChange={e => setQuery(e.target.value)}
                     placeholder={`Buscar em ${label.toLowerCase()}`}
                     aria-label={`Buscar lançamentos em ${label}`}
-                    className="w-full bg-[#0a0a0a] border border-[#262626] rounded-lg pl-9 pr-3 py-2 text-sm placeholder:text-gray-500 focus:outline-none focus:border-yellow-400 transition-colors"
+                    className="w-full bg-canvas border border-line rounded-lg pl-9 pr-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:border-accent transition-colors"
                   />
                 </div>
               )}

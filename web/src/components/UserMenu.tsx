@@ -59,8 +59,8 @@ export function UserMenu({ user, onOpenCards, onOpenTags, onOpenBackup, onCreate
         aria-expanded={isOpen}
         aria-controls={panelId}
         className={cn(
-          "w-11 h-11 flex items-center justify-center bg-[#141414] border border-[#262626] rounded-xl hover:bg-[#1a1a1a] transition-colors",
-          isOpen && "bg-[#1a1a1a] border-[#404040]"
+          "w-11 h-11 flex items-center justify-center bg-surface border border-line rounded-xl hover:bg-raised transition-colors",
+          isOpen && "bg-raised border-zinc-600"
         )}
       >
         <MoreHorizontal className="w-5 h-5" />
@@ -69,9 +69,9 @@ export function UserMenu({ user, onOpenCards, onOpenTags, onOpenBackup, onCreate
       {isOpen && (
         <div
           id={panelId}
-          className="absolute right-0 top-full mt-2 w-64 bg-[#141414] border border-[#262626] rounded-2xl p-1.5 shadow-2xl z-50"
+          className="absolute right-0 top-full mt-2 w-64 bg-surface border border-line rounded-2xl p-1.5 shadow-2xl z-50"
         >
-          <div className="px-3 py-2 mb-1 border-b border-[#262626]">
+          <div className="px-3 py-2 mb-1 border-b border-line">
             <p className="text-sm font-bold truncate">{user.name}</p>
             <p className="text-xs text-gray-400 truncate">{user.email}</p>
           </div>
@@ -84,14 +84,14 @@ export function UserMenu({ user, onOpenCards, onOpenTags, onOpenBackup, onCreate
             Tags
           </button>
           <button type="button" data-menu-item onClick={() => select(onOpenBackup)} className={cn(itemClass, "hover:bg-white/5")}>
-            <DatabaseBackup className="w-4 h-4 text-yellow-400" aria-hidden="true" />
+            <DatabaseBackup className="w-4 h-4 text-accent" aria-hidden="true" />
             Backup dos dados
           </button>
           <button type="button" data-menu-item onClick={() => select(onCreateAccount)} className={cn(itemClass, "hover:bg-white/5")}>
             <UserPlus className="w-4 h-4 text-emerald-400" aria-hidden="true" />
             Criar conta
           </button>
-          <div className="my-1 border-t border-[#262626]" />
+          <div className="my-1 border-t border-line" />
           <button type="button" data-menu-item onClick={() => select(onLogout)} className={cn(itemClass, "text-rose-300 hover:bg-rose-500/10")}>
             <LogOut className="w-4 h-4" aria-hidden="true" />
             Sair

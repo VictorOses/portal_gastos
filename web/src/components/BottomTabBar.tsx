@@ -1,4 +1,4 @@
-import { Wallet, LayoutDashboard } from 'lucide-react';
+import { Wallet, LayoutDashboard, Plus } from 'lucide-react';
 import { motion } from 'motion/react';
 import { cn } from '../lib/utils';
 
@@ -7,6 +7,9 @@ export type MainView = 'home' | 'dashboard';
 interface BottomTabBarProps {
   current: MainView;
   onChange: (view: MainView) => void;
+  /** Botão central: novo lançamento (sempre ao alcance do polegar) */
+  /** null = sem categorias visíveis no mês: esconde o botão */
+  onAdd: (() => void) | null;
 }
 
 const TABS: { id: MainView; label: string; icon: typeof Wallet }[] = [
@@ -14,43 +17,65 @@ const TABS: { id: MainView; label: string; icon: typeof Wallet }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
 ];
 
-/** Navegação principal do app, fixa na parte de baixo da tela (padrão de app financeiro) */
-export function BottomTabBar({ current, onChange }: BottomTabBarProps) {
+/**
+ * Navegação principal: barra flutuante embaixo da tela, com as duas abas
+ * e o botão de novo lançamento no centro (padrão de app financeiro).
+ */
+export function BottomTabBar({ current, onChange, onAdd }: BottomTabBarProps) {
+  const renderTab = ({ id, label, icon: Icon }: (typeof TABS)[number]) => {
+    const isActive = current === id;
+    return (
+      <motion.button
+        key={id}
+        type="button"
+        onClick={() => onChange(id)}
+        aria-current={isActive ? 'page' : undefined}
+        whileTap={{ scale: 0.92 }}
+        className={cn(
+          "relative h-full min-w-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70",
+          isActive ? "text-accent-soft" : "text-gray-400 hover:text-white"
+        )}
+      >
+        {isActive && (
+          <motion.span
+            layoutId="tab-pill"
+            aria-hidden="true"
+            className="absolute inset-x-2 inset-y-1 rounded-xl bg-accent/15"
+            transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+          />
+        )}
+        <Icon className="relative w-5 h-5" aria-hidden="true" />
+        <span className="relative text-xs font-semibold">{label}</span>
+      </motion.button>
+    );
+  };
+
+  const [home, dashboard] = TABS;
+
   return (
     <nav
       aria-label="Navegação principal"
-      role="tablist"
-      className="fixed bottom-0 inset-x-0 z-40 bg-[#0a0a0a] border-t border-[#1a1a1a]"
-      style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+      className="fixed bottom-0 inset-x-0 z-40 pointer-events-none px-3"
+      style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 12px)' }}
     >
-      <div className="max-w-5xl mx-auto grid grid-cols-2">
-        {TABS.map(({ id, label, icon: Icon }) => {
-          const isActive = current === id;
-          return (
+      <div className="pointer-events-auto relative mx-auto max-w-sm h-16 grid grid-cols-[1fr_72px_1fr] items-center px-2 rounded-2xl bg-surface/95 border border-line card-elevated">
+        {renderTab(home)}
+
+        <div className="flex justify-center">
+          {onAdd && (
             <motion.button
-              key={id}
               type="button"
-              role="tab"
-              aria-selected={isActive}
-              onClick={() => onChange(id)}
-              whileTap={{ scale: 0.92 }}
-              className={cn(
-                "relative flex flex-col items-center justify-center gap-1 min-h-[56px] py-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-yellow-400/60",
-                isActive ? "text-yellow-400" : "text-gray-500 hover:text-gray-300"
-              )}
+              onClick={onAdd}
+              aria-label="Novo lançamento"
+              whileTap={{ scale: 0.9 }}
+              className="-mt-9 w-14 h-14 flex items-center justify-center rounded-2xl bg-accent-solid hover:bg-accent-solid-hover text-white shadow-lift ring-4 ring-canvas transition-colors focus:outline-none focus-visible:ring-accent"
             >
-              {isActive && (
-                <motion.span
-                  layoutId="tab-indicator"
-                  className="absolute top-0 inset-x-6 h-0.5 bg-yellow-400 rounded-full"
-                  transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-                />
-              )}
-              <Icon className="w-5 h-5" aria-hidden="true" />
-              <span className="text-[11px] font-bold">{label}</span>
+              <Plus className="w-6 h-6" aria-hidden="true" />
             </motion.button>
-          );
-        })}
+          )}
+        </div>
+
+        {renderTab(dashboard)}
       </div>
     </nav>
   );

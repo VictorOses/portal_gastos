@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { DatabaseBackup, Download, Upload, X, TriangleAlert, MonitorUp, Loader2 } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
+import { DatabaseBackup, Download, Upload, TriangleAlert, MonitorUp, Loader2 } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { useModal } from '../hooks/useModal';
 import { parseBackup } from '../lib/backup';
 import { AppState } from '../types';
+import { ModalShell } from './ModalShell';
 
 export type ImportOutcome = 'ok' | 'conflict' | 'error';
 
@@ -69,40 +69,17 @@ export function DataModal({ isOpen, onClose, onExport, onImport, lastBackupAt, b
   const browserMonths = browserData ? Object.keys(browserData.monthlyData).length : 0;
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
-          onClick={e => e.target === e.currentTarget && onClose()}
-        >
-          <motion.div
-            ref={dialogRef}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="data-modal-title"
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.95 }}
-            className="w-full max-w-md max-h-[90vh] flex flex-col bg-[#141414] border border-[#262626] rounded-3xl overflow-hidden shadow-2xl"
-          >
-            <div className="px-6 py-5 flex items-center justify-between border-b border-[#262626] shrink-0">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-yellow-400 rounded-xl flex items-center justify-center">
-                  <DatabaseBackup className="w-5 h-5 text-black" aria-hidden="true" />
-                </div>
-                <h2 id="data-modal-title" className="text-xl font-bold font-display">Backup dos dados</h2>
-              </div>
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Fechar"
-                className="p-2 hover:bg-white/10 rounded-full transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-6 space-y-5 overflow-y-auto">
+    <ModalShell
+      isOpen={isOpen}
+      dialogRef={dialogRef}
+      onClose={onClose}
+      titleId="data-modal-title"
+      title="Backup dos dados"
+      description="Baixe um arquivo com tudo ou restaure de um backup."
+      icon={DatabaseBackup}
+      iconClassName="bg-accent-solid text-white"
+    >
+      <div className="p-6 space-y-5">
               {pending ? (
                 <div role="alertdialog" aria-labelledby="replace-title" className="space-y-4">
                   <div className="flex items-start gap-3 p-4 rounded-2xl border border-rose-500/30 bg-rose-500/5">
@@ -143,9 +120,9 @@ export function DataModal({ isOpen, onClose, onExport, onImport, lastBackupAt, b
                   </p>
 
                   {browserData && (
-                    <div className="p-4 rounded-2xl border border-yellow-400/30 bg-yellow-400/5 space-y-3">
+                    <div className="p-4 rounded-2xl border border-accent/30 bg-accent/5 space-y-3">
                       <div className="flex items-start gap-3">
-                        <MonitorUp className="w-5 h-5 text-yellow-400 shrink-0" aria-hidden="true" />
+                        <MonitorUp className="w-5 h-5 text-accent shrink-0" aria-hidden="true" />
                         <p className="text-xs text-gray-300">
                           Encontramos <strong className="text-white">{browserMonths} mês(es)</strong> salvos apenas neste
                           navegador (versão anterior do app).
@@ -158,7 +135,7 @@ export function DataModal({ isOpen, onClose, onExport, onImport, lastBackupAt, b
                         type="button"
                         onClick={() => startImport(browserData, 'os dados deste navegador')}
                         disabled={busy !== null}
-                        className="w-full flex items-center justify-center gap-2 bg-yellow-400 hover:bg-yellow-300 disabled:opacity-60 text-black font-bold py-2.5 rounded-xl transition-colors text-sm"
+                        className="w-full flex items-center justify-center gap-2 bg-accent-solid hover:bg-accent-solid-hover disabled:opacity-60 text-white font-bold py-2.5 rounded-xl transition-colors text-sm"
                       >
                         {busy === 'import' && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
                         {browserDataMigratedAt ? 'Enviar novamente para minha conta' : 'Enviar para minha conta'}
@@ -177,7 +154,7 @@ export function DataModal({ isOpen, onClose, onExport, onImport, lastBackupAt, b
                       type="button"
                       onClick={handleExport}
                       disabled={busy !== null}
-                      className="w-full flex items-center justify-center gap-2 bg-[#1a1a1a] border border-[#262626] hover:border-[#333] hover:bg-[#222] disabled:opacity-60 font-bold py-3 rounded-xl transition-colors"
+                      className="w-full flex items-center justify-center gap-2 bg-raised border border-line hover:border-zinc-700 hover:bg-zinc-800 disabled:opacity-60 font-bold py-3 rounded-xl transition-colors"
                     >
                       {busy === 'export'
                         ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
@@ -188,7 +165,7 @@ export function DataModal({ isOpen, onClose, onExport, onImport, lastBackupAt, b
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
                       disabled={busy !== null}
-                      className="w-full flex items-center justify-center gap-2 bg-[#1a1a1a] border border-[#262626] hover:border-[#333] hover:bg-[#222] disabled:opacity-60 font-bold py-3 rounded-xl transition-colors"
+                      className="w-full flex items-center justify-center gap-2 bg-raised border border-line hover:border-zinc-700 hover:bg-zinc-800 disabled:opacity-60 font-bold py-3 rounded-xl transition-colors"
                     >
                       <Upload className="w-4 h-4" aria-hidden="true" />
                       Restaurar de um arquivo
@@ -200,14 +177,11 @@ export function DataModal({ isOpen, onClose, onExport, onImport, lastBackupAt, b
                       className="hidden"
                       onChange={handleFileChange}
                     />
-                    {fileError && <p role="alert" className="text-xs text-rose-400 text-center">{fileError}</p>}
+                    {fileError && <p role="alert" className="text-xs text-rose-300 text-center">{fileError}</p>}
                   </div>
                 </>
               )}
-            </div>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
+      </div>
+    </ModalShell>
   );
 }

@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Wallet, Loader2 } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
 import { formatCurrency, parseAmount } from '../lib/utils';
 import { useModal } from '../hooks/useModal';
+import { ModalShell } from './ModalShell';
 
 interface SalaryModalProps {
   isOpen: boolean;
@@ -14,7 +14,8 @@ interface SalaryModalProps {
   estimatedPreviousBalance?: number;
 }
 
-const inputClass = "w-full bg-[#0a0a0a] border border-[#262626] rounded-2xl pl-12 pr-4 py-4 text-lg font-bold text-white placeholder:text-gray-600 focus:outline-none focus:border-emerald-500 transition-colors";
+const inputClass = "w-full min-h-[56px] bg-canvas border border-line rounded-2xl pl-12 pr-4 py-4 text-lg font-bold text-white placeholder:text-gray-400 focus:outline-none focus:border-accent transition-colors";
+const labelClass = "block text-xs font-semibold text-gray-300 mb-1.5";
 
 export function SalaryModal({ isOpen, onClose, onSave, monthName, estimatedPreviousBalance }: SalaryModalProps) {
   const [salary, setSalary] = useState('');
@@ -57,115 +58,96 @@ export function SalaryModal({ isOpen, onClose, onSave, monthName, estimatedPrevi
   };
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
-          onClick={e => e.target === e.currentTarget && onClose()}
-        >
-          <motion.div
-            ref={dialogRef}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="salary-modal-title"
-            aria-describedby="salary-modal-desc"
-            initial={{ opacity: 0, scale: 0.95, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 20 }}
-            className="w-full max-w-md bg-[#141414] border border-[#262626] rounded-3xl overflow-hidden shadow-2xl"
-          >
-            <div className="bg-emerald-600 p-6 flex flex-col items-center text-center">
-              <div className="w-16 h-16 bg-white/20 rounded-2xl flex items-center justify-center mb-4">
-                <Wallet className="w-8 h-8 text-white" aria-hidden="true" />
-              </div>
-              <h2 id="salary-modal-title" className="text-xl font-bold text-white font-display uppercase tracking-tight">Configurar mês</h2>
-              <p className="text-white text-sm mt-1 font-medium">
-                Para o mês de <span className="font-bold capitalize">{monthName}</span>
-              </p>
+    <ModalShell
+      isOpen={isOpen}
+      dialogRef={dialogRef}
+      onClose={onClose}
+      titleId="salary-modal-title"
+      title="Configurar o mês"
+      description={`Para o mês de ${monthName}`}
+      descriptionId="salary-modal-desc"
+      icon={Wallet}
+      iconClassName="bg-emerald-500/15 text-emerald-300"
+    >
+      <div className="p-6">
+        <p className="text-gray-300 text-sm mb-5">
+          Você ainda não definiu o salário deste mês. Ele e o saldo anterior formam a receita
+          inicial, usada para calcular seu saldo e quanto sobra para guardar.
+        </p>
+
+        <form onSubmit={handleSave} noValidate className="space-y-5">
+          <div>
+            <label htmlFor="salary-input" className={labelClass}>
+              Salário do mês
+            </label>
+            <div className="relative">
+              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-emerald-400 font-bold" aria-hidden="true">
+                R$
+              </span>
+              <input
+                id="salary-input"
+                autoFocus
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="0.01"
+                placeholder="0,00"
+                aria-invalid={!!error}
+                className={inputClass}
+                value={salary}
+                onChange={e => { setSalary(e.target.value); setError(''); }}
+              />
             </div>
+          </div>
 
-            <div className="p-8">
-              <p id="salary-modal-desc" className="text-gray-400 text-sm text-center mb-6">
-                Você ainda não definiu o salário deste mês. Ele e o saldo anterior formam a receita
-                inicial, usada para calcular seu saldo e quanto sobra para guardar.
-              </p>
-
-              <form onSubmit={handleSave} noValidate className="space-y-5">
-                <div>
-                  <label htmlFor="salary-input" className="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-1.5 ml-1">
-                    Salário do mês
-                  </label>
-                  <div className="relative">
-                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-emerald-400 font-bold" aria-hidden="true">
-                      R$
-                    </span>
-                    <input
-                      id="salary-input"
-                      autoFocus
-                      type="number"
-                      inputMode="decimal"
-                      min="0"
-                      step="0.01"
-                      placeholder="0,00"
-                      aria-invalid={!!error}
-                      className={inputClass}
-                      value={salary}
-                      onChange={e => { setSalary(e.target.value); setError(''); }}
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label htmlFor="previous-balance-input" className="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-1.5 ml-1">
-                    Quanto sobrou na conta no mês anterior
-                  </label>
-                  <div className="relative">
-                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-emerald-400 font-bold" aria-hidden="true">
-                      R$
-                    </span>
-                    <input
-                      id="previous-balance-input"
-                      type="number"
-                      inputMode="decimal"
-                      step="0.01"
-                      placeholder="0,00"
-                      aria-invalid={!!error}
-                      className={inputClass}
-                      value={previousBalance}
-                      onChange={e => { setPreviousBalance(e.target.value); setError(''); }}
-                    />
-                  </div>
-                  <p className="text-[11px] text-gray-400 mt-1.5 ml-1">
-                    {estimatedPreviousBalance !== undefined
-                      ? `Pré-preenchido com a estimativa do app (${formatCurrency(estimatedPreviousBalance)}) — confirme ou corrija com o valor real da sua conta.`
-                      : 'Deixe em branco para o app calcular sozinho.'}
-                  </p>
-                </div>
-
-                {error && <p role="alert" className="text-xs text-rose-400">{error}</p>}
-
-                <div className="flex flex-col gap-3 pt-1">
-                  <button
-                    type="submit"
-                    disabled={isSaving}
-                    className="w-full flex items-center justify-center gap-2 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 disabled:cursor-wait text-black font-bold py-4 rounded-2xl transition-all shadow-lg shadow-emerald-500/20 active:scale-[0.98]"
-                  >
-                    {isSaving && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
-                    Confirmar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="w-full py-2.5 text-gray-400 hover:text-white text-sm transition-colors rounded-xl"
-                  >
-                    Pular por enquanto
-                  </button>
-                </div>
-              </form>
+          <div>
+            <label htmlFor="previous-balance-input" className={labelClass}>
+              Quanto sobrou na conta no mês anterior
+            </label>
+            <div className="relative">
+              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-emerald-400 font-bold" aria-hidden="true">
+                R$
+              </span>
+              <input
+                id="previous-balance-input"
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                placeholder="0,00"
+                aria-invalid={!!error}
+                className={inputClass}
+                value={previousBalance}
+                onChange={e => { setPreviousBalance(e.target.value); setError(''); }}
+              />
             </div>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
+            <p className="text-xs text-gray-400 mt-1.5">
+              {estimatedPreviousBalance !== undefined
+                ? `Pré-preenchido com a estimativa do app (${formatCurrency(estimatedPreviousBalance)}) — confirme ou corrija com o valor real da sua conta.`
+                : 'Deixe em branco para o app calcular sozinho.'}
+            </p>
+          </div>
+
+          {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
+
+          <div className="flex flex-col gap-2 pt-1">
+            <button
+              type="submit"
+              disabled={isSaving}
+              className="w-full min-h-[52px] flex items-center justify-center gap-2 bg-accent-solid hover:bg-accent-solid-hover disabled:opacity-60 disabled:cursor-wait text-white font-bold py-3.5 rounded-2xl transition-all shadow-lg shadow-accent-solid/25 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              {isSaving && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+              Confirmar
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-full min-h-[44px] text-gray-300 hover:text-white text-sm transition-colors rounded-xl"
+            >
+              Pular por enquanto
+            </button>
+          </div>
+        </form>
+      </div>
+    </ModalShell>
   );
 }

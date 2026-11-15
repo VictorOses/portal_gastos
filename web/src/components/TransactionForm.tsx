@@ -47,7 +47,7 @@ interface FormState {
   tagId: string;
 }
 
-const inputClass = "w-full bg-[#0a0a0a] border border-[#262626] rounded-lg px-3 py-2 text-sm placeholder:text-gray-500 focus:outline-none focus:border-white/30";
+const inputClass = "w-full bg-canvas border border-line rounded-lg px-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:border-white/30";
 const labelClass = "block text-[11px] text-gray-400 font-bold uppercase mb-1";
 
 const defaultDate = (monthKey: string) => {
@@ -213,8 +213,8 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
       <span
         aria-hidden="true"
         className={cn(
-          "relative w-10 h-6 rounded-full transition-colors shrink-0 peer-focus-visible:ring-2 peer-focus-visible:ring-yellow-400",
-          checked ? "bg-yellow-400" : "bg-[#333]"
+          "relative w-10 h-6 rounded-full transition-colors shrink-0 peer-focus-visible:ring-2 peer-focus-visible:ring-accent",
+          checked ? "bg-accent-solid" : "bg-zinc-600"
         )}
       >
         <span className={cn(
@@ -230,7 +230,7 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
       <legend className={labelClass}>Itens do grupo</legend>
       <ul className="space-y-2">
         {form.items.map((row, index) => (
-          <li key={row.key} className="p-2 bg-[#0f0f0f] border border-[#262626] rounded-lg space-y-2">
+          <li key={row.key} className="p-2 bg-[#0f0f0f] border border-line rounded-lg space-y-2">
             <div className="flex items-center gap-2">
               <input
                 autoFocus={row.key === focusRowKey}
@@ -245,7 +245,7 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
                 onClick={() => removeItemRow(row.key)}
                 aria-label={`Remover ${row.description || `${index + 1}º item`}`}
                 title="Remover item"
-                className="p-2 shrink-0 rounded-lg text-gray-500 hover:text-red-500 hover:bg-red-500/10 transition-colors"
+                className="p-2 shrink-0 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-500/10 transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -289,7 +289,7 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
       <button
         type="button"
         onClick={addItemRow}
-        className="w-full py-2 border border-dashed border-[#333] rounded-lg text-gray-400 hover:text-white hover:border-gray-500 transition-colors flex items-center justify-center gap-2 text-xs font-medium"
+        className="w-full py-2 border border-dashed border-zinc-700 rounded-lg text-gray-400 hover:text-white hover:border-gray-500 transition-colors flex items-center justify-center gap-2 text-xs font-medium"
       >
         <Plus className="w-3.5 h-3.5" aria-hidden="true" />
         Adicionar item
