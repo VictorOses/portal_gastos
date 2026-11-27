@@ -6,6 +6,7 @@ import { lastDayOfMonth } from '../lib/finance';
 import { CATEGORIES } from '../lib/categories';
 import { Category, Transaction, TransactionDraft, CreditCard, Tag } from '../types';
 import { TagPicker } from './TagPicker';
+import { CurrencyInput } from './CurrencyInput';
 
 interface TransactionFormProps {
   category: Category;
@@ -251,16 +252,12 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
               </button>
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <input
-                type="number"
-                inputMode="decimal"
-                min="0"
-                step="0.01"
+              <CurrencyInput
                 aria-label={`Valor do ${index + 1}º item (R$)`}
                 placeholder="R$ 0,00"
                 className={inputClass}
                 value={row.value}
-                onChange={e => updateItemRow(row.key, 'value', e.target.value)}
+                onChange={v => updateItemRow(row.key, 'value', v)}
               />
               <input
                 type="date"
@@ -333,16 +330,12 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
         <div className="grid grid-cols-2 gap-2">
           <div>
             <label htmlFor={`${fieldId}-val`} className={labelClass}>Valor (R$)</label>
-            <input
+            <CurrencyInput
               id={`${fieldId}-val`}
-              type="number"
-              inputMode="decimal"
-              min="0"
-              step="0.01"
-              placeholder="0,00"
+              placeholder="R$ 0,00"
               className={inputClass}
               value={form.value}
-              onChange={e => updateField('value', e.target.value)}
+              onChange={v => updateField('value', v)}
             />
           </div>
           <div>

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Pencil, CheckCircle2, AlertCircle, AlertTriangle, Eye, EyeOff, ArrowDownToLine, ArrowUpRight, PiggyBank } from 'lucide-react';
 import { cn, formatCurrency, parseAmount } from '../lib/utils';
 import { AnimatedNumber } from './AnimatedNumber';
+import { CurrencyInput } from './CurrencyInput';
 import { Totals } from '../types';
 
 /** Faixas de cor do "Disponível para guardar" */
@@ -130,13 +131,12 @@ export function BalanceSummary({
               {isEditingCarryOver ? (
                 <span className="inline-flex items-center gap-1.5 flex-wrap">
                   inclui
-                  <input
+                  <CurrencyInput
                     autoFocus
-                    inputMode="decimal"
                     aria-labelledby="carry-over-label"
                     className="w-24 font-bold bg-transparent border-b border-accent focus:outline-none text-gray-200"
                     value={carryOverDraft}
-                    onChange={e => setCarryOverDraft(e.target.value)}
+                    onChange={setCarryOverDraft}
                     onBlur={commitCarryOver}
                     onKeyDown={e => {
                       if (e.key === 'Enter') e.currentTarget.blur();
@@ -175,13 +175,12 @@ export function BalanceSummary({
             </dt>
             <dd>
               {isEditingReserve ? (
-                <input
+                <CurrencyInput
                   autoFocus
-                  inputMode="decimal"
                   aria-labelledby="reserve-label"
                   className="w-full max-w-[140px] font-bold font-display bg-transparent border-b border-accent focus:outline-none"
                   value={reserveDraft}
-                  onChange={e => setReserveDraft(e.target.value)}
+                  onChange={setReserveDraft}
                   onBlur={commitReserve}
                   onKeyDown={e => {
                     if (e.key === 'Enter') e.currentTarget.blur();

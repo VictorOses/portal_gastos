@@ -3,6 +3,7 @@ import { Wallet, Loader2 } from 'lucide-react';
 import { formatCurrency, parseAmount } from '../lib/utils';
 import { useModal } from '../hooks/useModal';
 import { ModalShell } from './ModalShell';
+import { CurrencyInput } from './CurrencyInput';
 
 interface SalaryModalProps {
   isOpen: boolean;
@@ -14,7 +15,7 @@ interface SalaryModalProps {
   estimatedPreviousBalance?: number;
 }
 
-const inputClass = "w-full min-h-[56px] bg-canvas border border-line rounded-2xl pl-12 pr-4 py-4 text-lg font-bold text-white placeholder:text-gray-400 focus:outline-none focus:border-accent transition-colors";
+const inputClass = "w-full min-h-[56px] bg-canvas border border-line rounded-2xl px-4 py-4 text-lg font-bold text-white placeholder:text-gray-400 focus:outline-none focus:border-accent transition-colors";
 const labelClass = "block text-xs font-semibold text-gray-300 mb-1.5";
 
 export function SalaryModal({ isOpen, onClose, onSave, monthName, estimatedPreviousBalance }: SalaryModalProps) {
@@ -80,46 +81,27 @@ export function SalaryModal({ isOpen, onClose, onSave, monthName, estimatedPrevi
             <label htmlFor="salary-input" className={labelClass}>
               Salário do mês
             </label>
-            <div className="relative">
-              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-emerald-400 font-bold" aria-hidden="true">
-                R$
-              </span>
-              <input
-                id="salary-input"
-                autoFocus
-                type="number"
-                inputMode="decimal"
-                min="0"
-                step="0.01"
-                placeholder="0,00"
-                aria-invalid={!!error}
-                className={inputClass}
-                value={salary}
-                onChange={e => { setSalary(e.target.value); setError(''); }}
-              />
-            </div>
+            <CurrencyInput
+              id="salary-input"
+              autoFocus
+              aria-invalid={!!error}
+              className={inputClass}
+              value={salary}
+              onChange={v => { setSalary(v); setError(''); }}
+            />
           </div>
 
           <div>
             <label htmlFor="previous-balance-input" className={labelClass}>
               Quanto sobrou na conta no mês anterior
             </label>
-            <div className="relative">
-              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-emerald-400 font-bold" aria-hidden="true">
-                R$
-              </span>
-              <input
-                id="previous-balance-input"
-                type="number"
-                inputMode="decimal"
-                step="0.01"
-                placeholder="0,00"
-                aria-invalid={!!error}
-                className={inputClass}
-                value={previousBalance}
-                onChange={e => { setPreviousBalance(e.target.value); setError(''); }}
-              />
-            </div>
+            <CurrencyInput
+              id="previous-balance-input"
+              aria-invalid={!!error}
+              className={inputClass}
+              value={previousBalance}
+              onChange={v => { setPreviousBalance(v); setError(''); }}
+            />
             <p className="text-xs text-gray-400 mt-1.5">
               {estimatedPreviousBalance !== undefined
                 ? `Pré-preenchido com a estimativa do app (${formatCurrency(estimatedPreviousBalance)}) — confirme ou corrija com o valor real da sua conta.`

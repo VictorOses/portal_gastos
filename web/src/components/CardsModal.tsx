@@ -5,6 +5,7 @@ import { useModal } from '../hooks/useModal';
 import { CreditCard } from '../types';
 import { CardUsage } from './CardUsage';
 import { ModalShell } from './ModalShell';
+import { CurrencyInput } from './CurrencyInput';
 
 interface CardsModalProps {
   isOpen: boolean;
@@ -76,16 +77,12 @@ export function CardsModal({ isOpen, onClose, cards, usage, onAddCard, onRemoveC
             </div>
             <div>
               <label htmlFor="card-limit" className={labelClass}>Limite (R$)</label>
-              <input
+              <CurrencyInput
                 id="card-limit"
-                type="number"
-                inputMode="decimal"
-                min="0"
-                step="0.01"
-                placeholder="0,00"
+                placeholder="R$ 0,00"
                 className={inputClass}
                 value={newCard.limit}
-                onChange={e => updateField('limit', e.target.value)}
+                onChange={v => updateField('limit', v)}
               />
             </div>
             <div>

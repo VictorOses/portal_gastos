@@ -40,6 +40,7 @@ import { NewTransactionModal } from './components/NewTransactionModal';
 import { UserMenu } from './components/UserMenu';
 import { SectionsModal } from './components/SectionsModal';
 import { SortableItem } from './components/SortableItem';
+import { CurrencyInput } from './components/CurrencyInput';
 import { Reorder, AnimatePresence, motion } from 'motion/react';
 import { Toaster, toast } from 'sonner';
 
@@ -369,18 +370,14 @@ function Portal({ session, onLogout }: PortalProps) {
       <div className="px-4 py-3 border-b border-line">
         <label htmlFor="month-salary" className="block text-xs text-gray-400 mb-1">Salário do mês</label>
         <div className="relative">
-          <input
+          <CurrencyInput
             id="month-salary"
-            type={maskSalary ? 'text' : 'number'}
-            inputMode="decimal"
-            min="0"
-            step="0.01"
             className={cn(
               "w-full bg-canvas border border-line rounded-xl px-4 py-2 text-emerald-400 font-bold focus:outline-none focus:border-emerald-500/50",
               maskSalary && "text-transparent caret-transparent select-none",
             )}
             value={salaryDraft}
-            onChange={e => setSalaryDraft(e.target.value)}
+            onChange={setSalaryDraft}
             onFocus={() => setIsSalaryFocused(true)}
             onBlur={() => {
               setIsSalaryFocused(false);
@@ -415,17 +412,14 @@ function Portal({ session, onLogout }: PortalProps) {
             : <span className="text-gray-400"> (estimado pelo app)</span>}
         </label>
         <div className="relative">
-          <input
+          <CurrencyInput
             id="month-previous-balance"
-            type={maskPreviousBalance ? 'text' : 'number'}
-            inputMode="decimal"
-            step="0.01"
             className={cn(
               "w-full bg-canvas border border-line rounded-xl px-4 py-2 text-emerald-400 font-bold focus:outline-none focus:border-emerald-500/50",
               maskPreviousBalance && "text-transparent caret-transparent select-none",
             )}
             value={previousBalanceDraft}
-            onChange={e => setPreviousBalanceDraft(e.target.value)}
+            onChange={setPreviousBalanceDraft}
             onFocus={() => setIsPreviousBalanceFocused(true)}
             onBlur={() => {
               setIsPreviousBalanceFocused(false);
