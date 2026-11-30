@@ -1,5 +1,5 @@
 # Build do front (servido pela própria API, mesma origem — evita bloqueio de cookie de terceiros)
-FROM node:20-slim AS web-build
+FROM node:24-slim AS web-build
 WORKDIR /web
 COPY web/package.json web/pnpm-lock.yaml ./
 RUN npx --yes pnpm@9 install --frozen-lockfile

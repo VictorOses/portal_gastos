@@ -52,7 +52,7 @@ Convenção deste documento:
 
 ### Raiz / infraestrutura [Fato]
 - Gerenciador de pacotes: **pnpm** (`pnpm-lock.yaml` na raiz e em `web/`); `concurrently` 9.2.1 na raiz.
-- Docker multi-stage (`api/Dockerfile`): `node:20-slim` (pnpm 9) → `dotnet/sdk:8.0` → `dotnet/aspnet:8.0`.
+- Docker multi-stage (`api/Dockerfile`): `node:24-slim` (pnpm 9) → `dotnet/sdk:8.0` → `dotnet/aspnet:8.0`.
 - Deploy: **Render** (`render.yaml`) — um serviço Docker único + PostgreSQL 16 gerenciado.
 - **[Não identificado]:** pipeline de CI (não há `.github/` nem equivalente), ESLint, Prettier, `.editorconfig`.
 

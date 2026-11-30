@@ -12,7 +12,7 @@ portal-de-gastos/
 
 ## Pré-requisitos
 
-Node.js 18+, pnpm, .NET SDK 8+ e MySQL 8.
+Node.js 22+, pnpm, .NET SDK 8+ e MySQL 8.
 
 ## Primeira vez
 
