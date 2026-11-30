@@ -13,6 +13,16 @@ Placeholders usados abaixo:
 | `SEU_USUARIO` | Usuário Linux usado no servidor |
 | `NOME_DO_BANCO` / `USUARIO_DO_BANCO` | Banco e usuário (role) do PostgreSQL da aplicação |
 
+## Status atual (atualizado em 2026-11-30)
+
+- **Em produção**, com domínio próprio e HTTPS (certificado Let's Encrypt com renovação automática).
+- Primeiro usuário criado direto no banco (seção 2.8); login testado pelo navegador.
+- **CI** ativo no GitHub Actions e verde (seção 4).
+- **Deploy** por script com backup, health check e rollback (seção 3), já usado para publicar uma versão vinda do Git.
+- Build do front com **Node.js 24 LTS** (o Node 20 saiu de suporte em abril/2026).
+- Reboot testado: todos os serviços e o container voltam sozinhos.
+- Próximo passo: **backup automático do banco** (seção 7).
+
 ---
 
 ## 1. Arquitetura
@@ -334,7 +344,7 @@ fi
 exit 1
 ```
 
-Uso no dia a dia (no PC, depois do `git push`):
+Uso no dia a dia (no PC, depois do `git push` **e do CI verde** — seção 4):
 
 ```powershell
 ssh -t SEU_USUARIO@IP_DO_SERVIDOR "sudo deploy-portal-gastos"
@@ -347,7 +357,28 @@ Limites conhecidos:
 
 ---
 
-## 4. Operação e manutenção
+## 4. CI (GitHub Actions)
+
+Workflow em `.github/workflows/ci.yml`. Roda em todo push no `main`, em todo pull request e manualmente
+(botão "Run workflow" na aba **Actions** do GitHub).
+
+| Job | O que verifica |
+|---|---|
+| **API (.NET 8)** | `dotnet restore` → `build -c Release` → `test` (testes com banco em memória, sem PostgreSQL) |
+| **Front (React + Vite)** | `pnpm install --frozen-lockfile` → `pnpm lint` (`tsc --noEmit`) → `pnpm build` |
+| **Imagem Docker** | `docker build -f api/Dockerfile` — a mesma imagem do deploy; só roda se os dois anteriores passarem |
+
+As versões do CI acompanham as do `api/Dockerfile` (Node 24, pnpm 9, .NET 8): ao mudar uma, mudar a outra.
+
+Fluxo de entrega atual (o deploy ainda é disparado manualmente):
+
+```
+git push → CI no GitHub (api + web → docker) → verde? → sudo deploy-portal-gastos no servidor
+```
+
+---
+
+## 5. Operação e manutenção
 
 | Objetivo | Comando |
 |---|---|
@@ -365,7 +396,7 @@ container usa `--restart unless-stopped`.
 
 ---
 
-## 5. Problemas já encontrados
+## 6. Problemas já encontrados
 
 | Sintoma | Causa | Solução |
 |---|---|---|
@@ -380,12 +411,19 @@ container usa `--restart unless-stopped`.
 
 ---
 
-## 6. Pendências
+## 7. Pendências
 
-- [ ] Concluir o HTTPS (Certbot) quando o DNS estiver publicado e testar o login no navegador.
-- [ ] Backup automático diário (`pg_dump` + `cron` + rotação), com **cópia fora do VPS** e teste de restauração.
-- [ ] CI/CD com GitHub Actions: testes da API, lint/build do front e build da imagem; deploy automático
-      por SSH com usuário `deploy` restrito ao script.
-- [ ] Hardening: login SSH só por chave, sem `root`, `fail2ban`, conferir `unattended-upgrades`.
-- [ ] Opcional: IPv6 (registro AAAA + `listen [::]`), decidir o destino do deploy no Render,
-      versionar o script de deploy em `deploy/`.
+Concluído: servidor e firewall, PostgreSQL, container, Nginx, DNS, HTTPS, primeiro usuário,
+script de deploy, CI e atualização para Node 24.
+
+Em ordem de prioridade:
+
+- [ ] **Backup automático diário** (`pg_dump` + `cron` + rotação), com **cópia fora do VPS** e teste de
+      restauração. Os backups `pre-deploy-*` do script de deploy não substituem isso (ficam no mesmo disco).
+- [ ] **Hardening**: login SSH só por chave, sem `root` e sem senha, `fail2ban`, conferir `unattended-upgrades`.
+- [ ] **CD**: deploy automático quando o CI do `main` ficar verde, por SSH com um usuário `deploy`
+      que só pode executar `sudo deploy-portal-gastos`.
+- [ ] **Atualizar as Actions** do `ci.yml` (avisos "Node.js 20 is deprecated" do runtime das Actions):
+      `actions/checkout@v7`, `actions/setup-node@v7`, `actions/setup-dotnet@v6`, `pnpm/action-setup@v6`.
+- [ ] Opcionais: IPv6 (registro AAAA + `listen [::]`), decidir o destino do deploy no Render,
+      versionar o script de deploy em `deploy/`, corrigir o `README.md` (ainda cita MySQL).
