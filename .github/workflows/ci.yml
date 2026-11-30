@@ -1,0 +1,58 @@
+# Integração contínua: a cada push no main e em todo pull request, verifica se
+# a API compila e passa nos testes, se o front passa na checagem de tipos e builda,
+# e se a imagem Docker (a mesma do deploy) continua sendo gerada.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Dois pushes seguidos: cancela o CI anterior e roda só o mais recente
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: API (.NET 8)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet restore api/ApiPortalGastos.sln
+      - run: dotnet build api/ApiPortalGastos.sln -c Release --no-restore
+      # Testes usam banco em memória: não precisam de PostgreSQL
+      - run: dotnet test api/ApiPortalGastos.sln -c Release --no-build
+
+  web:
+    name: Front (React + Vite)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      # Mesmas versões do api/Dockerfile (Node 20, pnpm 9)
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm build
+
+  docker:
+    name: Imagem Docker
+    needs: [api, web]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f api/Dockerfile -t portal-gastos:ci .

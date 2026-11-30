@@ -1,0 +1,351 @@
+# AGENTS.md — Portal de Gastos
+
+Diretrizes **específicas deste repositório** para agentes de IA. Complementam as diretrizes globais do
+usuário (fluxo de planejamento/autorização, restrições de git, banco e dependências) — não as repetem nem
+as substituem. Em caso de conflito, as regras globais e as permissões do `settings.json` prevalecem.
+
+Convenção deste documento:
+- **[Fato]** — identificado diretamente no código/configuração (com o arquivo de origem).
+- **[Recomendação]** — orientação técnica derivada dos padrões existentes; não é regra imposta pelo código.
+- **[Não identificado]** — não foi possível confirmar no repositório.
+
+---
+
+## 1. Identificação e objetivo
+
+- **Nome:** Portal de Gastos.
+- **Objetivo [Fato]:** controle financeiro pessoal — gastos fixos, cartão de crédito (com parcelas), PIX,
+  gastos do dia a dia, gastos compartilhados, entradas extras, reserva mensal, tags, anotações e dashboards
+  (`README.md`, `api/README.md`).
+- **Usuários [Fato]:** multiusuário com isolamento por `UsuarioId`; não há cadastro público
+  (só um usuário logado cria outra conta — `AuthController.Registrar`).
+- **Idioma [Fato]:** interface, mensagens de erro e domínio em **português (pt-BR)**; moeda BRL.
+
+## 2. Stack tecnológica e versões
+
+### Backend (`api/`) [Fato]
+| Item | Versão / origem |
+|---|---|
+| .NET / C# | `net8.0` em todos os `.csproj`; `Nullable` e `ImplicitUsings` habilitados |
+| ASP.NET Core Web API (Controllers) | 8 |
+| EF Core | 8.0.32 (`Microsoft.EntityFrameworkCore`, `.Relational`, `.Design`, `.InMemory`) |
+| Provider PostgreSQL | `Npgsql.EntityFrameworkCore.PostgreSQL` 8.0.11 |
+| Autenticação | `Microsoft.AspNetCore.Authentication.JwtBearer` 8.0.32 |
+| Hash de senha | `BCrypt.Net-Next` 4.0.3 (custo 11) |
+| Swagger | `Swashbuckle.AspNetCore` 6.9.0 (só em `Development`) |
+| Ferramenta local | `dotnet-ef` 8.0.32 (`api/.config/dotnet-tools.json`) |
+| Testes | xUnit 2.9.3, `xunit.runner.visualstudio` 2.8.2, `Microsoft.NET.Test.Sdk` 17.14.1, `Microsoft.AspNetCore.Mvc.Testing` 8.0.32 |
+
+### Frontend (`web/`) [Fato — `web/package.json`]
+| Item | Versão declarada |
+|---|---|
+| React / React DOM | ^19.0.0 |
+| TypeScript | ~5.8.2 |
+| Vite / `@vitejs/plugin-react` | ^6.2.0 / ^5.0.4 |
+| Tailwind CSS (+ PostCSS, Autoprefixer) | ^3.4.19 |
+| `motion` (animações e `Reorder`) | ^12.23.24 |
+| `recharts` (gráficos) | ^3.8.1 |
+| `sonner` (toasts) | ^2.0.7 |
+| `lucide-react` (ícones) | ^0.546.0 |
+| `date-fns` | ^4.1.0 |
+| `clsx` + `tailwind-merge` (helper `cn`) | ^2.1.1 / ^3.5.0 |
+
+### Raiz / infraestrutura [Fato]
+- Gerenciador de pacotes: **pnpm** (`pnpm-lock.yaml` na raiz e em `web/`); `concurrently` 9.2.1 na raiz.
+- Docker multi-stage (`api/Dockerfile`): `node:20-slim` (pnpm 9) → `dotnet/sdk:8.0` → `dotnet/aspnet:8.0`.
+- Deploy: **Render** (`render.yaml`) — um serviço Docker único + PostgreSQL 16 gerenciado.
+- **[Não identificado]:** pipeline de CI (não há `.github/` nem equivalente), ESLint, Prettier, `.editorconfig`.
+
+## 3. Arquitetura e estrutura da solução
+
+### Visão geral [Fato]
+```
+portal_gastos/
+├── api/                          Solução .NET (ApiPortalGastos.sln)
+│   ├── ApiPortalGastos/          Web API: Controllers, Middlewares, Seguranca, Program.cs
+│   ├── ApiPortalGastos.Application/  Servicos, Dtos, Abstracoes, Financas (regra de meses)
+│   ├── ApiPortalGastos.Domain/   Entidades, Enum, Excecoes, Competencia
+│   ├── ApiPortalGastos.Infra.Data/   EF Core (Contexto, Configuracoes, Migrations), BCrypt, Demo
+│   ├── ApiPortalGastos.IoC/      Registro de dependências
+│   ├── ApiPortalGastos.Tests/    xUnit (banco em memória)
+│   └── sql/001_inicial.sql       Script SQL idempotente equivalente às migrations
+├── web/                          SPA React + Vite + Tailwind
+├── package.json                  Scripts que orquestram api + web
+└── render.yaml                   Blueprint de deploy
+```
+
+### Camadas do backend e dependências entre projetos [Fato — `.csproj`]
+```
+ApiPortalGastos (Web) ──► IoC ──► Application ──► Domain
+                                 └► Infra.Data ──► Application
+Tests ──► Web, Application, Infra.Data
+```
+- **Domain** não referencia nenhum pacote.
+- **Application** referencia `Microsoft.EntityFrameworkCore`: a abstração `IAppDbContext` expõe `DbSet<T>`
+  e os serviços usam LINQ/EF (`Include`, `AsNoTracking`, `ToListAsync`) diretamente. **Não existe camada
+  de repositórios** — isso é intencional na estrutura atual.
+- **Infra.Data** implementa `IAppDbContext` (`AppDbContext`) e `IHasherDeSenha` (`HasherDeSenhaBCrypt`).
+- `IGeradorDeToken` é implementado no projeto **Web** (`Seguranca/JwtConfig.cs` → `GeradorDeTokenJwt`).
+
+A arquitetura é **em camadas com domínio rico** (entidades com construtores privados para o EF,
+setters privados e métodos de validação). Não há agregados/repositórios/eventos de domínio formais.
+**Preserve essa estrutura**: não introduza repositórios, MediatR/CQRS, AutoMapper, interfaces de serviço
+ou novas camadas sem pedido explícito.
+
+### Frontend [Fato]
+```
+web/src/
+├── main.tsx            Entrada (StrictMode + MotionConfig reducedMotion="user")
+├── App.tsx             Componente raiz: sessão, navegação por abas, mês selecionado, modais (~740 linhas)
+├── types.ts            Tipos do domínio no front
+├── components/         Componentes de tela e modais (PascalCase.tsx)
+├── hooks/              usePortalData, useModal, useLocalStorageState
+└── lib/                api.ts (cliente HTTP + mapeamento), mockApi.ts, backup.ts, categories.ts, utils.ts, finance.ts, apiError.ts
+```
+- Sem roteador: a navegação é por estado (`BottomTabBar` / `MainView`); o backend faz fallback de rotas para
+  `index.html` (`MapFallbackToFile`).
+- Sem biblioteca de estado global: estado em `App.tsx` + hook `usePortalData`.
+- `DashboardView` é carregado com `lazy()` (único `export default` em `components/`) para isolar o `recharts`.
+
+## 4. Padrões de desenvolvimento backend [Fato, salvo indicação]
+
+### Controllers (`api/ApiPortalGastos/Controllers`)
+- `[ApiController]`, `[Route("api/<recurso>")]` com nomes de rota em português (`cartoes`, `meses`, `historico`).
+- **Primary constructors** injetando o serviço concreto (`public class CartoesController(CartaoService cartoes)`).
+- Controllers finos: uma linha por ação, delegando ao serviço e retornando `Ok(...)`/`NoContent()`.
+- `[Authorize]` no nível da classe (exceto `AuthController`, que aplica por ação, e `InfoController`, público).
+- Usuário atual: sempre `User.ObterUsuarioId()` (`Seguranca/JwtConfig.cs` → `ClaimsExtensions`).
+- Toda ação recebe `CancellationToken ct` e repassa ao serviço.
+- Rota de mês validada por regex: `{competencia:regex(^\d{4}-\d{2}$)}`.
+- Comentários XML `/// <summary>` nas ações alimentam o Swagger (`GenerateDocumentationFile`).
+
+### Serviços (`Application/Servicos`)
+- Classes concretas, sem interface, com primary constructor recebendo `IAppDbContext` (e, no `AuthService`,
+  `IHasherDeSenha`/`IGeradorDeToken`). Registradas como **Scoped** em `IoC/DependencyInjection.cs → AddApplication`.
+- Métodos `async` com sufixo `Async` e `CancellationToken ct` como último parâmetro.
+- **Toda consulta filtra por `UsuarioId`**; buscar entidade de outro usuário resulta em `NaoEncontradoException`
+  (padrão `ObterAsync(usuarioId, id, ct)` privado em `CartaoService`/`TagService`).
+- Leituras usam `AsNoTracking()`; escritas carregam com tracking e chamam `SaveChangesAsync` uma vez.
+- Operações de mês (`MesService`) **sempre devolvem o `MesDto` recalculado**; o front substitui o mês exibido.
+- Exclusão de cartão/tag é **lógica** (`Inativar()`), com rota `.../restaurar` para desfazer.
+
+### Entidades (`Domain/Entidades`)
+- Herdam `EntityBase` (Id `Guid` gerado no domínio + `CriadoEm` UTC). Exceção: `CategoriaOculta` não herda
+  (chave composta `UsuarioId + Categoria`).
+- Construtor privado vazio comentado `// EF Core`; propriedades com `private set`.
+- Validação no próprio domínio, lançando `RegraDeNegocioException` com mensagem em português para o usuário.
+- Limites como constantes públicas (`NomeTamanhoMaximo`, `DescricaoTamanhoMaximo`, `NotaTamanhoMaximo`,
+  `ItensMaximo`), reutilizadas pelas configurações EF.
+- Coleções expostas como `IReadOnlyCollection<T>` sobre campo privado `_lista` (acesso por campo no EF).
+- Entradas de alteração em records imutáveis (`DadosLancamento`, `DadosItem`).
+- `Lancamento`/`ItemLancamento` só são criados via `MesFinanceiro` (construtores `internal`).
+
+### DTOs (`Application/Dtos`)
+- Um arquivo por área (`CartaoDtos.cs`, `MesDtos.cs`...), `sealed record`.
+- Sufixos: `...Request` (entrada) e `...Dto` (saída). Mapeamento por **método estático `De(...)`** no próprio DTO
+  (ex.: `CartaoDto.De(Cartao c)`) — não há AutoMapper.
+- Validação de entrada com DataAnnotations e `ErrorMessage` em português; a resposta 400 é padronizada em
+  `Program.cs` (`InvalidModelStateResponseFactory`).
+- **Exceção deliberada:** `BackupDtos.cs` usa nomes de propriedades **em inglês** para manter compatibilidade com o
+  formato `.json` de backup do front. Não traduzir.
+
+### Erros
+- Exceções de domínio (`Domain/Excecoes`) → HTTP em `Middlewares/TratadorDeExcecoes.cs`:
+  `RegraDeNegocioException` 400, `NaoAutorizadoException` 401, `NaoEncontradoException` 404,
+  `ConflitoException` 409, `DbUpdateException` 409, demais 500.
+- Respostas como **ProblemDetails**, mensagem para o usuário no campo `detail` (lido por `web/src/lib/api.ts`).
+
+### Serialização
+- Enums trafegam como **string** (`JsonStringEnumConverter`), ex.: `"GastoFixo"`. JSON em camelCase (padrão).
+
+## 5. Acesso a dados e banco
+
+- **Banco [Fato]:** PostgreSQL (Npgsql). Connection string `ConnectionStrings:PortalGastos` via user-secrets
+  (`UserSecretsId = portal-de-gastos-api`) ou variável de ambiente; **nunca** em `appsettings`.
+- `PostgresConfig.ParaFormatoNpgsql` converte URIs `postgres://...` (formato do Render) e força `SslMode=Require`.
+- **Modo demo [Fato]:** `--ModoDemo=true` usa EF InMemory com dados de exemplo (`Infra.Data/Demo/DadosDemo.cs`);
+  bloqueado fora de `Development`.
+- **Mapeamento [Fato]:** Fluent API em `Infra.Data/Configuracoes/Configuracoes.cs` (todas as configurações num
+  arquivo, uma classe `<Entidade>Configuracao` por entidade), aplicadas por `ApplyConfigurationsFromAssembly`.
+  - Tabelas em snake_case minúsculo (`usuarios`, `cartoes`, `meses`, `lancamentos`, `itens_lancamento`, `tags`,
+    `categorias_ocultas`); colunas mantêm o nome C# (PascalCase, entre aspas no SQL).
+  - `Id` sempre com `ValueGeneratedNever()` — **obrigatório** para novas entidades (o comentário no arquivo explica:
+    sem isso o EF faz UPDATE em vez de INSERT ao adicionar filho a um mês já salvo).
+  - `decimal` com precisão padrão `(12,2)` (`ConfigureConventions`); `PercentualCompartilhado` `(5,2)`.
+  - Competência gravada como `char(7)` (`yyyy-MM`); enums como `int`.
+  - FKs para `Cartao`/`Tag` com `DeleteBehavior.Restrict` (nunca apagados fisicamente); dados do usuário em `Cascade`.
+  - Índice único `(UsuarioId, Competencia)` em `meses` e `Email` em `usuarios`.
+- **Migrations [Fato]:** `Infra.Data/Migrations` (`Inicial`, `NotaDoMes`); `AppDbContextDesignTimeFactory` para o
+  `dotnet ef`. Não são aplicadas automaticamente no deploy.
+- `api/sql/001_inicial.sql` é um script **idempotente** que já contém as duas migrations.
+  - **[Recomendação]** Ao criar uma migration (somente com autorização), manter esse script coerente.
+    O comando usado para gerá-lo **[Não identificado]** (o formato sugere `dotnet ef migrations script --idempotent`).
+
+## 6. Regras de negócio identificadas no código
+
+Fonte principal: `api/ApiPortalGastos.Application/Financas/ResolvedorDeMeses.cs`, entidades do Domain e
+`api/README.md` (seção "Regras de negócio" — ver inconsistências no item 11).
+
+- **Competência:** formato `yyyy-MM`, anos 2000–2100 (`Domain/Competencia.cs`).
+- **Meses em cadeia:** mês nunca editado **não existe no banco**; é derivado do anterior até o primeiro mês salvo.
+  Na primeira escrita é "materializado" (`MesService.Materializar`) mantendo os mesmos IDs.
+- **IDs derivados determinísticos:** `ResolvedorDeMeses.IdDerivado` = MD5 de `"{competencia}:{idOriginal}"`.
+  O front pode editar lançamentos de mês ainda não salvo. **Não alterar esse algoritmo** sem plano de migração de dados.
+- **O que é copiado para o mês seguinte:** parcelas em aberto (`CartaoCredito`/`Compartilhado` com
+  `ParcelaAtual < TotalParcelas`, incrementando a parcela) e lançamentos **marcados `Recorrente`** de
+  `GastoFixo` ou `Compartilhado`. Nada é copiado sem a marcação. Datas mantêm o dia, limitado ao último dia do mês.
+- **Herdado em mês derivado:** reserva desejada (padrão 400) e % compartilhado (padrão 60). Salário derivado = 0.
+  Anotação (`Nota`) não é herdada.
+- **Saldo anterior** = `min(Entradas − Gastos do mês anterior, ReservaDesejada do anterior)`, sem somar o saldo herdado
+  do próprio anterior; recalculado sempre. `SaldoAnteriorInformado` (digitado) substitui o cálculo só naquele mês.
+- **Compartilhado:** no saldo entra só a parte do usuário (arredondada em centavos, `AwayFromZero`);
+  no uso do cartão conta o valor cheio.
+- **Lançamento:** descrição até 120; valor > 0; data dentro do mês; `CartaoCredito` exige cartão; `Receita` não aceita
+  cartão; parcelamento só para `CartaoCredito` ou `Compartilhado` e **exige cartão**; `Recorrente` só para
+  `GastoFixo`/`Compartilhado`.
+- **Agrupado:** até 200 itens; valor = soma dos itens; não pode ser parcelado; cada item pode ter tag própria.
+- **Cartão:** nome até 60, limite ≥ 0, dia de fechamento 1–31 (**informativo** — não define fatura). Exclusão lógica.
+  Novo vínculo só com cartão ativo do usuário; manter o vínculo atual é sempre permitido.
+- **Tags:** por usuário; conta nova recebe `Tag.Sugestoes`; nome até 30, único entre ativas (case-insensitive);
+  no máximo uma por lançamento; só tags ativas podem ser escolhidas (manter a atual é permitido); não alteram cálculos.
+- **Categoria oculta:** a partir da competência escolhida, deixa de contar em totais, saldo, histórico e uso de cartão;
+  lançamentos continuam salvos/copiados. Mostrar de novo apaga o registro. Não entra no backup.
+- **Resetar mês:** apaga o mês salvo; ele volta a ser derivado.
+- **Histórico:** 1–24 meses; meses iniciais sem movimento são omitidos.
+- **Backup:** importação só em conta vazia, salvo `substituir=true` (409 caso contrário); limite de 10 MB.
+
+Ao alterar qualquer regra acima, verifique **todos** os pontos de impacto: Domain, `ResolvedorDeMeses`,
+serviços, `web/src/lib/mockApi.ts` (item 8), `web/src/lib/categories.ts`, testes e `api/README.md`.
+
+## 7. Autenticação e autorização [Fato]
+
+- JWT HS256 (`Seguranca/JwtConfig.cs`), claims `sub`, `email`, `name`; validade `Jwt:ExpiracaoHoras` (24 h).
+- `Jwt:Chave` com no mínimo 32 bytes — a API **falha na subida** se não houver. Em dev vem de
+  `appsettings.Development.json`; em produção de `Jwt__Chave` (gerada pelo Render). Não reutilizar a chave de dev.
+- O token vai em **cookie httpOnly** `portal_gastos_token` (nunca no corpo da resposta de login); o header
+  `Authorization: Bearer` também é aceito (Swagger/scripts). Cookie: dev `Lax` sem `Secure`; demais ambientes
+  `SameSite=None; Secure`.
+- Rate limiting `"auth"`: 10 req/min por IP, aplicado no `AuthController` inteiro (inclui `/eu`).
+- Autorização é apenas "autenticado"; **não há papéis/perfis**. O isolamento de dados é feito nos serviços por `UsuarioId`.
+- Front e API são servidos na **mesma origem** em produção (Dockerfile copia `web/dist` para `wwwroot`) —
+  decisão proposital para evitar bloqueio de cookie de terceiros (Safari/iOS). Não separar sem reavaliar o cookie.
+- Login retorna a mesma mensagem para e-mail inexistente e senha errada (não revelar contas existentes).
+- No front, a sessão (sem token) fica no localStorage `portal_gastos_auth`; um 401 fora de login/registro desloga.
+
+## 8. Padrões de desenvolvimento frontend [Fato, salvo indicação]
+
+- Componentes funcionais com **named exports** (`export function Nome`), arquivos `PascalCase.tsx`; hooks `useX.ts`.
+- **Toda chamada HTTP passa por `web/src/lib/api.ts`**, que também converte nomes da API (português) para o modelo
+  do front (inglês). Ex.: `GastoFixo ↔ fixed`, `descricao ↔ description`. Ao mudar um DTO, atualizar as
+  interfaces `...Dto` e as funções `toX`/`fromDraft` nesse arquivo.
+- **Modo offline (`pnpm dev:mock`)**: `web/src/lib/mockApi.ts` **reimplementa as regras da API** no navegador
+  (localStorage `portal_gastos_mock`). O cabeçalho do arquivo exige: *"se mudar uma regra lá, mude aqui também"*.
+  Qualquer mudança de regra/endpoint deve ser replicada ali (contrato `PortalApi = typeof httpApi`).
+- Configuração por categoria (rótulo, cor, ícone, cartão obrigatório/opcional, parcelas, recorrência) centralizada em
+  `web/src/lib/categories.ts` — deve refletir as regras do Domain.
+- Erros: `ApiError` com a mensagem do `detail`; o hook `usePortalData` exibe via `toast` (sonner) e retorna `null`.
+- Modais: usar `ModalShell` + `useModal` (Esc, foco preso, trava de scroll, devolução de foco); folha inferior no celular.
+- Estilo: Tailwind com tokens do tema escuro em `tailwind.config.js` (`canvas`, `surface`, `raised`, `line`,
+  `accent.*`); combinar classes com `cn()` (`lib/utils.ts`). Cores de categoria definidas em `categories.ts`
+  (os comentários registram motivos de contraste/daltonismo — respeitar).
+- Acessibilidade presente no código: `reducedMotion="user"`, alvos de 44px, contraste documentado nas cores.
+- Valores monetários: `formatCurrency` (pt-BR/BRL) e `CurrencyInput` (digitação estilo calculadora).
+- Chaves de localStorage prefixadas com `portal_gastos_`. A chave legada `portal_gastos_data` só é **lida**
+  (migração para a conta), nunca apagada.
+- Alias `@/` configurado (`vite.config.ts`/`tsconfig.json`), mas o código usa imports relativos.
+- `vite.config.ts` contém comentário "Do not modify" sobre HMR/`DISABLE_HMR` (herança de template) — não alterar.
+- Fontes carregadas do Google Fonts via `@import` em `src/index.css` (Inter, Outfit, JetBrains Mono).
+
+## 9. Convenções de nomenclatura
+
+| Contexto | Convenção [Fato] |
+|---|---|
+| C# — classes, métodos, propriedades, namespaces, pastas | Português, PascalCase (`MesService`, `ObterAsync`, `Servicos/`, `Excecoes/`) |
+| C# — termos técnicos | Mantidos em inglês quando consagrados: `Controller`, `Service`, `Dto`, `Request`, `EntityBase`, `DbContext` |
+| C# — campos privados | `_camelCase` |
+| C# — métodos assíncronos | Sufixo `Async` |
+| Rotas HTTP | Português, minúsculas, hífen (`categorias-ocultas`) |
+| Tabelas | snake_case minúsculo em português |
+| Testes | Classe `<Assunto>Tests`; métodos em português `snake_case` descritivo (`Gasto_fixo_sem_marcar_recorrente_nao_e_copiado`) |
+| TS — tipos/modelo do front | Inglês (`Transaction`, `MonthView`, `monthKey`) |
+| TS — Insights | **Português** (`Tendencia`, `gastosPorTag`) — exceção existente |
+| TS — comentários e textos de UI | Português |
+
+[Recomendação] Siga a convenção predominante de cada área ao criar código novo; não renomeie código existente.
+
+## 10. Testes e validação
+
+- **Backend [Fato]:** `api/ApiPortalGastos.Tests`, 73 casos (`[Fact]`/`[Theory]`) — `pnpm test` ou
+  `dotnet test api/ApiPortalGastos.sln`. Não exigem PostgreSQL:
+  - Testes de serviço: `Ambiente` cria um banco InMemory por teste e `NovoContexto()` simula requisições novas;
+    fakes `HasherFalso` e `GeradorDeTokenFalso`.
+  - Testes HTTP: `ApiFactory : WebApplicationFactory<Program>` sobe a API real com InMemory, ambiente `Development`.
+    `ApiHttpTests` garante o contrato JSON consumido por `web/src/lib/api.ts`.
+  - Organização por funcionalidade (um arquivo por regra/feature: `TagsTests`, `ResetarMesTests`...).
+- **Frontend [Fato]:** **não há testes automatizados**. Validação disponível: `pnpm lint` (= `tsc --noEmit`) e
+  `pnpm --dir web build`.
+- **Build completo:** `pnpm build` (front + `dotnet build`).
+- Limitação [Fato]: o provider InMemory não valida constraints relacionais/SQL do PostgreSQL; mudanças de mapeamento
+  não são cobertas pelos testes.
+- [Recomendação] Para mudança de regra: adicionar/ajustar teste no arquivo da feature, rodar `pnpm test` e
+  `pnpm lint`, e validar manualmente o modo mock se `mockApi.ts` foi alterado.
+
+## 11. Inconsistências e pontos de atenção identificados
+
+Registradas para conhecimento — **não corrigir sem solicitação**.
+
+1. **MySQL × PostgreSQL:** o código usa PostgreSQL, mas `README.md` (raiz: "API: .NET 8 + MySQL", pré-requisito
+   "MySQL 8", "sem .NET nem MySQL") e comentários em `Infra.Data/Demo/DadosDemo.cs`, `Tests/Ambiente.cs`,
+   `Tests/ApiHttpTests.cs` e `web/src/lib/mockApi.ts` ainda citam MySQL. A fonte correta é `api/README.md` + código.
+2. **Front e API em "domínios diferentes":** comentários em `Seguranca/CookieDeAutenticacao.cs`, no bloco CORS de
+   `Program.cs` e em `web/src/lib/api.ts` (`BASE_URL`, `credentials`) descrevem o modelo antigo; o deploy atual
+   (`render.yaml`, `Dockerfile`, `api/README.md`) é mesma origem.
+3. **Recorrência de gasto fixo:** o último commit tornou `GastoFixo` copiado **somente** se `Recorrente`. Ainda dizem
+   o contrário: XML doc de `CategoriaLancamento.GastoFixo` ("copiado para os meses seguintes"), `api/README.md`
+   ("gastos fixos e parcelas em aberto copiados"), `web/src/types.ts` (`recurring`: "Só compartilhados") e
+   `BackupDtos.LancamentoBackup.Recurring` ("Compartilhado que se repete").
+4. **Parcelamento:** `api/README.md` diz "só crédito pode ser parcelado"; o Domain também permite `Compartilhado`
+   (com cartão).
+5. `MesesController.Atualizar` documenta só "salário e/ou reserva", mas o PATCH também altera % compartilhado,
+   saldo anterior informado e nota.
+6. **A verificar:** `BackupService.ExportarAsync` cria `ResolvedorDeMeses(meses)` **sem** categorias ocultas, então o
+   `CarryOverBalance` exportado pode diferir do saldo exibido quando há categoria oculta. Não confirmado se é intencional
+   (backup não inclui categorias ocultas).
+7. `App.tsx` traz cabeçalho `SPDX-License-Identifier: Apache-2.0` e `vite.config.ts` menciona "AI Studio" — resquícios
+   do template de origem. Licença do projeto **[Não identificada]** (não há arquivo `LICENSE`).
+8. `App.tsx` concentra muita responsabilidade (~740 linhas); `mockApi.ts` (~870 linhas) duplica regras do backend —
+   risco de divergência entre os modos.
+
+## 12. Documentação de referência
+
+- **[Fato]** Não existe `docs/` nem `docs/referencias/` no repositório atualmente. As referências de negócio hoje são:
+  `api/README.md` (rotas, configuração, regras), `README.md` (execução), comentários XML do Domain/Application e os
+  testes (que descrevem o comportamento esperado).
+- Se `docs/referencias/` for criado (PDFs, Word, Excel, formulários, materiais de setores):
+  1. Antes de implementar ou alterar regra de negócio, procurar ali documentos relacionados ao tema e lê-los.
+  2. Citar no plano qual documento embasa a regra e apontar divergências entre documento e código, **sem decidir
+     sozinho** qual prevalece — perguntar ao usuário.
+  3. **Nunca alterar, mover, renomear ou converter** os arquivos originais; anotações vão em arquivo separado,
+     somente com autorização.
+  4. Arquivos binários que não puderem ser lidos devem ser informados como não consultados.
+- Ordem de consulta sugerida: documentos de referência (se houver) → testes → código do Domain/`ResolvedorDeMeses`
+  → `api/README.md`. Em conflito entre README e código, o comportamento real é o do código/testes (ver item 11).
+
+## 13. Particularidades técnicas e cuidados
+
+- **Comandos úteis (raiz):** `pnpm dev` (API :5117 + web :3000), `pnpm dev:demo` (API InMemory),
+  `pnpm dev:mock` (só front), `pnpm build`, `pnpm lint`, `pnpm test`. Swagger: `http://localhost:5117/swagger` (só dev).
+- O proxy do Vite repassa `/api` para `API_URL` ou `http://localhost:5117`.
+- `/api/info` é público e é o health check do Render; não proteger com `[Authorize]`.
+- Pipeline de `Program.cs`: `MapControllers` vem antes de `UseStaticFiles`/`MapFallbackToFile`; manter rotas de API
+  sob `/api` para não colidir com o fallback da SPA.
+- Em produção há `UseForwardedHeaders` com `KnownNetworks/KnownProxies` limpos (proxy do Render) + HSTS + HTTPS redirect.
+- Novo serviço: registrar em `IoC/DependencyInjection.cs → AddApplication` (Scoped).
+- Nova entidade: `EntityBase` + construtor privado `// EF Core` + configuração em `Configuracoes.cs` com
+  `ValueGeneratedNever()` + `DbSet` em `IAppDbContext` **e** `AppDbContext` + migration (somente com autorização).
+- Novo campo em lançamento/mês: propagar por Domain → `ResolvedorDeMeses` (derivação/materialização) → DTO →
+  `BackupService`/`BackupDtos` (se fizer parte do backup) → `web/src/lib/api.ts` → `web/src/types.ts` →
+  `mockApi.ts` → testes → `api/README.md`.
+- Valores monetários são `decimal` no backend (12,2) e `number` no front; arredondamento de compartilhado em centavos.
+- Segredos: connection string e `Jwt:Chave` de produção nunca no repositório (`.gitignore` cobre `.env*` e
+  `appsettings.*.local.json`).
