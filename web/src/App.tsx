@@ -21,6 +21,7 @@ import { api, ApiError, configureApi, isMockApi } from './lib/api';
 import { downloadFile, readBrowserData } from './lib/backup';
 import { CATEGORIES, CATEGORY_ORDER } from './lib/categories';
 import { useLocalStorageState } from './hooks/useLocalStorageState';
+import { registerActivity, useInactivityLogout } from './hooks/useInactivityLogout';
 import { usePortalData } from './hooks/usePortalData';
 import { AppState, Category, CreditCard, Session, TransactionDraft } from './types';
 
@@ -71,19 +72,25 @@ export default function App() {
     toast.error('Sua sessão expirou. Entre novamente.');
   });
 
+  const logout = () => {
+    setSession(null);
+    api.logout().catch(() => {}); // já desloga localmente mesmo se a chamada falhar
+  };
+
+  // Sem uso por 20 min: encerra a sessão (também confere ao reabrir a aba/celular)
+  useInactivityLogout(!!session, () => {
+    logout();
+    toast.info('Sessão encerrada por inatividade. Entre novamente.');
+  });
+
   return (
     <>
       {session ? (
-        <Portal
-          session={session}
-          onLogout={() => {
-            setSession(null);
-            api.logout().catch(() => {}); // já desloga localmente mesmo se a chamada falhar
-          }}
-        />
+        <Portal session={session} onLogout={logout} />
       ) : (
         <LoginScreen
           onAuthenticated={s => {
+            registerActivity(); // antes de ativar a sessão, para não herdar uma atividade antiga
             setSession(s);
             toast.success(`Bem-vindo(a), ${s.user.name.split(' ')[0]}!`);
           }}

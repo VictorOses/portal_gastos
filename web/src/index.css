@@ -64,13 +64,16 @@ body {
   }
 }
 
-/* Campos com menos de 16px fazem o Safari/Chrome no celular dar zoom automático ao focar
-   (e às vezes não volta sozinho ao desfocar, deixando a tela "presa" com zoom). */
-@media (max-width: 640px) {
+/* Campos com menos de 16px fazem o Safari do iPhone dar zoom automático ao focar
+   (e às vezes não volta sozinho ao desfocar, deixando a tela "presa" com zoom).
+   Em telas de toque (celular em pé ou deitado, tablet) força 16px. O !important é necessário: as classes
+   do Tailwind (text-sm, text-xs) têm mais prioridade que seletores de elemento e anulariam esta regra.
+   Não usar maximum-scale/user-scalable=no no viewport: bloquearia o zoom por pinça (acessibilidade). */
+@media (pointer: coarse) {
   input,
   select,
   textarea {
-    font-size: 16px;
+    font-size: 16px !important;
   }
 }
 
