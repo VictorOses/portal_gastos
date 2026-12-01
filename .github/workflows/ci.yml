@@ -56,3 +56,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -f api/Dockerfile -t portal-gastos:ci .
+
+  deploy:
+    name: Deploy (VPS)
+    needs: [api, web, docker]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Executa o script de deploy via SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          script: sudo /usr/local/bin/deploy-portal-gastos
