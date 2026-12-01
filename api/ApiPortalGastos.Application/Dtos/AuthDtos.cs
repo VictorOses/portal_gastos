@@ -23,3 +23,9 @@ public sealed record AuthResponse(string Token, DateTime ExpiraEm, UsuarioDto Us
 
 /// <summary>Devolvida ao front: sem o token (ele vai num cookie httpOnly, nunca no corpo da resposta).</summary>
 public sealed record SessaoDto(DateTime ExpiraEm, UsuarioDto Usuario);
+
+public sealed record AlterarSenhaRequest(
+    [Required(ErrorMessage = "Informe sua senha atual.")] string SenhaAtual,
+    [Required(ErrorMessage = "Informe a nova senha.")]
+    [StringLength(100, MinimumLength = 8, ErrorMessage = "A nova senha deve ter pelo menos 8 caracteres.")]
+    string NovaSenha);

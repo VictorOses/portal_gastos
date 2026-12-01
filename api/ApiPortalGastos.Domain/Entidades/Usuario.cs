@@ -21,6 +21,12 @@ public class Usuario : EntityBase
     public string Email { get; private set; } = null!;
     public string SenhaHash { get; private set; } = null!;
 
+    public void DefinirSenhaHash(string senhaHash)
+    {
+        if (string.IsNullOrWhiteSpace(senhaHash)) throw new RegraDeNegocioException("Senha inválida.");
+        SenhaHash = senhaHash;
+    }
+
     public static string NormalizarEmail(string email)
     {
         var normalizado = (email ?? string.Empty).Trim().ToLowerInvariant();

@@ -34,6 +34,7 @@ import { TagsModal } from './components/TagsModal';
 import { SalaryModal } from './components/SalaryModal';
 import { DataModal, ImportOutcome } from './components/DataModal';
 import { CreateAccountModal } from './components/CreateAccountModal';
+import { ChangePasswordModal } from './components/ChangePasswordModal';
 import { LoginScreen } from './components/LoginScreen';
 import { SharedSummary } from './components/SharedSummary';
 import { NewTransactionModal } from './components/NewTransactionModal';
@@ -106,6 +107,7 @@ function Portal({ session, onLogout }: PortalProps) {
   const [isSalaryModalOpen, setIsSalaryModalOpen] = useState(false);
   const [isDataModalOpen, setIsDataModalOpen] = useState(false);
   const [isCreateAccountModalOpen, setIsCreateAccountModalOpen] = useState(false);
+  const [isChangePasswordModalOpen, setIsChangePasswordModalOpen] = useState(false);
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [lastBackupAt, setLastBackupAt] = useLocalStorageState<string | null>(LAST_BACKUP_KEY, null);
   const [migratedAt, setMigratedAt] = useLocalStorageState<string | null>(MIGRATED_KEY, null);
@@ -613,6 +615,7 @@ function Portal({ session, onLogout }: PortalProps) {
             onOpenCards={() => setIsCardsModalOpen(true)}
             onOpenTags={() => setIsTagsModalOpen(true)}
             onOpenBackup={() => setIsDataModalOpen(true)}
+            onChangePassword={() => setIsChangePasswordModalOpen(true)}
             onCreateAccount={() => setIsCreateAccountModalOpen(true)}
             onLogout={onLogout}
           />
@@ -731,6 +734,11 @@ function Portal({ session, onLogout }: PortalProps) {
         isOpen={isCreateAccountModalOpen}
         onClose={() => setIsCreateAccountModalOpen(false)}
         onCreate={createAccount}
+      />
+
+      <ChangePasswordModal
+        isOpen={isChangePasswordModalOpen}
+        onClose={() => setIsChangePasswordModalOpen(false)}
       />
 
       <BottomTabBar

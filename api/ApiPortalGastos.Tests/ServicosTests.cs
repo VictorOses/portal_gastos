@@ -156,6 +156,39 @@ public class AuthServiceTests
             Servico().LoginAsync(new LoginRequest("v@exemplo.com", "errada"), default));
         Assert.Equal("E-mail ou senha incorretos.", ex.Message);
     }
+
+    [Fact]
+    public async Task Altera_senha_com_sucesso()
+    {
+        var registrado = await Servico().RegistrarAsync(new RegistrarRequest("Victor", "senha@exemplo.com", "segredo1"), default);
+
+        await Servico().AlterarSenhaAsync(registrado.Usuario.Id, new AlterarSenhaRequest("segredo1", "segredo2"), default);
+
+        await Assert.ThrowsAsync<NaoAutorizadoException>(() =>
+            Servico().LoginAsync(new LoginRequest("senha@exemplo.com", "segredo1"), default));
+
+        var login = await Servico().LoginAsync(new LoginRequest("senha@exemplo.com", "segredo2"), default);
+        Assert.Equal("senha@exemplo.com", login.Usuario.Email);
+    }
+
+    [Fact]
+    public async Task Nao_altera_senha_com_senha_atual_incorreta()
+    {
+        var registrado = await Servico().RegistrarAsync(new RegistrarRequest("Victor", "senha2@exemplo.com", "segredo1"), default);
+
+        var ex = await Assert.ThrowsAsync<RegraDeNegocioException>(() =>
+            Servico().AlterarSenhaAsync(registrado.Usuario.Id, new AlterarSenhaRequest("errada", "segredo2"), default));
+        Assert.Equal("Senha atual incorreta.", ex.Message);
+    }
+
+    [Fact]
+    public async Task Nao_altera_senha_igual_a_atual()
+    {
+        var registrado = await Servico().RegistrarAsync(new RegistrarRequest("Victor", "senha3@exemplo.com", "segredo1"), default);
+
+        await Assert.ThrowsAsync<RegraDeNegocioException>(() =>
+            Servico().AlterarSenhaAsync(registrado.Usuario.Id, new AlterarSenhaRequest("segredo1", "segredo1"), default));
+    }
 }
 
 public class BackupServiceTests

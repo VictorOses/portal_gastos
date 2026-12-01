@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { MoreHorizontal, LogOut, DatabaseBackup, CreditCard as CardIcon, Tag as TagIcon, UserPlus } from 'lucide-react';
+import { MoreHorizontal, LogOut, DatabaseBackup, CreditCard as CardIcon, Tag as TagIcon, UserPlus, KeyRound } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { User } from '../types';
 
@@ -8,6 +8,7 @@ interface UserMenuProps {
   onOpenCards: () => void;
   onOpenTags: () => void;
   onOpenBackup: () => void;
+  onChangePassword: () => void;
   onCreateAccount: () => void;
   onLogout: () => void;
 }
@@ -15,7 +16,7 @@ interface UserMenuProps {
 const itemClass = "w-full flex items-center gap-3 min-h-[44px] px-3 rounded-xl text-sm text-left transition-colors focus:outline-none focus-visible:bg-white/10";
 
 /** Ações menos usadas (cartões, tags, backup, criar conta, sair) agrupadas num menu */
-export function UserMenu({ user, onOpenCards, onOpenTags, onOpenBackup, onCreateAccount, onLogout }: UserMenuProps) {
+export function UserMenu({ user, onOpenCards, onOpenTags, onOpenBackup, onChangePassword, onCreateAccount, onLogout }: UserMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
   const panelId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -86,6 +87,10 @@ export function UserMenu({ user, onOpenCards, onOpenTags, onOpenBackup, onCreate
           <button type="button" data-menu-item onClick={() => select(onOpenBackup)} className={cn(itemClass, "hover:bg-white/5")}>
             <DatabaseBackup className="w-4 h-4 text-accent" aria-hidden="true" />
             Backup dos dados
+          </button>
+          <button type="button" data-menu-item onClick={() => select(onChangePassword)} className={cn(itemClass, "hover:bg-white/5")}>
+            <KeyRound className="w-4 h-4 text-accent" aria-hidden="true" />
+            Alterar senha
           </button>
           <button type="button" data-menu-item onClick={() => select(onCreateAccount)} className={cn(itemClass, "hover:bg-white/5")}>
             <UserPlus className="w-4 h-4 text-emerald-400" aria-hidden="true" />

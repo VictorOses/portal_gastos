@@ -699,6 +699,23 @@ export function createMockApi(getToken: () => string | null, onUnauthorized: () 
       await delay();
     },
 
+    /** Mesmas regras de PATCH /api/auth/senha (ver AlterarSenhaTests no backend) */
+    alterarSenha: async (senhaAtual, novaSenha) => {
+      await delay();
+      const db = loadDb();
+      const userId = getToken()?.replace(/^mock-/, '');
+      const user = userId ? db.users.find(u => u.id === userId) : undefined;
+      if (!user) {
+        onUnauthorized();
+        throw new ApiError(401, 'Sessão inválida. Entre novamente.');
+      }
+      if (user.password !== senhaAtual) throw new ApiError(400, 'A senha atual está incorreta.');
+      if (novaSenha.length < 8) throw new ApiError(400, 'A nova senha deve ter pelo menos 8 caracteres.');
+      if (novaSenha === senhaAtual) throw new ApiError(400, 'A nova senha deve ser diferente da atual.');
+      user.password = novaSenha;
+      saveDb(db);
+    },
+
     getCards: () => withUser(data =>
       data.cards.filter(c => c.active).sort((a, b) => a.createdAt - b.createdAt).map(publicCard)),
 

@@ -38,6 +38,14 @@ public class AuthController(AuthService auth, IWebHostEnvironment ambiente) : Co
     public async Task<ActionResult<UsuarioDto>> Eu(CancellationToken ct) =>
         Ok(await auth.ObterAsync(User.ObterUsuarioId(), ct));
 
+    [Authorize]
+    [HttpPatch("senha")]
+    public async Task<IActionResult> AlterarSenha(AlterarSenhaRequest request, CancellationToken ct)
+    {
+        await auth.AlterarSenhaAsync(User.ObterUsuarioId(), request, ct);
+        return NoContent();
+    }
+
     private SessaoDto DefinirCookieEResponder(AuthResponse resposta)
     {
         Response.Cookies.Append(CookieDeAutenticacao.Nome, resposta.Token, CookieDeAutenticacao.Opcoes(ambiente, resposta.ExpiraEm));

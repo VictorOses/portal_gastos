@@ -45,6 +45,25 @@ public class AuthService(IAppDbContext db, IHasherDeSenha hasher, IGeradorDeToke
         return UsuarioDto.De(usuario);
     }
 
+    public async Task AlterarSenhaAsync(Guid usuarioId, AlterarSenhaRequest request, CancellationToken ct)
+    {
+        var usuario = await db.Usuarios.FirstOrDefaultAsync(u => u.Id == usuarioId, ct)
+            ?? throw new NaoAutorizadoException("Sessão inválida. Entre novamente.");
+
+        if (!hasher.Verificar(request.SenhaAtual, usuario.SenhaHash))
+        {
+            throw new RegraDeNegocioException("Senha atual incorreta.");
+        }
+
+        if (request.SenhaAtual == request.NovaSenha || hasher.Verificar(request.NovaSenha, usuario.SenhaHash))
+        {
+            throw new RegraDeNegocioException("A nova senha deve ser diferente da senha atual.");
+        }
+
+        usuario.DefinirSenhaHash(hasher.Gerar(request.NovaSenha));
+        await db.SaveChangesAsync(ct);
+    }
+
     private AuthResponse CriarResposta(Usuario usuario)
     {
         var (token, expiraEm) = geradorDeToken.Gerar(usuario);

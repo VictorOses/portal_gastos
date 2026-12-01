@@ -244,6 +244,10 @@ const httpApi = {
   /** Apaga o cookie httpOnly de sessão no servidor. */
   logout: () => request<void>('POST', '/auth/logout'),
 
+  /** Troca a senha da sessão atual (400 se a atual estiver errada, a nova tiver menos de 8 caracteres ou for igual à atual) */
+  alterarSenha: (senhaAtual: string, novaSenha: string) =>
+    request<void>('PATCH', '/auth/senha', { senhaAtual, novaSenha }),
+
   getCards: async () => (await request<CartaoDto[]>('GET', '/cartoes')).map(toCard),
 
   createCard: async (card: Omit<CreditCard, 'id'>) =>
