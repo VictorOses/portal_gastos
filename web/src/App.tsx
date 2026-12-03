@@ -365,6 +365,11 @@ function Portal({ session, onLogout }: PortalProps) {
           cards={cards}
           monthKey={monthKey}
           monthLabel={format(currentMonth, 'MMMM yyyy', { locale: ptBR })}
+          month={month}
+          tags={tags}
+          onCreateTag={addTag}
+          onAdd={async (category, draft) => !!await data.addTransaction(monthKey, category, draft)}
+          onUpdate={async (id, draft) => !!await data.updateTransaction(monthKey, id, draft)}
         />
       );
     }
@@ -765,6 +770,7 @@ function Portal({ session, onLogout }: PortalProps) {
       <BottomTabBar
         current={currentView}
         onChange={setCurrentView}
+        onOpenCards={() => setIsCardsModalOpen(true)}
         onAdd={visibleCategories.length > 0 ? () => setNewTransaction({ category: null }) : null}
       />
     </div>

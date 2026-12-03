@@ -1,4 +1,4 @@
-import { Wallet, LayoutDashboard, FileSearch, Plus } from 'lucide-react';
+import { Wallet, LayoutDashboard, FileSearch, CreditCard, Plus } from 'lucide-react';
 import { motion } from 'motion/react';
 import { cn } from '../lib/utils';
 
@@ -7,6 +7,8 @@ export type MainView = 'home' | 'reconcile' | 'dashboard';
 interface BottomTabBarProps {
   current: MainView;
   onChange: (view: MainView) => void;
+  /** Atalho para a janela de cartões (não é uma aba) */
+  onOpenCards: () => void;
   /** Botão central: novo lançamento (sempre ao alcance do polegar) */
   /** null = sem categorias visíveis no mês: esconde o botão */
   onAdd: (() => void) | null;
@@ -18,11 +20,13 @@ const TABS: { id: MainView; label: string; icon: typeof Wallet }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
 ];
 
+const itemClass = "relative h-[54px] min-w-0 flex flex-col items-center justify-center gap-1 rounded-xl transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70";
+
 /**
- * Navegação principal: barra flutuante embaixo da tela, com as abas
+ * Navegação principal: barra flutuante embaixo da tela, com dois itens de cada lado
  * e o botão de novo lançamento no centro (padrão de app financeiro).
  */
-export function BottomTabBar({ current, onChange, onAdd }: BottomTabBarProps) {
+export function BottomTabBar({ current, onChange, onOpenCards, onAdd }: BottomTabBarProps) {
   const renderTab = ({ id, label, icon: Icon }: (typeof TABS)[number]) => {
     const isActive = current === id;
     return (
@@ -33,7 +37,7 @@ export function BottomTabBar({ current, onChange, onAdd }: BottomTabBarProps) {
         aria-current={isActive ? 'page' : undefined}
         whileTap={{ scale: 0.92 }}
         className={cn(
-          "relative h-full min-w-[44px] flex flex-col items-center justify-center gap-0.5 rounded-xl transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70",
+          itemClass,
           isActive ? "text-accent-soft" : "text-gray-400 hover:text-white"
         )}
       >
@@ -41,12 +45,12 @@ export function BottomTabBar({ current, onChange, onAdd }: BottomTabBarProps) {
           <motion.span
             layoutId="tab-pill"
             aria-hidden="true"
-            className="absolute inset-x-1 inset-y-1 rounded-xl bg-accent/15"
+            className="absolute inset-0 rounded-xl bg-accent/15"
             transition={{ type: 'spring', stiffness: 400, damping: 32 }}
           />
         )}
         <Icon className="relative w-5 h-5" aria-hidden="true" />
-        <span className="relative text-xs font-semibold">{label}</span>
+        <span className="relative text-[11px] font-semibold">{label}</span>
       </motion.button>
     );
   };
@@ -59,11 +63,9 @@ export function BottomTabBar({ current, onChange, onAdd }: BottomTabBarProps) {
       className="fixed bottom-0 inset-x-0 z-40 pointer-events-none px-3"
       style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 12px)' }}
     >
-      <div className="pointer-events-auto relative mx-auto max-w-sm h-16 grid grid-cols-[1fr_72px_1fr] items-center px-2 rounded-2xl bg-surface/95 border border-line card-elevated">
-        <div className="h-full grid grid-cols-2">
-          {renderTab(home)}
-          {renderTab(reconcile)}
-        </div>
+      <div className="pointer-events-auto relative mx-auto max-w-md h-[68px] grid grid-cols-[1fr_1fr_64px_1fr_1fr] gap-0.5 items-center px-1.5 rounded-2xl bg-surface/95 border border-line card-elevated">
+        {renderTab(home)}
+        {renderTab(reconcile)}
 
         <div className="flex justify-center">
           {onAdd && (
@@ -80,6 +82,10 @@ export function BottomTabBar({ current, onChange, onAdd }: BottomTabBarProps) {
         </div>
 
         {renderTab(dashboard)}
+        <button type="button" onClick={onOpenCards} aria-haspopup="dialog" className={cn(itemClass, "text-gray-400 hover:text-white")}>
+          <CreditCard className="w-5 h-5" aria-hidden="true" />
+          <span className="text-[11px] font-semibold">Cartões</span>
+        </button>
       </div>
     </nav>
   );

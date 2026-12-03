@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
+import type { Resolution } from '../lib/reconcile';
 import { InvoiceAnalysis } from '../types';
 
 export interface InvoiceRequest {
@@ -25,6 +26,8 @@ export function useReconciliation(active: boolean, monthKey: string, monthData: 
   const [result, setResult] = useState<InvoiceAnalysis | null>(null);
   const [error, setError] = useState('');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  /** Respostas a "é a mesma compra?", por linha da fatura */
+  const [resolutions, setResolutions] = useState<Record<number, Resolution>>({});
 
   const isCurrent = request?.monthKey === monthKey;
 
@@ -59,9 +62,13 @@ export function useReconciliation(active: boolean, monthKey: string, monthData: 
     isAnalyzing,
     /** Só vale para o mês selecionado */
     result: isCurrent && result?.monthKey === monthKey ? result : null,
+    resolutions,
+    resolve: (lines: number[], answer: Resolution) =>
+      setResolutions(current => ({ ...current, ...Object.fromEntries(lines.map(line => [line, answer])) })),
     analyze: (next: InvoiceRequest) => {
       setError('');
       setResult(null);
+      setResolutions({});
       setRequest(next);
     },
     reset: () => {
@@ -70,6 +77,7 @@ export function useReconciliation(active: boolean, monthKey: string, monthData: 
       setFile(null);
       setTotal('');
       setError('');
+      setResolutions({});
     },
   };
 }
