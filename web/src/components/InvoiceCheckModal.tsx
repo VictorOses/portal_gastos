@@ -282,7 +282,7 @@ function PurchaseList({ title, tone, items, empty }: { title: string; tone: stri
   );
 }
 
-function PurchaseRow({ purchase }: { purchase: InvoicePurchase }) {
+const PurchaseRow: React.FC<{ purchase: InvoicePurchase }> = ({ purchase }) => {
   const { match } = purchase;
   return (
     <Row
@@ -292,7 +292,7 @@ function PurchaseRow({ purchase }: { purchase: InvoicePurchase }) {
       extra={match && `No app: ${match.description} · ${formatCurrency(match.value)} · ${shortDate(match.date)}`}
     />
   );
-}
+};
 
 interface RowProps {
   title: string;
