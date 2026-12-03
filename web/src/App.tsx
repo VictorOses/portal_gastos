@@ -36,7 +36,8 @@ import { SalaryModal } from './components/SalaryModal';
 import { DataModal, ImportOutcome } from './components/DataModal';
 import { CreateAccountModal } from './components/CreateAccountModal';
 import { ChangePasswordModal } from './components/ChangePasswordModal';
-import { InvoiceCheckModal } from './components/InvoiceCheckModal';
+import { ReconcileView } from './components/ReconcileView';
+import { useReconciliation } from './hooks/useReconciliation';
 import { LoginScreen } from './components/LoginScreen';
 import { SharedSummary } from './components/SharedSummary';
 import { NewTransactionModal } from './components/NewTransactionModal';
@@ -114,7 +115,6 @@ function Portal({ session, onLogout }: PortalProps) {
   const [isTagsModalOpen, setIsTagsModalOpen] = useState(false);
   const [isSalaryModalOpen, setIsSalaryModalOpen] = useState(false);
   const [isDataModalOpen, setIsDataModalOpen] = useState(false);
-  const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
   const [isCreateAccountModalOpen, setIsCreateAccountModalOpen] = useState(false);
   const [isChangePasswordModalOpen, setIsChangePasswordModalOpen] = useState(false);
   const [currentMonth, setCurrentMonth] = useState(new Date());
@@ -142,6 +142,7 @@ function Portal({ session, onLogout }: PortalProps) {
   const monthKey = format(currentMonth, 'yyyy-MM');
   const data = usePortalData(session.user.id, monthKey, currentView === 'dashboard');
   const { month, cards, tags } = data;
+  const reconciliation = useReconciliation(currentView === 'reconcile', monthKey, month);
 
   // Dados da versão antiga, salvos só neste navegador (lidos, nunca apagados)
   const browserData = useMemo(readBrowserData, []);
@@ -354,6 +355,17 @@ function Portal({ session, onLogout }: PortalProps) {
           <Loader2 className="w-8 h-8 animate-spin text-accent" aria-hidden="true" />
           <p className="text-sm">Carregando seus dados…</p>
         </div>
+      );
+    }
+
+    if (currentView === 'reconcile') {
+      return (
+        <ReconcileView
+          state={reconciliation}
+          cards={cards}
+          monthKey={monthKey}
+          monthLabel={format(currentMonth, 'MMMM yyyy', { locale: ptBR })}
+        />
       );
     }
 
@@ -624,7 +636,6 @@ function Portal({ session, onLogout }: PortalProps) {
             onOpenCards={() => setIsCardsModalOpen(true)}
             onOpenTags={() => setIsTagsModalOpen(true)}
             onOpenBackup={() => setIsDataModalOpen(true)}
-            onCheckInvoice={() => setIsInvoiceModalOpen(true)}
             onChangePassword={() => setIsChangePasswordModalOpen(true)}
             onCreateAccount={() => setIsCreateAccountModalOpen(true)}
             onLogout={onLogout}
@@ -744,13 +755,6 @@ function Portal({ session, onLogout }: PortalProps) {
         isOpen={isCreateAccountModalOpen}
         onClose={() => setIsCreateAccountModalOpen(false)}
         onCreate={createAccount}
-      />
-
-      <InvoiceCheckModal
-        isOpen={isInvoiceModalOpen}
-        onClose={() => setIsInvoiceModalOpen(false)}
-        cards={cards}
-        monthKey={monthKey}
       />
 
       <ChangePasswordModal

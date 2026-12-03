@@ -226,28 +226,34 @@ const fromDraft = (draft: TransactionDraft) => ({
 interface ReferenciaAppDto { descricao: string; valor: number; data: string; mesAnterior: boolean }
 interface AnaliseFaturaDto {
   banco: string;
+  cartaoId: string;
   competencia: string;
   resumo: {
-    totalLiquido: number; encontrado: number; possivel: number; pendente: number; pagamentosIgnorados: number;
+    totalLiquido: number; encontrado: number; possivel: number; pendente: number; faltaNosGrupos: number; pagamentosIgnorados: number;
     saldoDoMes: number; saldoComPendentes: number; diferenca: number | null;
   };
   compras: {
     linha: number; data: string; descricao: string; valor: number; parcelaAtual: number | null; totalParcelas: number | null;
-    situacao: 'Encontrada' | 'Possivel' | 'Pendente'; motivo: string | null; correspondente: ReferenciaAppDto | null;
+    situacao: 'Encontrada' | 'Possivel' | 'Pendente' | 'Parcial'; motivo: string | null; correspondente: ReferenciaAppDto | null;
   }[];
   estornos: {
     linha: number; descricao: string; valor: number; tipo: 'Anulacao' | 'AnulacaoSugerida' | 'Parcial' | 'SemCompra';
     descricaoDaCompra: string | null; valorDaCompra: number | null; sobra: number;
   }[];
+  grupos: {
+    lancamentoId: string; descricao: string; tipo: 'Consolidado' | 'Parcial';
+    totalNoApp: number; totalNaFatura: number; diferenca: number; linhas: number[];
+  }[];
   soNoApp: { lancamento: ReferenciaAppDto; possivelDuplicidade: boolean }[];
 }
 
-const INVOICE_STATUS = { Encontrada: 'found', Possivel: 'possible', Pendente: 'pending' } as const;
+const INVOICE_STATUS = { Encontrada: 'found', Possivel: 'possible', Pendente: 'pending', Parcial: 'partial' } as const;
 const REFUND_KIND = { Anulacao: 'cancelled', AnulacaoSugerida: 'suggested', Parcial: 'partial', SemCompra: 'unmatched' } as const;
 
 const toMatch = (r: ReferenciaAppDto) => ({ description: r.descricao, value: r.valor, date: r.data, previousMonth: r.mesAnterior });
 
 const toInvoice = (a: AnaliseFaturaDto): InvoiceAnalysis => ({
+  cardId: a.cartaoId,
   bank: a.banco,
   monthKey: a.competencia,
   summary: {
@@ -255,6 +261,7 @@ const toInvoice = (a: AnaliseFaturaDto): InvoiceAnalysis => ({
     found: a.resumo.encontrado,
     possible: a.resumo.possivel,
     pending: a.resumo.pendente,
+    groupShortfall: a.resumo.faltaNosGrupos,
     ignoredPayments: a.resumo.pagamentosIgnorados,
     balance: a.resumo.saldoDoMes,
     balanceWithPending: a.resumo.saldoComPendentes,
@@ -278,6 +285,15 @@ const toInvoice = (a: AnaliseFaturaDto): InvoiceAnalysis => ({
     purchaseDescription: e.descricaoDaCompra ?? undefined,
     purchaseValue: e.valorDaCompra ?? undefined,
     remaining: e.sobra,
+  })),
+  groups: a.grupos.map(g => ({
+    id: g.lancamentoId,
+    description: g.descricao,
+    type: g.tipo === 'Parcial' ? 'partial' as const : 'consolidated' as const,
+    appTotal: g.totalNoApp,
+    invoiceTotal: g.totalNaFatura,
+    difference: g.diferenca,
+    lines: g.linhas,
   })),
   onlyInApp: a.soNoApp.map(s => ({ ...toMatch(s.lancamento), possibleDuplicate: s.possivelDuplicidade })),
 });

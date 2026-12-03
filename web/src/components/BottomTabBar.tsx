@@ -1,8 +1,8 @@
-import { Wallet, LayoutDashboard, Plus } from 'lucide-react';
+import { Wallet, LayoutDashboard, FileSearch, Plus } from 'lucide-react';
 import { motion } from 'motion/react';
 import { cn } from '../lib/utils';
 
-export type MainView = 'home' | 'dashboard';
+export type MainView = 'home' | 'reconcile' | 'dashboard';
 
 interface BottomTabBarProps {
   current: MainView;
@@ -14,11 +14,12 @@ interface BottomTabBarProps {
 
 const TABS: { id: MainView; label: string; icon: typeof Wallet }[] = [
   { id: 'home', label: 'Início', icon: Wallet },
+  { id: 'reconcile', label: 'Conciliar', icon: FileSearch },
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
 ];
 
 /**
- * Navegação principal: barra flutuante embaixo da tela, com as duas abas
+ * Navegação principal: barra flutuante embaixo da tela, com as abas
  * e o botão de novo lançamento no centro (padrão de app financeiro).
  */
 export function BottomTabBar({ current, onChange, onAdd }: BottomTabBarProps) {
@@ -40,7 +41,7 @@ export function BottomTabBar({ current, onChange, onAdd }: BottomTabBarProps) {
           <motion.span
             layoutId="tab-pill"
             aria-hidden="true"
-            className="absolute inset-x-2 inset-y-1 rounded-xl bg-accent/15"
+            className="absolute inset-x-1 inset-y-1 rounded-xl bg-accent/15"
             transition={{ type: 'spring', stiffness: 400, damping: 32 }}
           />
         )}
@@ -50,7 +51,7 @@ export function BottomTabBar({ current, onChange, onAdd }: BottomTabBarProps) {
     );
   };
 
-  const [home, dashboard] = TABS;
+  const [home, reconcile, dashboard] = TABS;
 
   return (
     <nav
@@ -59,7 +60,10 @@ export function BottomTabBar({ current, onChange, onAdd }: BottomTabBarProps) {
       style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 12px)' }}
     >
       <div className="pointer-events-auto relative mx-auto max-w-sm h-16 grid grid-cols-[1fr_72px_1fr] items-center px-2 rounded-2xl bg-surface/95 border border-line card-elevated">
-        {renderTab(home)}
+        <div className="h-full grid grid-cols-2">
+          {renderTab(home)}
+          {renderTab(reconcile)}
+        </div>
 
         <div className="flex justify-center">
           {onAdd && (

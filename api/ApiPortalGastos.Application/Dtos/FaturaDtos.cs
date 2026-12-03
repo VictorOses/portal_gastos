@@ -20,7 +20,8 @@ public sealed record AnalisarFaturaRequest(
 /// <param name="TotalLiquido">Compras menos estornos, sem pagamentos.</param>
 /// <param name="Pendente">Soma das compras sem nenhum candidato no app.</param>
 /// <param name="SaldoDoMes">Saldo do mês como está hoje.</param>
-/// <param name="SaldoComPendentes">Saldo se todas as compras pendentes forem anotadas pelo valor cheio.</param>
+/// <param name="FaltaNosGrupos">Quanto a fatura excede o app nos agrupamentos com total diferente.</param>
+/// <param name="SaldoComPendentes">Saldo se os pendentes e o que falta nos grupos forem anotados pelo valor cheio.</param>
 /// <param name="Diferenca">TotalLiquido − TotalInformado (zero = bateu); nulo se o total não foi informado.</param>
 public sealed record ResumoFaturaDto(
     decimal TotalCompras,
@@ -29,6 +30,7 @@ public sealed record ResumoFaturaDto(
     decimal Encontrado,
     decimal Possivel,
     decimal Pendente,
+    decimal FaltaNosGrupos,
     int PagamentosIgnorados,
     decimal SaldoDoMes,
     decimal SaldoComPendentes,
@@ -75,4 +77,5 @@ public sealed record AnaliseFaturaDto(
     ResumoFaturaDto Resumo,
     IReadOnlyList<CompraFaturaDto> Compras,
     IReadOnlyList<EstornoFaturaDto> Estornos,
+    IReadOnlyList<GrupoConciliado> Grupos,
     IReadOnlyList<SoNoApp> SoNoApp);

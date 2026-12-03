@@ -200,7 +200,7 @@ export interface AppState {
 
 // ---------- Conferência de fatura ----------
 
-export type InvoiceStatus = 'found' | 'possible' | 'pending';
+export type InvoiceStatus = 'found' | 'possible' | 'pending' | 'partial';
 export type InvoiceRefundKind = 'cancelled' | 'suggested' | 'partial' | 'unmatched';
 
 /** Lançamento (ou item de grupo) do app que corresponde a uma compra da fatura */
@@ -233,7 +233,20 @@ export interface InvoiceRefund {
   remaining: number;
 }
 
+/** Várias compras da fatura relacionadas a um único lançamento (ou grupo) do app */
+export interface InvoiceGroup {
+  id: string;
+  description: string;
+  type: 'consolidated' | 'partial';
+  appTotal: number;
+  invoiceTotal: number;
+  /** Fatura − app: positivo = falta anotar */
+  difference: number;
+  lines: number[];
+}
+
 export interface InvoiceAnalysis {
+  cardId: string;
   bank: string;
   monthKey: string;
   summary: {
@@ -241,6 +254,8 @@ export interface InvoiceAnalysis {
     found: number;
     possible: number;
     pending: number;
+    /** Quanto a fatura excede o app nos agrupamentos parciais */
+    groupShortfall: number;
     ignoredPayments: number;
     balance: number;
     balanceWithPending: number;
@@ -249,5 +264,6 @@ export interface InvoiceAnalysis {
   };
   purchases: InvoicePurchase[];
   refunds: InvoiceRefund[];
+  groups: InvoiceGroup[];
   onlyInApp: (InvoiceMatch & { possibleDuplicate: boolean })[];
 }

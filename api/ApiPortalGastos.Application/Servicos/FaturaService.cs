@@ -39,6 +39,7 @@ public class FaturaService(IAppDbContext db)
 
         decimal Soma(SituacaoConciliacao situacao) => conciliacao.Linhas.Where(l => l.Situacao == situacao).Sum(l => l.Linha.Valor);
         var pendente = Soma(SituacaoConciliacao.Pendente);
+        var faltaNosGrupos = conciliacao.Grupos.Sum(g => Math.Max(g.Diferenca, 0));
 
         var resumo = new ResumoFaturaDto(
             analise.TotalCompras,
@@ -47,9 +48,10 @@ public class FaturaService(IAppDbContext db)
             Encontrado: Soma(SituacaoConciliacao.Encontrada),
             Possivel: Soma(SituacaoConciliacao.Possivel),
             Pendente: pendente,
+            FaltaNosGrupos: faltaNosGrupos,
             PagamentosIgnorados: analise.Pagamentos.Count,
             SaldoDoMes: mes.Totais.Saldo,
-            SaldoComPendentes: mes.Totais.Saldo - pendente,
+            SaldoComPendentes: mes.Totais.Saldo - pendente - faltaNosGrupos,
             request.TotalInformado,
             Diferenca: analise.TotalLiquido - request.TotalInformado);
 
@@ -60,6 +62,7 @@ public class FaturaService(IAppDbContext db)
             resumo,
             conciliacao.Linhas.Select(CompraFaturaDto.De).ToList(),
             analise.Estornos.Select(EstornoFaturaDto.De).ToList(),
+            conciliacao.Grupos,
             conciliacao.SoNoApp);
     }
 }

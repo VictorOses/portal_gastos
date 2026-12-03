@@ -8,6 +8,8 @@ public enum SituacaoConciliacao
     /// <summary>Há um candidato, mas o usuário precisa confirmar.</summary>
     Possivel = 2,
     Pendente = 3,
+    /// <summary>Faz parte de um agrupamento cujo total não bate com o da fatura.</summary>
+    Parcial = 4,
 }
 
 /// <summary>Lançamento (ou item de um agrupado) do app que corresponde a uma compra da fatura.</summary>
@@ -18,7 +20,25 @@ public sealed record LinhaConciliada(LinhaFatura Linha, SituacaoConciliacao Situ
 /// <summary>Anotado no cartão neste mês, mas ausente da fatura.</summary>
 public sealed record SoNoApp(ReferenciaApp Lancamento, bool PossivelDuplicidade);
 
-public sealed record ResultadoConciliacao(IReadOnlyList<LinhaConciliada> Linhas, IReadOnlyList<SoNoApp> SoNoApp);
+public enum TipoGrupo
+{
+    /// <summary>Várias compras somam exatamente um lançamento (ou grupo) do app.</summary>
+    Consolidado = 1,
+    /// <summary>O lançamento (ou grupo) existe, mas o total não bate.</summary>
+    Parcial = 2,
+}
+
+/// <summary>Várias compras da fatura relacionadas a um único lançamento (ou grupo) do app.</summary>
+/// <param name="Linhas">Números das linhas da fatura.</param>
+public sealed record GrupoConciliado(
+    Guid LancamentoId, string Descricao, TipoGrupo Tipo, decimal TotalNoApp, decimal TotalNaFatura, IReadOnlyList<int> Linhas)
+{
+    /// <summary>Fatura − app: positivo = falta anotar.</summary>
+    public decimal Diferenca => TotalNaFatura - TotalNoApp;
+}
+
+public sealed record ResultadoConciliacao(
+    IReadOnlyList<LinhaConciliada> Linhas, IReadOnlyList<SoNoApp> SoNoApp, IReadOnlyList<GrupoConciliado> Grupos);
 
 /// <summary>
 /// Confere as compras de uma fatura com os lançamentos do app. O valor decide quem é candidato; a descrição, o grau
@@ -41,6 +61,8 @@ public static class ConciliadorDeFatura
         var doCartao = unidades.Where(u => u.CartaoId == cartaoId).ToList();
         var usadas = new HashSet<Unidade>(ReferenceEqualityComparer.Instance);
         var resultado = new LinhaConciliada?[compras.Count];
+        var grupos = new List<GrupoConciliado>();
+        var lancamentos = doMes.ToDictionary(l => l.Id);
 
         // 1. Parcelas: número, total e valor. A data é ignorada (o C6 informa a data da compra original)
         Casar(doCartao,
@@ -57,7 +79,11 @@ public static class ConciliadorDeFatura
         // 3. Várias compras da mesma loja anotadas como um total (ex.: passagens de metrô)
         CasarSomas();
 
-        // 4. Divergências que o usuário precisa olhar
+        // 4. Agrupamentos: grupos conferidos item a item e totais que não batem
+        CasarGruposComItens();
+        CasarAgrupamentosPeloTotal();
+
+        // 5. Divergências que o usuário precisa olhar
         Casar(doCartao,
             (l, u) => l.TotalParcelas.HasValue && !u.Ref.MesAnterior && u.Total == l.TotalParcelas && u.Ref.Valor == l.Valor,
             (l, u) => (SituacaoConciliacao.Possivel, $"Parcela diferente: fatura {l.ParcelaAtual}/{l.TotalParcelas}, app {u.Parcela}/{u.Total}."));
@@ -80,7 +106,7 @@ public static class ConciliadorDeFatura
                 && outra.Ref.Valor == u.Ref.Valor && SemelhancaDeDescricao.Parecidas(outra.Texto, u.Texto))))
             .ToList();
 
-        return new ResultadoConciliacao(linhas, soNoApp);
+        return new ResultadoConciliacao(linhas, soNoApp, grupos);
 
         // Entre todos os pares possíveis, escolhe primeiro os de descrição mais parecida e depois os de data mais próxima
         void Casar(
@@ -110,13 +136,13 @@ public static class ConciliadorDeFatura
 
         void CasarSomas()
         {
-            var grupos = Enumerable.Range(0, compras.Count)
+            var porLoja = Enumerable.Range(0, compras.Count)
                 .Where(i => resultado[i] is null && !compras[i].TotalParcelas.HasValue)
-                .GroupBy(i => string.Join(' ', SemelhancaDeDescricao.Palavras(compras[i].Descricao)))
+                .GroupBy(i => Loja(compras[i]))
                 .Where(g => g.Key.Length > 0 && g.Count() > 1)
                 .ToList();
 
-            foreach (var grupo in grupos)
+            foreach (var grupo in porLoja)
             {
                 var indices = grupo.ToList();
                 var soma = indices.Sum(i => compras[i].Valor);
@@ -132,9 +158,91 @@ public static class ConciliadorDeFatura
                     resultado[i] = new LinhaConciliada(compras[i], situacao, unidade.Ref, $"Soma de {indices.Count} compras da mesma loja.");
                 }
                 usadas.Add(unidade);
+                grupos.Add(new GrupoConciliado(unidade.Ref.LancamentoId, unidade.Ref.Descricao, TipoGrupo.Consolidado,
+                    unidade.Ref.Valor, soma, indices.Select(i => compras[i].Numero).ToList()));
             }
         }
+
+        // Compras que sobraram, da mesma loja de outra já reconhecida num grupo com itens, pertencem a ele
+        void CasarGruposComItens()
+        {
+            var reconhecidos = Enumerable.Range(0, compras.Count)
+                .Where(i => resultado[i]?.Correspondente is { ItemId: not null, MesAnterior: false } r && lancamentos.ContainsKey(r.LancamentoId))
+                .GroupBy(i => resultado[i]!.Correspondente!.LancamentoId)
+                .ToList();
+
+            foreach (var reconhecido in reconhecidos)
+            {
+                var lancamento = lancamentos[reconhecido.Key];
+                if (lancamento.CartaoId != cartaoId) continue;
+
+                var lojas = reconhecido.Where(i => resultado[i]!.Situacao == SituacaoConciliacao.Encontrada).Select(i => Loja(compras[i])).Where(l => l.Length > 0).ToHashSet();
+                var sobras = SemCandidato().Where(i => lojas.Contains(Loja(compras[i]))).ToList();
+                var indices = reconhecido.Concat(sobras).Order().ToList();
+                if (indices.Count < 2) continue;
+
+                RegistrarGrupo(lancamento, indices, sobras);
+            }
+        }
+
+        // Lançamento (ou grupo) com a mesma descrição de um conjunto de compras, mesmo que o total não bata
+        void CasarAgrupamentosPeloTotal()
+        {
+            var porLoja = SemCandidato()
+                .GroupBy(i => Loja(compras[i]))
+                .Where(g => g.Key.Length > 0 && g.Count() > 1)
+                .ToList();
+
+            foreach (var loja in porLoja)
+            {
+                var indices = loja.ToList();
+                var soma = indices.Sum(i => compras[i].Valor);
+                var candidato = doCartao
+                    .Where(u => !u.Ref.MesAnterior && !u.Total.HasValue && lancamentos.ContainsKey(u.Ref.LancamentoId))
+                    .GroupBy(u => u.Ref.LancamentoId)
+                    .Where(unidadesDoLancamento => unidadesDoLancamento.All(u => !usadas.Contains(u)))
+                    .Select(g => lancamentos[g.Key])
+                    .Where(l => SemelhancaDeDescricao.Parecidas(loja.Key, TextoCompleto(l)))
+                    .OrderByDescending(l => SemelhancaDeDescricao.Nota(loja.Key, TextoCompleto(l)))
+                    .ThenBy(l => Math.Abs(l.Valor - soma))
+                    .FirstOrDefault();
+                if (candidato is null) continue;
+
+                RegistrarGrupo(candidato, indices, indices);
+                foreach (var u in doCartao.Where(u => u.Ref.LancamentoId == candidato.Id)) usadas.Add(u);
+            }
+        }
+
+        void RegistrarGrupo(LancamentoResolvido lancamento, List<int> indices, List<int> semItem)
+        {
+            var naFatura = indices.Sum(i => compras[i].Valor);
+            var tipo = naFatura == lancamento.Valor ? TipoGrupo.Consolidado : TipoGrupo.Parcial;
+            var referencia = new ReferenciaApp(lancamento.Id, null, lancamento.Descricao, lancamento.Valor, lancamento.Data, false);
+
+            foreach (var i in semItem)
+            {
+                resultado[i] = tipo == TipoGrupo.Consolidado
+                    ? new LinhaConciliada(compras[i], SituacaoConciliacao.Encontrada, referencia, "A soma confere com o grupo.")
+                    : new LinhaConciliada(compras[i], SituacaoConciliacao.Parcial, referencia, "O total do grupo não bate.");
+            }
+            // Total conferido: os itens que sobraram do grupo já estão representados nas compras
+            if (tipo == TipoGrupo.Consolidado)
+            {
+                foreach (var u in doCartao.Where(u => !u.Ref.MesAnterior && u.Ref.LancamentoId == lancamento.Id)) usadas.Add(u);
+            }
+            // O grupo inteiro substitui uma soma já registrada para um item dele
+            grupos.RemoveAll(g => g.LancamentoId == lancamento.Id);
+            grupos.Add(new GrupoConciliado(lancamento.Id, lancamento.Descricao, tipo, lancamento.Valor, naFatura,
+                indices.Select(i => compras[i].Numero).ToList()));
+        }
+
+        IEnumerable<int> SemCandidato() =>
+            Enumerable.Range(0, compras.Count).Where(i => resultado[i] is null && !compras[i].TotalParcelas.HasValue);
     }
+
+    private static string Loja(LinhaFatura linha) => string.Join(' ', SemelhancaDeDescricao.Palavras(linha.Descricao));
+
+    private static string TextoCompleto(LancamentoResolvido l) => string.Join(' ', l.Itens.Select(i => i.Descricao).Prepend(l.Descricao));
 
     private static bool DentroDoPeriodo(LinhaFatura linha, Unidade unidade) =>
         !unidade.Ref.MesAnterior || Math.Abs(linha.Data.DayNumber - unidade.Ref.Data.DayNumber) <= DiasDeToleranciaNoMesAnterior;

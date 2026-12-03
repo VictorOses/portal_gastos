@@ -247,4 +247,72 @@ public class ConciliadorDeFaturaTests
 
         Assert.Equal(SituacaoConciliacao.Encontrada, r.Linhas[0].Situacao);
     }
+
+    private static LinhaFatura[] Metro(int quantidade) =>
+        Enumerable.Range(1, quantidade).Select(i => Linha($"Emv Metrô*{i}", 5.40m, dia: i) with { Numero = i + 1 }).ToArray();
+
+    private static LancamentoResolvido Grupo(string descricao, params (string Item, decimal Valor)[] itens) =>
+        App(descricao, itens.Sum(i => i.Valor)) with
+        {
+            Itens = itens.Select(i => new ItemResolvido(Guid.NewGuid(), i.Item, i.Valor, new DateOnly(2026, 11, 10))).ToList(),
+        };
+
+    [Fact]
+    public void Soma_das_compras_igual_ao_lancamento_vira_grupo_consolidado()
+    {
+        var r = Conciliar(Metro(5), [App("Metrô", 27m)]);
+
+        var grupo = Assert.Single(r.Grupos);
+        Assert.Equal((TipoGrupo.Consolidado, 0m, 5), (grupo.Tipo, grupo.Diferenca, grupo.Linhas.Count));
+    }
+
+    [Fact]
+    public void Lancamento_com_total_menor_vira_grupo_parcial_com_a_diferenca()
+    {
+        var r = Conciliar(Metro(5), [App("Metrô", 21.60m)]);
+
+        var grupo = Assert.Single(r.Grupos);
+        Assert.Equal((TipoGrupo.Parcial, 21.60m, 27m, 5.40m), (grupo.Tipo, grupo.TotalNoApp, grupo.TotalNaFatura, grupo.Diferenca));
+        Assert.All(r.Linhas, l => Assert.Equal(SituacaoConciliacao.Parcial, l.Situacao));
+        Assert.Empty(r.SoNoApp);
+    }
+
+    [Fact]
+    public void Grupo_com_itens_incompleto_aponta_a_compra_que_falta_mesmo_com_outro_nome()
+    {
+        var grupo = Grupo("Transporte público", ("metro", 5.40m), ("metro", 5.40m));
+
+        var r = Conciliar(Metro(3), [grupo]);
+
+        Assert.Equal(2, r.Linhas.Count(l => l.Situacao == SituacaoConciliacao.Encontrada));
+        Assert.Single(r.Linhas, l => l.Situacao == SituacaoConciliacao.Parcial);
+        Assert.Equal((TipoGrupo.Parcial, 5.40m), (r.Grupos[0].Tipo, r.Grupos[0].Diferenca));
+    }
+
+    [Fact]
+    public void Grupo_com_itens_resumidos_e_total_igual_e_consolidado()
+    {
+        var r = Conciliar(Metro(4), [Grupo("Metrô", ("primeira semana", 10.80m), ("resto", 10.80m))]);
+
+        Assert.All(r.Linhas, l => Assert.Equal(SituacaoConciliacao.Encontrada, l.Situacao));
+        Assert.Empty(r.SoNoApp);
+    }
+
+    [Fact]
+    public void Soma_em_um_item_de_grupo_nao_duplica_o_grupo()
+    {
+        var r = Conciliar(Metro(4), [Grupo("Metrô", ("metro ida", 10.80m), ("metro volta", 10.80m))]);
+
+        var grupo = Assert.Single(r.Grupos);
+        Assert.Equal((TipoGrupo.Consolidado, 4), (grupo.Tipo, grupo.Linhas.Count));
+    }
+
+    [Fact]
+    public void Nome_sem_relacao_e_total_diferente_nao_forma_grupo()
+    {
+        var r = Conciliar(Metro(5), [App("Academia", 21.60m)]);
+
+        Assert.Empty(r.Grupos);
+        Assert.All(r.Linhas, l => Assert.Equal(SituacaoConciliacao.Pendente, l.Situacao));
+    }
 }
