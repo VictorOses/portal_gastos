@@ -1,4 +1,4 @@
-import { AppState, Category, CategoriaGasto, CreditCard, Direcao, GastoPorTag, HistoryPoint, Insights, MaiorGasto, MesCategoria, MonthChanges, MonthView, Session, Tag, Transaction, TransactionDraft, User } from '../types';
+import { AppState, Category, CategoriaGasto, CreditCard, Direcao, GastoPorTag, HistoryPoint, Insights, InvoiceAnalysis, MaiorGasto, MesCategoria, MonthChanges, MonthView, Session, Tag, Transaction, TransactionDraft, User } from '../types';
 import { ApiError, ImportResult } from './apiError';
 import { createMockApi } from './mockApi';
 
@@ -221,6 +221,67 @@ const fromDraft = (draft: TransactionDraft) => ({
 
 // ---------- Endpoints ----------
 
+// ---------- Conferência de fatura ----------
+
+interface ReferenciaAppDto { descricao: string; valor: number; data: string; mesAnterior: boolean }
+interface AnaliseFaturaDto {
+  banco: string;
+  competencia: string;
+  resumo: {
+    totalLiquido: number; encontrado: number; possivel: number; pendente: number; pagamentosIgnorados: number;
+    saldoDoMes: number; saldoComPendentes: number; diferenca: number | null;
+  };
+  compras: {
+    linha: number; data: string; descricao: string; valor: number; parcelaAtual: number | null; totalParcelas: number | null;
+    situacao: 'Encontrada' | 'Possivel' | 'Pendente'; motivo: string | null; correspondente: ReferenciaAppDto | null;
+  }[];
+  estornos: {
+    linha: number; descricao: string; valor: number; tipo: 'Anulacao' | 'AnulacaoSugerida' | 'Parcial' | 'SemCompra';
+    descricaoDaCompra: string | null; valorDaCompra: number | null; sobra: number;
+  }[];
+  soNoApp: { lancamento: ReferenciaAppDto; possivelDuplicidade: boolean }[];
+}
+
+const INVOICE_STATUS = { Encontrada: 'found', Possivel: 'possible', Pendente: 'pending' } as const;
+const REFUND_KIND = { Anulacao: 'cancelled', AnulacaoSugerida: 'suggested', Parcial: 'partial', SemCompra: 'unmatched' } as const;
+
+const toMatch = (r: ReferenciaAppDto) => ({ description: r.descricao, value: r.valor, date: r.data, previousMonth: r.mesAnterior });
+
+const toInvoice = (a: AnaliseFaturaDto): InvoiceAnalysis => ({
+  bank: a.banco,
+  monthKey: a.competencia,
+  summary: {
+    net: a.resumo.totalLiquido,
+    found: a.resumo.encontrado,
+    possible: a.resumo.possivel,
+    pending: a.resumo.pendente,
+    ignoredPayments: a.resumo.pagamentosIgnorados,
+    balance: a.resumo.saldoDoMes,
+    balanceWithPending: a.resumo.saldoComPendentes,
+    difference: a.resumo.diferenca ?? undefined,
+  },
+  purchases: a.compras.map(c => ({
+    line: c.linha,
+    date: c.data,
+    description: c.descricao,
+    value: c.valor,
+    installment: c.totalParcelas ? `${c.parcelaAtual}/${c.totalParcelas}` : undefined,
+    status: INVOICE_STATUS[c.situacao],
+    reason: c.motivo ?? undefined,
+    match: c.correspondente ? toMatch(c.correspondente) : undefined,
+  })),
+  refunds: a.estornos.map(e => ({
+    line: e.linha,
+    description: e.descricao,
+    value: e.valor,
+    kind: REFUND_KIND[e.tipo],
+    purchaseDescription: e.descricaoDaCompra ?? undefined,
+    purchaseValue: e.valorDaCompra ?? undefined,
+    remaining: e.sobra,
+  })),
+  onlyInApp: a.soNoApp.map(s => ({ ...toMatch(s.lancamento), possibleDuplicate: s.possivelDuplicidade })),
+});
+
 const httpApi = {
   /** Usuário de teste, se a API estiver em modo demonstração (senão null) */
   getDemoCredentials: async (): Promise<{ email: string; password: string } | null> => {
@@ -247,6 +308,12 @@ const httpApi = {
   /** Troca a senha da sessão atual (400 se a atual estiver errada, a nova tiver menos de 8 caracteres ou for igual à atual) */
   alterarSenha: (senhaAtual: string, novaSenha: string) =>
     request<void>('PATCH', '/auth/senha', { senhaAtual, novaSenha }),
+
+  /** Compara o CSV da fatura (Nubank ou C6) com o mês e o anterior. Não grava nada. */
+  analyzeInvoice: async (cardId: string, monthKey: string, content: string, informedTotal?: number) =>
+    toInvoice(await request<AnaliseFaturaDto>('POST', '/faturas/analisar', {
+      cartaoId: cardId, competencia: monthKey, conteudo: content, totalInformado: informedTotal ?? null,
+    })),
 
   getCards: async () => (await request<CartaoDto[]>('GET', '/cartoes')).map(toCard),
 

@@ -107,6 +107,7 @@ por IP, 429 ao estourar).
 | POST | `/api/auth/login` | Define o cookie de sessão |
 | POST | `/api/auth/logout` | Apaga o cookie de sessão |
 | GET | `/api/auth/eu` | Usuário logado |
+| PATCH | `/api/auth/senha` | Troca a senha do usuário logado (mínimo de 8 caracteres) |
 | GET/POST | `/api/cartoes` | Lista / cria cartão |
 | PUT/DELETE | `/api/cartoes/{id}` | Edita / exclui (exclusão lógica) |
 | POST | `/api/cartoes/{id}/restaurar` | Desfaz a exclusão |
@@ -120,6 +121,7 @@ por IP, 429 ao estourar).
 | PUT/DELETE | `/api/meses/{yyyy-MM}/categorias-ocultas/{Categoria}` | Esconde a categoria a partir do mês / mostra de novo |
 | GET | `/api/meses/{yyyy-MM}/insights` | Tendência, categoria que mais mudou, gasto por tag, maiores lançamentos, projeção e evolução por categoria |
 | GET | `/api/historico?ate=yyyy-MM&quantidade=6` | Entradas, gastos e saldo dos últimos meses |
+| POST | `/api/faturas/analisar` | Confere o CSV da fatura (Nubank ou C6) com os lançamentos do cartão no mês escolhido e no anterior; não grava nada. Corpo: `cartaoId`, `competencia`, `conteudo` e `totalInformado` (opcional) |
 | GET | `/api/backup` | Exporta tudo (mesmo formato do backup do front) |
 | POST | `/api/backup?substituir=false` | Importa um backup (409 se a conta já tiver dados e `substituir` for false) |
 

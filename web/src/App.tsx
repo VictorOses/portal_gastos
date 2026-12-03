@@ -36,6 +36,7 @@ import { SalaryModal } from './components/SalaryModal';
 import { DataModal, ImportOutcome } from './components/DataModal';
 import { CreateAccountModal } from './components/CreateAccountModal';
 import { ChangePasswordModal } from './components/ChangePasswordModal';
+import { InvoiceCheckModal } from './components/InvoiceCheckModal';
 import { LoginScreen } from './components/LoginScreen';
 import { SharedSummary } from './components/SharedSummary';
 import { NewTransactionModal } from './components/NewTransactionModal';
@@ -113,6 +114,7 @@ function Portal({ session, onLogout }: PortalProps) {
   const [isTagsModalOpen, setIsTagsModalOpen] = useState(false);
   const [isSalaryModalOpen, setIsSalaryModalOpen] = useState(false);
   const [isDataModalOpen, setIsDataModalOpen] = useState(false);
+  const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
   const [isCreateAccountModalOpen, setIsCreateAccountModalOpen] = useState(false);
   const [isChangePasswordModalOpen, setIsChangePasswordModalOpen] = useState(false);
   const [currentMonth, setCurrentMonth] = useState(new Date());
@@ -622,6 +624,7 @@ function Portal({ session, onLogout }: PortalProps) {
             onOpenCards={() => setIsCardsModalOpen(true)}
             onOpenTags={() => setIsTagsModalOpen(true)}
             onOpenBackup={() => setIsDataModalOpen(true)}
+            onCheckInvoice={() => setIsInvoiceModalOpen(true)}
             onChangePassword={() => setIsChangePasswordModalOpen(true)}
             onCreateAccount={() => setIsCreateAccountModalOpen(true)}
             onLogout={onLogout}
@@ -741,6 +744,13 @@ function Portal({ session, onLogout }: PortalProps) {
         isOpen={isCreateAccountModalOpen}
         onClose={() => setIsCreateAccountModalOpen(false)}
         onCreate={createAccount}
+      />
+
+      <InvoiceCheckModal
+        isOpen={isInvoiceModalOpen}
+        onClose={() => setIsInvoiceModalOpen(false)}
+        cards={cards}
+        monthKey={monthKey}
       />
 
       <ChangePasswordModal

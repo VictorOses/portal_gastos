@@ -197,3 +197,57 @@ export interface AppState {
   tags?: { id: string; name: string; active?: boolean }[];
   monthlyData: Record<string, MonthlyData>;
 }
+
+// ---------- Conferência de fatura ----------
+
+export type InvoiceStatus = 'found' | 'possible' | 'pending';
+export type InvoiceRefundKind = 'cancelled' | 'suggested' | 'partial' | 'unmatched';
+
+/** Lançamento (ou item de grupo) do app que corresponde a uma compra da fatura */
+export interface InvoiceMatch {
+  description: string;
+  value: number;
+  date: string; // yyyy-MM-dd
+  previousMonth: boolean;
+}
+
+export interface InvoicePurchase {
+  line: number;
+  date: string;
+  description: string;
+  value: number;
+  /** Ex.: "4/6" */
+  installment?: string;
+  status: InvoiceStatus;
+  reason?: string;
+  match?: InvoiceMatch;
+}
+
+export interface InvoiceRefund {
+  line: number;
+  description: string;
+  value: number;
+  kind: InvoiceRefundKind;
+  purchaseDescription?: string;
+  purchaseValue?: number;
+  remaining: number;
+}
+
+export interface InvoiceAnalysis {
+  bank: string;
+  monthKey: string;
+  summary: {
+    net: number;
+    found: number;
+    possible: number;
+    pending: number;
+    ignoredPayments: number;
+    balance: number;
+    balanceWithPending: number;
+    /** Total lido − total informado; ausente se não foi informado */
+    difference?: number;
+  };
+  purchases: InvoicePurchase[];
+  refunds: InvoiceRefund[];
+  onlyInApp: (InvoiceMatch & { possibleDuplicate: boolean })[];
+}

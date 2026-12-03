@@ -716,6 +716,12 @@ export function createMockApi(getToken: () => string | null, onUnauthorized: () 
       saveDb(db);
     },
 
+    /** A conferência não é reimplementada no modo offline: exige a API ("pnpm dev" ou "pnpm dev:demo") */
+    analyzeInvoice: async () => {
+      await delay();
+      throw new ApiError(400, 'A conferência de fatura não funciona no modo offline: é preciso a API.');
+    },
+
     getCards: () => withUser(data =>
       data.cards.filter(c => c.active).sort((a, b) => a.createdAt - b.createdAt).map(publicCard)),
 
