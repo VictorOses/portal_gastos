@@ -2,7 +2,7 @@
  * Regras da tela de conciliação: como as compras são reunidas na lista e o que é gravado
  * quando o usuário inclui o que falta. Sem React, para ficar fácil de ler e conferir.
  */
-import { InvoiceAnalysis, InvoiceGroup, InvoicePurchase, InvoiceStatus, Transaction, TransactionDraft } from '../types';
+import { InvoiceAnalysis, InvoiceGroup, InvoiceLinkInput, InvoicePurchase, InvoiceStatus, Transaction, TransactionDraft } from '../types';
 
 /** Resposta do usuário para "é a mesma compra?" (vale só durante a conferência) */
 export type Resolution = 'same' | 'other';
@@ -30,8 +30,8 @@ export interface NewEntryForm {
 }
 
 export type ReconcileAction =
-  | { type: 'add'; category: InvoiceCategory; draft: TransactionDraft; lines: number[] }
-  | { type: 'update'; id: string; draft: TransactionDraft; lines: number[] };
+  | { type: 'add'; category: InvoiceCategory; draft: TransactionDraft; lines: number[]; links: InvoiceLinkInput[] }
+  | { type: 'update'; id: string; draft: TransactionDraft; lines: number[]; links: InvoiceLinkInput[] };
 
 const DESCRIPTION_MAX = 120;
 
@@ -50,6 +50,15 @@ export function describe(description: string, date: string, monthKey: string) {
 
 /** Mesma loja: ignora números e sinais que o banco acrescenta ("Metro*1", "Metro*2") */
 export const merchantKey = (description: string) => description.toLowerCase().replace(/[\d*#]+/g, ' ').replace(/\s+/g, ' ').trim();
+
+/** Tira a data original que a conciliação acrescenta à descrição */
+export const cleanName = (description: string) => description.replace(/\s*\(\d{2}\/\d{2}\)\s*$/, '').trim().slice(0, DESCRIPTION_MAX);
+
+/** Descrições da fatura reunidas num cartão da lista, sem repetir */
+export const entryDescriptions = (entry: Entry) => [...new Set(entry.purchases.map(p => p.description))];
+
+const linksFor = (purchases: InvoicePurchase[], link: Omit<InvoiceLinkInput, 'description'>): InvoiceLinkInput[] =>
+  [...new Set(purchases.map(p => p.description))].map(description => ({ ...link, description }));
 
 export function toEntries({ purchases, groups }: InvoiceAnalysis, resolutions: Record<number, Resolution>): Entry[] {
   const resolved = purchases.map(p => {
@@ -75,7 +84,7 @@ export function toEntries({ purchases, groups }: InvoiceAnalysis, resolutions: R
   const byMerchant = new Map<string, Entry>();
   for (const purchase of resolved) {
     if (grouped.has(purchase.line)) continue;
-    const merge = purchase.status === 'pending' && !purchase.installment ? merchantKey(purchase.description) : '';
+    const merge = purchase.status === 'pending' && !purchase.installment ? merchantKey(purchase.link?.appName ?? purchase.description) : '';
     const existing = merge ? byMerchant.get(merge) : undefined;
     if (existing) {
       existing.purchases.push(purchase);
@@ -87,6 +96,28 @@ export function toEntries({ purchases, groups }: InvoiceAnalysis, resolutions: R
   }
 
   return entries.sort((a, b) => (a.purchases[0]?.line ?? 0) - (b.purchases[0]?.line ?? 0));
+}
+
+/**
+ * Separa o que o usuário mandou ignorar (vale só para a importação atual).
+ * O que já está conferido não é afetado.
+ */
+export function splitIgnored(all: Entry[], ignoredLines: number[]) {
+  const hidden = new Set(ignoredLines);
+  const entries: Entry[] = [];
+  const ignored: Entry[] = [];
+  for (const entry of all) {
+    const isHidden = (p: InvoicePurchase) => hidden.has(p.line) || !!p.link?.ignore;
+    const out = entry.status === 'found' ? [] : entry.purchases.filter(isHidden);
+    if (out.length === 0) entries.push(entry);
+    else if (out.length === entry.purchases.length || entry.group) ignored.push(entry);
+    else {
+      // Compras novas se juntaram a uma já ignorada: só ela continua fora
+      entries.push({ ...entry, purchases: entry.purchases.filter(p => !isHidden(p)) });
+      ignored.push({ ...entry, key: `${entry.key}-ignored`, purchases: out });
+    }
+  }
+  return { entries, ignored };
 }
 
 export const entryTotal = (entry: Entry) => sumValues(entry.purchases.map(p => p.value));
@@ -125,6 +156,7 @@ export function completeGroup(transaction: Transaction, entry: Entry, monthKey: 
     type: 'update',
     id: transaction.id,
     lines: entry.purchases.map(p => p.line),
+    links: linksFor(entry.purchases, { appName: cleanName(transaction.description), category: transaction.category, tagId: transaction.tagId }),
     draft: {
       description: transaction.description,
       value: sumValues(items.map(i => i.value)),
@@ -151,6 +183,7 @@ export function buildAdditions(forms: NewEntryForm[], cardId: string, monthKey: 
         type: 'add',
         category: form.category,
         lines: form.purchases.map(p => p.line),
+        links: linksFor(form.purchases, { appName: cleanName(form.name), category: form.category, tagId: base.tagId }),
         draft: {
           ...base,
           description: form.name.trim().slice(0, DESCRIPTION_MAX),
@@ -167,6 +200,7 @@ export function buildAdditions(forms: NewEntryForm[], cardId: string, monthKey: 
         type: 'add' as const,
         category: form.category,
         lines: [p.line],
+        links: linksFor([p], { appName: cleanName(form.name), category: form.category, tagId: base.tagId }),
         draft: {
           ...base,
           description: describe(form.name, p.date, monthKey),

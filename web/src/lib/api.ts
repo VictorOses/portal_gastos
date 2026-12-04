@@ -1,4 +1,4 @@
-import { AppState, Category, CategoriaGasto, CreditCard, Direcao, GastoPorTag, HistoryPoint, Insights, InvoiceAnalysis, InvoiceFile, MaiorGasto, MesCategoria, MonthChanges, MonthView, Session, Tag, Transaction, TransactionDraft, User } from '../types';
+import { AppState, Category, CategoriaGasto, CreditCard, Direcao, GastoPorTag, HistoryPoint, Insights, InvoiceAnalysis, InvoiceFile, InvoiceLink, InvoiceLinkInput, MaiorGasto, MesCategoria, MonthChanges, MonthView, Session, Tag, Transaction, TransactionDraft, User } from '../types';
 import { ApiError, ImportResult } from './apiError';
 import { createMockApi } from './mockApi';
 
@@ -224,6 +224,9 @@ const fromDraft = (draft: TransactionDraft) => ({
 // ---------- Conferência de fatura ----------
 
 interface ReferenciaAppDto { descricao: string; valor: number; data: string; mesAnterior: boolean }
+interface ApelidoDto {
+  id: string | null; descricao: string; nomeNoApp: string | null; categoria: string | null; tagId: string | null; ignorar: boolean;
+}
 interface AnaliseFaturaDto {
   banco: string;
   leituraGenerica: boolean;
@@ -235,7 +238,7 @@ interface AnaliseFaturaDto {
   };
   compras: {
     linha: number; data: string; descricao: string; valor: number; parcelaAtual: number | null; totalParcelas: number | null;
-    situacao: 'Encontrada' | 'Possivel' | 'Pendente' | 'Parcial'; motivo: string | null; correspondente: ReferenciaAppDto | null;
+    situacao: 'Encontrada' | 'Possivel' | 'Pendente' | 'Parcial'; motivo: string | null; correspondente: ReferenciaAppDto | null; vinculo: ApelidoDto | null;
   }[];
   estornos: {
     linha: number; descricao: string; valor: number; tipo: 'Anulacao' | 'AnulacaoSugerida' | 'Parcial' | 'SemCompra';
@@ -252,6 +255,15 @@ const INVOICE_STATUS = { Encontrada: 'found', Possivel: 'possible', Pendente: 'p
 const REFUND_KIND = { Anulacao: 'cancelled', AnulacaoSugerida: 'suggested', Parcial: 'partial', SemCompra: 'unmatched' } as const;
 
 const toMatch = (r: ReferenciaAppDto) => ({ description: r.descricao, value: r.valor, date: r.data, previousMonth: r.mesAnterior });
+
+const toLink = (a: ApelidoDto): InvoiceLink => ({
+  id: a.id ?? undefined,
+  description: a.descricao,
+  appName: a.nomeNoApp ?? undefined,
+  category: a.categoria ? CATEGORY_FROM_API[a.categoria] : undefined,
+  tagId: a.tagId ?? undefined,
+  ignore: a.ignorar,
+});
 
 const toInvoice = (a: AnaliseFaturaDto): InvoiceAnalysis => ({
   cardId: a.cartaoId,
@@ -278,6 +290,7 @@ const toInvoice = (a: AnaliseFaturaDto): InvoiceAnalysis => ({
     status: INVOICE_STATUS[c.situacao],
     reason: c.motivo ?? undefined,
     match: c.correspondente ? toMatch(c.correspondente) : undefined,
+    link: c.vinculo ? toLink(c.vinculo) : undefined,
   })),
   refunds: a.estornos.map(e => ({
     line: e.linha,
@@ -328,11 +341,24 @@ const httpApi = {
     request<void>('PATCH', '/auth/senha', { senhaAtual, novaSenha }),
 
   /** Compara a fatura (CSV do Nubank ou do C6; PDF em Base64) com o mês e o anterior. Não grava nada. */
-  analyzeInvoice: async (cardId: string, monthKey: string, file: InvoiceFile, informedTotal?: number) =>
+  analyzeInvoice: async (cardId: string, monthKey: string, file: InvoiceFile, informedTotal?: number, temporaryLinks: InvoiceLinkInput[] = []) =>
     toInvoice(await request<AnaliseFaturaDto>('POST', '/faturas/analisar', {
       cartaoId: cardId, competencia: monthKey, totalInformado: informedTotal ?? null,
+      vinculosDaConferencia: temporaryLinks.map(l => ({ descricao: l.description, nomeNoApp: l.appName })),
       conteudo: file.isPdf ? null : file.content, pdf: file.isPdf ? file.content : null,
     })),
+
+  /** Vínculos aprendidos pela conciliação */
+  getInvoiceLinks: async () => (await request<ApelidoDto[]>('GET', '/apelidos')).map(toLink),
+
+  saveInvoiceLink: async (link: InvoiceLinkInput) =>
+    toLink(await request<ApelidoDto>('PUT', '/apelidos', {
+      descricao: link.description, nomeNoApp: link.appName ?? null,
+      categoria: link.category ? CATEGORY_TO_API[link.category] : null,
+      tagId: link.tagId ?? null, ignorar: link.ignore ?? false,
+    })),
+
+  deleteInvoiceLink: (id: string) => request<void>('DELETE', `/apelidos/${id}`),
 
   getCards: async () => (await request<CartaoDto[]>('GET', '/cartoes')).map(toCard),
 

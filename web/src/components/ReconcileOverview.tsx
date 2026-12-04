@@ -3,10 +3,11 @@ import { ChevronRight, CircleCheck, Loader2, TriangleAlert } from 'lucide-react'
 import { cn, formatCurrency } from '../lib/utils';
 import { Entry, ReconcileAction, sumValues } from '../lib/reconcile';
 import { forecastInstallments, Invoice, ReadInvoice, summarize, topMerchants } from '../lib/reconcileOverview';
-import { Collapsed, EntryCard, SimpleLine } from './ReconcileEntryCard';
+import { Collapsed, EntryCard, IgnoredList, SimpleLine } from './ReconcileEntryCard';
 import { ReconcileReviewModal } from './ReconcileReviewModal';
 import type { ReconcileViewProps } from './ReconcileView';
-import { possibleLines, saveActions } from './reconcileActions';
+import { ReconcileLinkModal } from './ReconcileLinkModal';
+import { answerEntry, ignoreEntry, restoreEntry, saveActions } from './reconcileActions';
 
 interface ReconcileOverviewProps extends ReconcileViewProps {
   invoices: Invoice[];
@@ -23,6 +24,7 @@ const chipClass = (active: boolean) => cn(
 export function ReconcileOverview({ state, cards, monthKey, monthLabel, month, tags, onCreateTag, onAdd, onUpdate, invoices, onOpen }: ReconcileOverviewProps) {
   const [filter, setFilter] = useState('');
   const [reviewing, setReviewing] = useState<{ invoice: ReadInvoice; entry: Entry } | null>(null);
+  const [linking, setLinking] = useState<Entry | null>(null);
   // Enquanto a análise é refeita, os dados da tela podem estar velhos: não deixa incluir de novo
   const busy = state.isAnalyzing;
 
@@ -34,6 +36,12 @@ export function ReconcileOverview({ state, cards, monthKey, monthLabel, month, t
   const all = summaries.reduce((total, s) => total + s.all, 0);
   const checked = summaries.reduce((total, s) => total + s.checked, 0);
   const todoCount = summaries.reduce((total, s) => total + s.todo.length, 0);
+  const ignored = summaries.flatMap(s => s.ignored.map(entry => ({
+    key: `${s.invoice.key}-${entry.key}`,
+    entry,
+    source: nameOf(s.invoice.cardId),
+    onRestore: () => restoreEntry(state, s.invoice.key, entry),
+  })));
 
   const activeFilter = summaries.some(s => s.invoice.key === filter && s.todo.length > 0) ? filter : '';
   const pending = summaries
@@ -42,7 +50,7 @@ export function ReconcileOverview({ state, cards, monthKey, monthLabel, month, t
 
   return (
     <div className="max-w-5xl mx-auto space-y-3">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-0 mr-auto">
           <h2 className="font-bold font-display text-lg capitalize">Faturas de {monthLabel}</h2>
           <p className="text-sm text-gray-400">{read.length} de {invoices.length} faturas lidas</p>
@@ -52,6 +60,7 @@ export function ReconcileOverview({ state, cards, monthKey, monthLabel, month, t
             <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> Atualizando…
           </span>
         )}
+        <button type="button" onClick={() => state.setShowLinks(true)} className={linkClass}>Vínculos ({state.links.length})</button>
         <button type="button" onClick={state.reset} className={linkClass}>Trocar</button>
       </div>
 
@@ -61,7 +70,7 @@ export function ReconcileOverview({ state, cards, monthKey, monthLabel, month, t
         <div role="progressbar" aria-label="Compras conferidas" aria-valuemin={0} aria-valuemax={all} aria-valuenow={checked} className="h-2 mt-3 mb-1.5 rounded-full bg-white/10 overflow-hidden">
           <div className="h-full rounded-full bg-emerald-300 transition-all" style={{ width: `${all ? checked / all * 100 : 0}%` }} />
         </div>
-        <p className="text-xs text-gray-400">{checked} de {all} compras conferidas</p>
+        <p className="text-xs text-gray-400">{checked} de {all} compras conferidas{ignored.length > 0 && ` · ${ignored.reduce((total, i) => total + i.entry.purchases.length, 0)} ignorada(s)`}</p>
         <dl className="grid grid-cols-3 gap-2 mt-4">
           {[
             ['Total das faturas', formatCurrency(sumValues(summaries.map(s => s.total)))],
@@ -123,7 +132,7 @@ export function ReconcileOverview({ state, cards, monthKey, monthLabel, month, t
             {todoCount === 0 ? (
               <div className="py-4 text-center">
                 <CircleCheck className="w-8 h-8 mx-auto text-emerald-300" aria-hidden="true" />
-                <p className="font-bold mt-2">{read.length < invoices.length ? 'Nada pendente nas faturas lidas' : 'Tudo conferido'}</p>
+                <p className="font-bold mt-2">{read.length < invoices.length ? 'Nada pendente nas faturas lidas' : ignored.length > 0 ? 'Nada mais a resolver' : 'Tudo conferido'}</p>
               </div>
             ) : (
               <>
@@ -144,7 +153,9 @@ export function ReconcileOverview({ state, cards, monthKey, monthLabel, month, t
                       isGrid={false}
                       busy={busy}
                       onReview={() => setReviewing({ invoice, entry })}
-                      onResolve={answer => state.resolve(invoice.key, possibleLines(entry), answer)}
+                      onIgnore={() => ignoreEntry(state, invoice.key, entry)}
+                      onLink={() => setLinking(entry)}
+                      onResolve={(answer, remember) => answerEntry(state, invoice.key, entry, answer, remember)}
                     />
                   ))}
                 </ul>
@@ -152,6 +163,7 @@ export function ReconcileOverview({ state, cards, monthKey, monthLabel, month, t
               </>
             )}
           </Section>
+          <IgnoredList items={ignored} />
           <Installments invoices={read} monthKey={monthKey} nameOf={nameOf} />
         </div>
 
@@ -166,6 +178,10 @@ export function ReconcileOverview({ state, cards, monthKey, monthLabel, month, t
         </div>
       </div>
 
+      {linking && (
+        <ReconcileLinkModal state={state} entry={linking} transactions={month.transactions} hiddenCategories={month.hiddenCategories} onClose={() => setLinking(null)} />
+      )}
+
       {reviewing && (
         <ReconcileReviewModal
           entries={[reviewing.entry]}
@@ -176,7 +192,7 @@ export function ReconcileOverview({ state, cards, monthKey, monthLabel, month, t
           sharedPercent={month.sharedPercent}
           tags={tags}
           onCreateTag={onCreateTag}
-          onConfirm={(actions: ReconcileAction[]) => saveActions(actions, { onAdd, onUpdate }, lines => state.resolve(reviewing.invoice.key, lines, 'same'))}
+          onConfirm={(actions: ReconcileAction[]) => saveActions(actions, { state, onAdd, onUpdate }, lines => state.resolve(reviewing.invoice.key, lines, 'same'))}
           onClose={() => setReviewing(null)}
         />
       )}

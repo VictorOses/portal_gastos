@@ -211,7 +211,21 @@ export interface InvoiceMatch {
   previousMonth: boolean;
 }
 
+/** Como uma descrição da fatura se chama no app, ou que ela deve ser ignorada */
+export interface InvoiceLink {
+  /** Ausente quando vale só para a conferência atual */
+  id?: string;
+  description: string;
+  appName?: string;
+  category?: Category;
+  tagId?: string;
+  ignore: boolean;
+}
+
+export type InvoiceLinkInput = Omit<InvoiceLink, 'id' | 'ignore'> & { ignore?: boolean };
+
 export interface InvoicePurchase {
+  link?: InvoiceLink;
   line: number;
   date: string;
   description: string;

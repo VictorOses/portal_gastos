@@ -73,7 +73,7 @@ export function ReconcileUpload({ state, cards, monthLabel }: ReconcileViewProps
                     </select>
                   </div>
                   <div>
-                    <label htmlFor={`${draft.key}-total`} className={labelClass}>Total no banco{draft.file.isPdf ? '' : ' (opcional)'}</label>
+                    <label htmlFor={`${draft.key}-total`} className={labelClass}>Total no banco (opcional)</label>
                     <CurrencyInput id={`${draft.key}-total`} inputMode="numeric" className={inputClass} value={draft.total} onChange={total => state.updateDraft(draft.key, { total })} />
                   </div>
                 </div>
@@ -92,8 +92,14 @@ export function ReconcileUpload({ state, cards, monthLabel }: ReconcileViewProps
         <input ref={fileInputRef} type="file" multiple accept=".csv,text/csv,.pdf,application/pdf" className="hidden" onChange={handleFileChange} />
 
         <p className="text-xs text-gray-400">
-          CSV do Nubank ou C6, ou PDF. Em PDF que não seja do Santander, o total que o banco mostra é obrigatório.
+          CSV do Nubank ou C6, ou PDF. Nos PDFs do Santander, Nubank e C6 o total é lido sozinho; nos outros bancos, informe.
         </p>
+
+        {state.links.length > 0 && (
+          <button type="button" onClick={() => state.setShowLinks(true)} className="min-h-[44px] text-sm font-bold text-accent-soft rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+            Vínculos salvos ({state.links.length})
+          </button>
+        )}
 
         {state.error && <p role="alert" className="text-sm text-rose-300 whitespace-pre-line break-words">{state.error}</p>}
 

@@ -722,6 +722,13 @@ export function createMockApi(getToken: () => string | null, onUnauthorized: () 
       throw new ApiError(400, 'A conferência de fatura não funciona no modo offline: é preciso a API.');
     },
 
+    /** Os vínculos só servem à conferência: no modo offline não existem */
+    getInvoiceLinks: async () => [],
+    saveInvoiceLink: async (): Promise<never> => {
+      throw new ApiError(400, 'Os vínculos não funcionam no modo offline: é preciso a API.');
+    },
+    deleteInvoiceLink: async () => {},
+
     getCards: () => withUser(data =>
       data.cards.filter(c => c.active).sort((a, b) => a.createdAt - b.createdAt).map(publicCard)),
 

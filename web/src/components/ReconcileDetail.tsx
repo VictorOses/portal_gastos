@@ -3,13 +3,14 @@ import { createPortal } from 'react-dom';
 import { Loader2, TriangleAlert, CircleCheck, LayoutGrid, List, ChevronLeft } from 'lucide-react';
 import { cn, formatCurrency } from '../lib/utils';
 import { useLocalStorageState } from '../hooks/useLocalStorageState';
-import { Entry, entryTotal, missingValue, ReconcileAction, Resolution, shortDate, sumValues, toEntries } from '../lib/reconcile';
+import { Entry, entryTotal, missingValue, ReconcileAction, Resolution, shortDate, splitIgnored, sumValues, toEntries } from '../lib/reconcile';
 import type { ReadInvoice } from '../lib/reconcileOverview';
 import { InvoiceRefundKind, InvoiceStatus } from '../types';
-import { Collapsed, EntryCard, primaryButtonClass, SimpleLine } from './ReconcileEntryCard';
+import { Collapsed, EntryCard, IgnoredList, primaryButtonClass, SimpleLine } from './ReconcileEntryCard';
 import { ReconcileReviewModal } from './ReconcileReviewModal';
 import type { ReconcileViewProps } from './ReconcileView';
-import { possibleLines, saveActions } from './reconcileActions';
+import { ReconcileLinkModal } from './ReconcileLinkModal';
+import { answerEntry, ignoreEntry, restoreEntry, saveActions } from './reconcileActions';
 
 const VIEW_KEY = 'portal_gastos_conciliacao_exibicao';
 
@@ -40,10 +41,11 @@ export const ReconcileDetail: React.FC<ReconcileDetailProps> = ({ state, cards, 
   const [view, setView] = useLocalStorageState<'grid' | 'list'>(VIEW_KEY, 'grid');
   const [selected, setSelected] = useState<string[]>([]);
   const [reviewing, setReviewing] = useState<Entry[] | null>(null);
+  const [linking, setLinking] = useState<Entry | null>(null);
 
   const { summary, refunds, onlyInApp } = result;
   const cardName = cards.find(c => c.id === result.cardId)?.name ?? result.bank;
-  const entries = toEntries(result, invoice.resolutions);
+  const { entries, ignored } = splitIgnored(toEntries(result, invoice.resolutions), invoice.ignored);
   const todo = entries.filter(e => e.status !== 'found');
   const done = entries.filter(e => e.status === 'found');
   const count = (list: Entry[]) => list.reduce((total, e) => total + e.purchases.length, 0);
@@ -56,7 +58,7 @@ export const ReconcileDetail: React.FC<ReconcileDetailProps> = ({ state, cards, 
   const busy = state.isAnalyzing;
 
   const save = async (actions: ReconcileAction[]) => {
-    await saveActions(actions, { onAdd, onUpdate }, lines => resolve(lines, 'same'));
+    await saveActions(actions, { state, onAdd, onUpdate }, lines => resolve(lines, 'same'));
     setSelected([]);
   };
 
@@ -70,7 +72,9 @@ export const ReconcileDetail: React.FC<ReconcileDetailProps> = ({ state, cards, 
       isSelected={selected.includes(entry.key)}
       onToggle={() => setSelected(current => current.includes(entry.key) ? current.filter(k => k !== entry.key) : [...current, entry.key])}
       onReview={() => setReviewing([entry])}
-      onResolve={answer => resolve(possibleLines(entry), answer)}
+      onIgnore={() => ignoreEntry(state, invoice.key, entry)}
+      onLink={() => setLinking(entry)}
+      onResolve={(answer, remember) => answerEntry(state, invoice.key, entry, answer, remember)}
     />
   );
 
@@ -93,6 +97,9 @@ export const ReconcileDetail: React.FC<ReconcileDetailProps> = ({ state, cards, 
             <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> Atualizando…
           </span>
         )}
+        <button type="button" onClick={() => state.setShowLinks(true)} className="min-h-[44px] px-2 text-sm font-bold text-accent-soft rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+          Vínculos ({state.links.length})
+        </button>
         {!onBack && (
           <button type="button" onClick={state.reset} className="min-h-[44px] px-2 text-sm font-bold text-accent-soft rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
             Trocar
@@ -107,7 +114,7 @@ export const ReconcileDetail: React.FC<ReconcileDetailProps> = ({ state, cards, 
           <div className="h-full rounded-full bg-emerald-300 transition-all" style={{ width: `${all ? checked / all * 100 : 0}%` }} />
         </div>
         <div className="flex flex-wrap justify-between gap-x-3 text-xs text-gray-400">
-          <span>{checked} de {all} compras conferidas</span>
+          <span>{checked} de {all} compras conferidas{ignored.length > 0 && ` · ${count(ignored)} ignorada(s)`}</span>
           <span className="tabular-nums">Total {formatCurrency(summary.net)}</span>
         </div>
       </section>
@@ -116,7 +123,7 @@ export const ReconcileDetail: React.FC<ReconcileDetailProps> = ({ state, cards, 
         <p role="alert" className="flex items-start gap-2 p-3 rounded-xl border border-amber-400/40 bg-amber-400/10 text-sm text-amber-200">
           <TriangleAlert className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
           <span>
-            Leitura genérica: este banco não tem leitor próprio. Confira cada compra com o PDF antes de incluir
+            Leitura genérica: confira cada compra com o PDF antes de incluir
             {totalMatches ? '.' : ', porque o total lido não bateu e pode faltar ou sobrar linha.'}
           </span>
         </p>
@@ -153,8 +160,8 @@ export const ReconcileDetail: React.FC<ReconcileDetailProps> = ({ state, cards, 
       {tab === 'todo' && todo.length === 0 && (
         <div className="bg-surface border border-line rounded-2xl p-8 text-center">
           <CircleCheck className="w-8 h-8 mx-auto text-emerald-300" aria-hidden="true" />
-          <p className="font-bold mt-2">Fatura toda conferida</p>
-          <p className="text-sm text-gray-400">Nada ficou sem anotar.</p>
+          <p className="font-bold mt-2">{ignored.length > 0 ? 'Nada mais a resolver' : 'Fatura toda conferida'}</p>
+          <p className="text-sm text-gray-400">{ignored.length > 0 ? 'O que você ignorou está logo abaixo.' : 'Nada ficou sem anotar.'}</p>
         </div>
       )}
 
@@ -175,6 +182,8 @@ export const ReconcileDetail: React.FC<ReconcileDetailProps> = ({ state, cards, 
       {tab === 'done' && (done.length === 0
         ? <p className="text-sm text-gray-400 text-center py-6">Nada conferido ainda.</p>
         : <ul className={listClass}>{done.map(renderCard)}</ul>)}
+
+      <IgnoredList items={ignored.map(entry => ({ key: entry.key, entry, onRestore: () => restoreEntry(state, invoice.key, entry) }))} />
 
       {refunds.length > 0 && (
         <Collapsed title={`Estornos (${refunds.length})`}>
@@ -215,6 +224,10 @@ export const ReconcileDetail: React.FC<ReconcileDetailProps> = ({ state, cards, 
           </div>
         </div>,
         document.body,
+      )}
+
+      {linking && (
+        <ReconcileLinkModal state={state} entry={linking} transactions={month.transactions} hiddenCategories={month.hiddenCategories} onClose={() => setLinking(null)} />
       )}
 
       {reviewing && (

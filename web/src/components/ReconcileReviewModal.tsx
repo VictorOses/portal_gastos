@@ -67,7 +67,20 @@ export function ReconcileReviewModal({
 
   const [forms, setForms] = useState<NewEntryForm[]>(() => entries
     .filter(e => e.status === 'pending')
-    .map(e => ({ key: e.key, purchases: e.purchases, mode: 'group', name: e.purchases[0].description, category: defaultCategory, tagId: '' })));
+    .map(e => {
+      // Um vínculo salvo preenche nome, categoria e tag
+      const link = e.purchases[0].link;
+      return {
+        key: e.key,
+        purchases: e.purchases,
+        mode: 'group' as const,
+        name: link?.appName ?? e.purchases[0].description,
+        category: offered.find(o => o.id === link?.category)?.id ?? defaultCategory,
+        tagId: tags.find(t => t.id === link?.tagId && t.active)?.id ?? '',
+      };
+    }));
+  /** Nulo = o usuário não mexeu: lembra, menos quando juntou compras diferentes num grupo só */
+  const [rememberChoice, setRemember] = useState<boolean | null>(null);
   const [isJoined, setIsJoined] = useState(false);
   const [joined, setJoined] = useState<NewEntryForm>({ key: 'joined', purchases: [], mode: 'group', name: 'Compras diversas', category: defaultCategory, tagId: '' });
 
@@ -88,13 +101,15 @@ export function ReconcileReviewModal({
   const total = completing ? missingValue(completing) : sumValues(forms.flatMap(f => f.purchases.map(p => p.value)));
   const isValid = completing ? !!target : visibleForms.every(f => f.name.trim() && effectiveCategory(f, offered));
 
+  const remember = rememberChoice ?? !useJoined;
+
   const confirm = async () => {
     if (!isValid || isSaving) return;
     setIsSaving(true);
     const actions = completing && target
       ? [completeGroup(target, completing, monthKey)]
       : buildAdditions(visibleForms, cardId, monthKey);
-    await onConfirm(actions);
+    await onConfirm(remember ? actions : actions.map(a => ({ ...a, links: [] })));
     // Mesmo com falha, fecha: a conferência é refeita e mostra o que ainda falta, sem duplicar
     onClose();
   };
@@ -140,6 +155,11 @@ export function ReconcileReviewModal({
             onChange={changes => change(form.key, changes)}
           />
         ))}
+
+        <label className="flex items-center gap-3 min-h-[44px] text-sm cursor-pointer">
+          <input type="checkbox" className="w-5 h-5 accent-indigo-600" checked={remember} onChange={e => setRemember(e.target.checked)} />
+          Lembrar {completing || visibleForms.length === 1 ? 'este vínculo' : 'estes vínculos'}
+        </label>
 
         <button
           type="button"

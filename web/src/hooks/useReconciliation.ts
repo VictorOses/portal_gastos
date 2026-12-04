@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
 import { api } from '../lib/api';
 import type { Resolution } from '../lib/reconcile';
 import { guessCard, Invoice } from '../lib/reconcileOverview';
 import { parseAmount } from '../lib/utils';
-import { CreditCard, InvoiceAnalysis, InvoiceFile } from '../types';
+import { CreditCard, InvoiceAnalysis, InvoiceFile, InvoiceLink, InvoiceLinkInput } from '../types';
 
 export const MAX_INVOICES = 6;
 
@@ -41,10 +42,34 @@ export function useReconciliation(active: boolean, monthKey: string, monthData: 
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   /** Respostas a "é a mesma compra?", por fatura e linha */
   const [resolutions, setResolutions] = useState<Record<string, Record<number, Resolution>>>({});
+  /** Linhas ignoradas, por fatura. Dura enquanto o arquivo estiver carregado */
+  const [ignored, setIgnored] = useState<Record<string, number[]>>({});
+  /** Vínculos salvos */
+  const [links, setLinks] = useState<InvoiceLink[]>([]);
+  /** Vínculos que valem só para esta importação */
+  const [temporaryLinks, setTemporaryLinks] = useState<InvoiceLinkInput[]>([]);
+  /** Muda quando os vínculos mudam, para buscar a lista e conferir de novo */
+  const [linksVersion, setLinksVersion] = useState(0);
+  const [showLinks, setShowLinks] = useState(false);
   /** Fatura aberta em detalhe; vazio mostra o painel */
   const [openKey, setOpenKey] = useState('');
 
   const isCurrent = request?.monthKey === monthKey;
+
+  useEffect(() => {
+    if (!active) return;
+    let cancelled = false;
+    api.getInvoiceLinks()
+      .then(list => {
+        if (!cancelled) setLinks(list);
+      })
+      .catch(() => {
+        // A conferência mostra o erro da API; aqui a lista só fica como estava
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [active, linksVersion]);
 
   useEffect(() => {
     if (!active || !request || !isCurrent) return;
@@ -55,7 +80,7 @@ export function useReconciliation(active: boolean, monthKey: string, monthData: 
       const outcomes = await Promise.all(request.drafts.map(async (draft): Promise<Outcome> => {
         try {
           const informedTotal = draft.total ? parseAmount(draft.total) : undefined;
-          return { analysis: await api.analyzeInvoice(draft.cardId, request.monthKey, draft.file, informedTotal) };
+          return { analysis: await api.analyzeInvoice(draft.cardId, request.monthKey, draft.file, informedTotal, temporaryLinks) };
         } catch (err) {
           return { error: err instanceof Error ? err.message : 'Não foi possível conferir a fatura.' };
         }
@@ -76,7 +101,7 @@ export function useReconciliation(active: boolean, monthKey: string, monthData: 
       clearTimeout(timer);
       setIsAnalyzing(false);
     };
-  }, [active, request, isCurrent, monthData]);
+  }, [active, request, isCurrent, monthData, linksVersion, temporaryLinks]);
 
   /** Só vale para o mês selecionado */
   const invoices: Invoice[] | null = isCurrent && response && response.request === request
@@ -86,8 +111,23 @@ export function useReconciliation(active: boolean, monthKey: string, monthData: 
       fileName: draft.file.name,
       ...response.outcomes[i],
       resolutions: resolutions[draft.key] ?? {},
+      ignored: ignored[draft.key] ?? [],
     }))
     : null;
+
+  /** Executa a mudança nos vínculos e confere as faturas de novo */
+  const changeLinks = async (change: () => Promise<void>, success?: string) => {
+    try {
+      await change();
+      if (success) toast.success(success);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Não foi possível salvar o vínculo.');
+    } finally {
+      setLinksVersion(v => v + 1);
+    }
+  };
+
+  const forgetIgnored = (key: string) => setIgnored(current => ({ ...current, [key]: [] }));
 
   const clearResult = () => {
     setRequest(null);
@@ -103,6 +143,16 @@ export function useReconciliation(active: boolean, monthKey: string, monthData: 
     isAnalyzing,
     invoices,
     openKey, setOpenKey,
+    links,
+    showLinks, setShowLinks,
+    saveLinks: (next: InvoiceLinkInput[], success?: string) => changeLinks(async () => {
+      for (const link of next) await api.saveInvoiceLink(link);
+    }, success),
+    deleteLink: (id: string) => changeLinks(() => api.deleteInvoiceLink(id)),
+    linkOnce: (next: InvoiceLinkInput[]) => setTemporaryLinks(current => [
+      ...current.filter(l => !next.some(n => n.description === l.description)),
+      ...next,
+    ]),
     addFiles: (files: InvoiceFile[], cards: CreditCard[]) => setDrafts(current => {
       const next = [...current];
       for (const file of files.slice(0, Math.max(MAX_INVOICES - current.length, 0))) {
@@ -112,9 +162,19 @@ export function useReconciliation(active: boolean, monthKey: string, monthData: 
       }
       return next;
     }),
-    updateDraft: (key: string, patch: Partial<Pick<InvoiceDraft, 'cardId' | 'total'>>) =>
-      setDrafts(current => current.map(d => d.key === key ? { ...d, ...patch } : d)),
-    removeDraft: (key: string) => setDrafts(current => current.filter(d => d.key !== key)),
+    updateDraft: (key: string, patch: Partial<Pick<InvoiceDraft, 'cardId' | 'total'>>) => {
+      // Outro total pode mudar a leitura do arquivo, e as linhas ignoradas deixariam de corresponder
+      if (patch.total !== undefined) forgetIgnored(key);
+      setDrafts(current => current.map(d => d.key === key ? { ...d, ...patch } : d));
+    },
+    removeDraft: (key: string) => {
+      forgetIgnored(key);
+      setDrafts(current => current.filter(d => d.key !== key));
+    },
+    ignore: (key: string, lines: number[]) =>
+      setIgnored(current => ({ ...current, [key]: [...(current[key] ?? []), ...lines] })),
+    restore: (key: string, lines: number[]) =>
+      setIgnored(current => ({ ...current, [key]: (current[key] ?? []).filter(line => !lines.includes(line)) })),
     resolve: (key: string, lines: number[], answer: Resolution) =>
       setResolutions(current => ({
         ...current,
@@ -128,6 +188,9 @@ export function useReconciliation(active: boolean, monthKey: string, monthData: 
     edit: clearResult,
     reset: () => {
       clearResult();
+      setIgnored({});
+      setTemporaryLinks([]);
+      setShowLinks(false);
       setDrafts([]);
     },
   };

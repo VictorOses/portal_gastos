@@ -1,7 +1,7 @@
 /** Contas do painel que reúne várias faturas. Sem React. */
 import { addMonths, format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
-import { Entry, entryTotal, merchantKey, missingValue, Resolution, sumValues, toEntries } from './reconcile';
+import { Entry, entryTotal, merchantKey, missingValue, Resolution, splitIgnored, sumValues, toEntries } from './reconcile';
 import { CreditCard, InvoiceAnalysis, InvoiceStatus } from '../types';
 
 /** Uma fatura enviada: o resultado da conferência ou o motivo de não ter sido lida */
@@ -12,6 +12,8 @@ export interface Invoice {
   analysis?: InvoiceAnalysis;
   error?: string;
   resolutions: Record<number, Resolution>;
+  /** Linhas ignoradas nesta importação */
+  ignored: number[];
 }
 
 export type ReadInvoice = Invoice & { analysis: InvoiceAnalysis };
@@ -32,11 +34,12 @@ export function guessCard(fileName: string, cards: CreditCard[]) {
 const ORDER: Record<InvoiceStatus, number> = { pending: 0, partial: 1, possible: 2, found: 3 };
 
 export function summarize(invoice: ReadInvoice) {
-  const entries = toEntries(invoice.analysis, invoice.resolutions);
+  const { entries, ignored } = splitIgnored(toEntries(invoice.analysis, invoice.resolutions), invoice.ignored);
   const todo = entries.filter(e => e.status !== 'found').sort((a, b) => ORDER[a.status] - ORDER[b.status]);
   const count = (list: Entry[]) => list.reduce((total, e) => total + e.purchases.length, 0);
   return {
     todo,
+    ignored,
     total: invoice.analysis.summary.net,
     missing: sumValues(todo.map(missingValue)),
     /** O que já está no app: compras conferidas e a parte anotada dos grupos incompletos */

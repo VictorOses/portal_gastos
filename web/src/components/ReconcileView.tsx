@@ -5,6 +5,7 @@ import type { InvoiceCategory } from '../lib/reconcile';
 import type { ReadInvoice } from '../lib/reconcileOverview';
 import { CreditCard, MonthView, Tag, TransactionDraft } from '../types';
 import { ReconcileDetail } from './ReconcileDetail';
+import { ReconcileLinks } from './ReconcileLinks';
 import { ReconcileOverview } from './ReconcileOverview';
 import { ReconcileUpload } from './ReconcileUpload';
 
@@ -32,6 +33,7 @@ export function ReconcileView(props: ReconcileViewProps) {
       </Panel>
     );
   }
+  if (state.showLinks) return <ReconcileLinks state={state} />;
   if (!state.invoices) return <ReconcileUpload {...props} />;
 
   const show = (key: string) => {
