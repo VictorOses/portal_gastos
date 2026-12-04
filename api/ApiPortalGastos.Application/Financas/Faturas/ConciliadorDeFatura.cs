@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
 using ApiPortalGastos.Domain.Entidades.Enum;
 
 namespace ApiPortalGastos.Application.Financas.Faturas;
@@ -44,12 +46,20 @@ public sealed record ResultadoConciliacao(
 /// Confere as compras de uma fatura com os lançamentos do app. O valor decide quem é candidato; a descrição, o grau
 /// de confiança; a data só desempata. Cada lançamento (ou item) corresponde a uma única compra. Não grava nada.
 /// </summary>
-public static class ConciliadorDeFatura
+public static partial class ConciliadorDeFatura
 {
     /// <summary>No mês anterior só vale o que foi anotado na época da compra: evita casar a assinatura do mês passado com a deste.</summary>
     public const int DiasDeToleranciaNoMesAnterior = 3;
 
-    private sealed record Unidade(ReferenciaApp Ref, Guid? CartaoId, int? Parcela, int? Total, string Texto);
+    /// <summary>Descrição do item que a tela de conciliação cria quando só sabe a diferença de um grupo.</summary>
+    private const string DescricaoDoComplemento = "Complemento da fatura";
+
+    /// <param name="DataDaCompra">Quando a compra aconteceu; nulo = não dá para saber (complemento de um grupo).</param>
+    private sealed record Unidade(ReferenciaApp Ref, Guid? CartaoId, int? Parcela, int? Total, string Texto, DateOnly? DataDaCompra);
+
+    // "(28/11)" no fim da descrição: data original de uma compra incluída no dia 01 de outro mês
+    [GeneratedRegex(@"\((?<dia>\d{2})/(?<mes>\d{2})\)\s*$")]
+    private static partial Regex DataOriginal();
 
     public static ResultadoConciliacao Conciliar(
         IReadOnlyList<LinhaFatura> compras,
@@ -121,7 +131,7 @@ public static class ConciliadorDeFatura
                 where !usadas.Contains(u) && combina(compras[i], u)
                 orderby SemelhancaDeDescricao.Nota(compras[i].Descricao, u.Texto) descending,
                     u.Ref.MesAnterior,
-                    Math.Abs(compras[i].Data.DayNumber - u.Ref.Data.DayNumber),
+                    Math.Abs(compras[i].Data.DayNumber - (u.DataDaCompra ?? u.Ref.Data).DayNumber),
                     i
                 select (Indice: i, Unidade: u);
 
@@ -245,7 +255,25 @@ public static class ConciliadorDeFatura
     private static string TextoCompleto(LancamentoResolvido l) => string.Join(' ', l.Itens.Select(i => i.Descricao).Prepend(l.Descricao));
 
     private static bool DentroDoPeriodo(LinhaFatura linha, Unidade unidade) =>
-        !unidade.Ref.MesAnterior || Math.Abs(linha.Data.DayNumber - unidade.Ref.Data.DayNumber) <= DiasDeToleranciaNoMesAnterior;
+        !unidade.Ref.MesAnterior
+        || (unidade.DataDaCompra is { } data && Math.Abs(linha.Data.DayNumber - data.DayNumber) <= DiasDeToleranciaNoMesAnterior);
+
+    /// <summary>
+    /// Compra de outro mês incluída pela conciliação fica no dia 01 com a data original na descrição. É essa data que
+    /// vale na comparação: senão a fatura seguinte reaproveitaria a compra, por estar perto do dia 01.
+    /// </summary>
+    private static DateOnly? DataDaCompra(string descricao, DateOnly anotada)
+    {
+        if (anotada.Day != 1) return anotada;
+        if (descricao == DescricaoDoComplemento) return null;
+        if (DataOriginal().Match(descricao) is not { Success: true } m) return anotada;
+
+        var dia = int.Parse(m.Groups["dia"].Value, CultureInfo.InvariantCulture);
+        var mes = int.Parse(m.Groups["mes"].Value, CultureInfo.InvariantCulture);
+        if (mes is < 1 or > 12) return anotada;
+        var ano = mes > anotada.Month ? anotada.Year - 1 : anotada.Year;
+        return dia >= 1 && dia <= DateTime.DaysInMonth(ano, mes) ? new DateOnly(ano, mes, dia) : anotada;
+    }
 
     /// <summary>Um agrupado é conferido item a item; o total do grupo não é uma compra.</summary>
     private static IEnumerable<Unidade> Unidades(IEnumerable<LancamentoResolvido> lancamentos, bool mesAnterior)
@@ -255,13 +283,13 @@ public static class ConciliadorDeFatura
             if (l.Itens.Count == 0)
             {
                 yield return new Unidade(new ReferenciaApp(l.Id, null, l.Descricao, l.Valor, l.Data, mesAnterior),
-                    l.CartaoId, l.ParcelaAtual, l.TotalParcelas, l.Descricao);
+                    l.CartaoId, l.ParcelaAtual, l.TotalParcelas, l.Descricao, DataDaCompra(l.Descricao, l.Data));
                 continue;
             }
             foreach (var item in l.Itens)
             {
                 yield return new Unidade(new ReferenciaApp(l.Id, item.Id, item.Descricao, item.Valor, item.Data, mesAnterior),
-                    l.CartaoId, null, null, $"{item.Descricao} {l.Descricao}");
+                    l.CartaoId, null, null, $"{item.Descricao} {l.Descricao}", DataDaCompra(item.Descricao, item.Data));
             }
         }
     }

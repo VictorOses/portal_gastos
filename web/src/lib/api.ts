@@ -1,4 +1,4 @@
-import { AppState, Category, CategoriaGasto, CreditCard, Direcao, GastoPorTag, HistoryPoint, Insights, InvoiceAnalysis, MaiorGasto, MesCategoria, MonthChanges, MonthView, Session, Tag, Transaction, TransactionDraft, User } from '../types';
+import { AppState, Category, CategoriaGasto, CreditCard, Direcao, GastoPorTag, HistoryPoint, Insights, InvoiceAnalysis, InvoiceFile, MaiorGasto, MesCategoria, MonthChanges, MonthView, Session, Tag, Transaction, TransactionDraft, User } from '../types';
 import { ApiError, ImportResult } from './apiError';
 import { createMockApi } from './mockApi';
 
@@ -226,6 +226,7 @@ const fromDraft = (draft: TransactionDraft) => ({
 interface ReferenciaAppDto { descricao: string; valor: number; data: string; mesAnterior: boolean }
 interface AnaliseFaturaDto {
   banco: string;
+  leituraGenerica: boolean;
   cartaoId: string;
   competencia: string;
   resumo: {
@@ -255,6 +256,7 @@ const toMatch = (r: ReferenciaAppDto) => ({ description: r.descricao, value: r.v
 const toInvoice = (a: AnaliseFaturaDto): InvoiceAnalysis => ({
   cardId: a.cartaoId,
   bank: a.banco,
+  genericReading: a.leituraGenerica,
   monthKey: a.competencia,
   summary: {
     net: a.resumo.totalLiquido,
@@ -325,10 +327,11 @@ const httpApi = {
   alterarSenha: (senhaAtual: string, novaSenha: string) =>
     request<void>('PATCH', '/auth/senha', { senhaAtual, novaSenha }),
 
-  /** Compara o CSV da fatura (Nubank ou C6) com o mês e o anterior. Não grava nada. */
-  analyzeInvoice: async (cardId: string, monthKey: string, content: string, informedTotal?: number) =>
+  /** Compara a fatura (CSV do Nubank ou do C6; PDF em Base64) com o mês e o anterior. Não grava nada. */
+  analyzeInvoice: async (cardId: string, monthKey: string, file: InvoiceFile, informedTotal?: number) =>
     toInvoice(await request<AnaliseFaturaDto>('POST', '/faturas/analisar', {
-      cartaoId: cardId, competencia: monthKey, conteudo: content, totalInformado: informedTotal ?? null,
+      cartaoId: cardId, competencia: monthKey, totalInformado: informedTotal ?? null,
+      conteudo: file.isPdf ? null : file.content, pdf: file.isPdf ? file.content : null,
     })),
 
   getCards: async () => (await request<CartaoDto[]>('GET', '/cartoes')).map(toCard),

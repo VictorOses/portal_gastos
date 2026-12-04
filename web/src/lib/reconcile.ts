@@ -49,7 +49,7 @@ export function describe(description: string, date: string, monthKey: string) {
 }
 
 /** Mesma loja: ignora números e sinais que o banco acrescenta ("Metro*1", "Metro*2") */
-const merchantKey = (description: string) => description.toLowerCase().replace(/[\d*#]+/g, ' ').replace(/\s+/g, ' ').trim();
+export const merchantKey = (description: string) => description.toLowerCase().replace(/[\d*#]+/g, ' ').replace(/\s+/g, ' ').trim();
 
 export function toEntries({ purchases, groups }: InvoiceAnalysis, resolutions: Record<number, Resolution>): Entry[] {
   const resolved = purchases.map(p => {

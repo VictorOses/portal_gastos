@@ -4,17 +4,21 @@ using ApiPortalGastos.Application.Financas.Faturas;
 namespace ApiPortalGastos.Application.Dtos;
 
 /// <param name="Competencia">Mês em que a fatura é paga ("yyyy-MM"); o mês anterior também é consultado.</param>
-/// <param name="Conteudo">Texto do arquivo CSV.</param>
+/// <param name="Conteudo">Texto do arquivo CSV. Envie este ou o PDF.</param>
 /// <param name="TotalInformado">Opcional: total que o banco mostra, para conferir se a leitura está completa.</param>
+/// <param name="Pdf">Arquivo PDF em Base64. Envie este ou o conteúdo do CSV.</param>
 public sealed record AnalisarFaturaRequest(
     [Required(ErrorMessage = "Escolha o cartão da fatura.")] Guid? CartaoId,
     [Required(ErrorMessage = "Informe o mês da fatura.")] string Competencia,
-    [Required(ErrorMessage = "Envie o arquivo da fatura.")]
     [StringLength(AnalisarFaturaRequest.ConteudoTamanhoMaximo, ErrorMessage = "O arquivo da fatura é grande demais.")]
-    string Conteudo,
-    decimal? TotalInformado = null)
+    string? Conteudo = null,
+    decimal? TotalInformado = null,
+    [StringLength(AnalisarFaturaRequest.PdfTamanhoMaximo, ErrorMessage = "O PDF da fatura é grande demais (máximo de 2 MB).")]
+    string? Pdf = null)
 {
     public const int ConteudoTamanhoMaximo = 300_000;
+    /// <summary>Em caracteres Base64: cerca de 2 MB de arquivo.</summary>
+    public const int PdfTamanhoMaximo = 2_800_000;
 }
 
 /// <param name="TotalLiquido">Compras menos estornos, sem pagamentos.</param>
@@ -78,4 +82,5 @@ public sealed record AnaliseFaturaDto(
     IReadOnlyList<CompraFaturaDto> Compras,
     IReadOnlyList<EstornoFaturaDto> Estornos,
     IReadOnlyList<GrupoConciliado> Grupos,
-    IReadOnlyList<SoNoApp> SoNoApp);
+    IReadOnlyList<SoNoApp> SoNoApp,
+    bool LeituraGenerica);

@@ -245,9 +245,18 @@ export interface InvoiceGroup {
   lines: number[];
 }
 
+/** Arquivo escolhido para conferir: texto do CSV ou PDF em Base64 */
+export interface InvoiceFile {
+  name: string;
+  content: string;
+  isPdf: boolean;
+}
+
 export interface InvoiceAnalysis {
   cardId: string;
   bank: string;
+  /** PDF sem leitor próprio: o resultado precisa ser conferido */
+  genericReading: boolean;
   monthKey: string;
   summary: {
     net: number;

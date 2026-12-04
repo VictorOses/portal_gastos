@@ -12,9 +12,9 @@ namespace ApiPortalGastos.Controllers;
 [Route("api/faturas")]
 public class FaturasController(FaturaService faturas) : ControllerBase
 {
-    /// <summary>Compara um CSV do Nubank ou do C6 com o mês escolhido e o anterior. Não grava nada.</summary>
+    /// <summary>Compara um CSV do Nubank ou do C6, ou um PDF (Santander ou leitura genérica), com o mês escolhido e o anterior. Não grava nada.</summary>
     [HttpPost("analisar")]
-    [RequestSizeLimit(1_000_000)]
+    [RequestSizeLimit(4_000_000)]
     public async Task<ActionResult<AnaliseFaturaDto>> Analisar(AnalisarFaturaRequest request, CancellationToken ct) =>
         Ok(await faturas.AnalisarAsync(User.ObterUsuarioId(), request, ct));
 }

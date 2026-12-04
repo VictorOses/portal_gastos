@@ -25,7 +25,7 @@ public class FaturaServiceTests
             new NovoLancamentoRequest(CategoriaLancamento.CartaoCredito, descricao, valor, data, cartao, parcela, total), _ct);
 
     private Task<AnaliseFaturaDto> AnalisarAsync(Guid cartao, string mes, string conteudo, decimal? total = null) =>
-        new FaturaService(_amb.NovoContexto()).AnalisarAsync(_amb.UsuarioId, new AnalisarFaturaRequest(cartao, mes, conteudo, total), _ct);
+        new FaturaService(_amb.NovoContexto(), new ApiPortalGastos.Infra.Data.Arquivos.ExtratorDePdfPig()).AnalisarAsync(_amb.UsuarioId, new AnalisarFaturaRequest(cartao, mes, conteudo, total), _ct);
 
     private static string Nubank(params string[] linhas) => string.Join("\n", ["date,title,amount", .. linhas]);
 

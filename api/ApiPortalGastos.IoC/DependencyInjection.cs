@@ -1,5 +1,6 @@
 using ApiPortalGastos.Application.Abstracoes;
 using ApiPortalGastos.Application.Servicos;
+using ApiPortalGastos.Infra.Data.Arquivos;
 using ApiPortalGastos.Infra.Data.Contexto;
 using ApiPortalGastos.Infra.Data.Demo;
 using ApiPortalGastos.Infra.Data.Seguranca;
@@ -28,6 +29,7 @@ public static class DependencyInjection
         }
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
         services.AddSingleton<IHasherDeSenha, HasherDeSenhaBCrypt>();
+        services.AddSingleton<IExtratorDePdf, ExtratorDePdfPig>();
 
         return services;
     }

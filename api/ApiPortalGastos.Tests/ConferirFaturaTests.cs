@@ -126,6 +126,37 @@ public class ConciliadorDeFaturaTests
     private static ResultadoConciliacao Conciliar(LinhaFatura[] linhas, LancamentoResolvido[] mes, LancamentoResolvido[]? anterior = null) =>
         ConciliadorDeFatura.Conciliar(linhas, Cartao, mes, anterior ?? []);
 
+    [Theory]
+    [InlineData("EMV METRO (28/10)")] // incluída da fatura anterior: a data real é outubro
+    [InlineData("Complemento da fatura")]
+    public void Compra_incluida_no_dia_01_nao_e_reaproveitada_pela_fatura_seguinte(string descricao)
+    {
+        // Anotada em 01/11 (mês anterior), a 3 dias de uma passagem nova de 04/11
+        var anterior = App(descricao, 5.40m, new DateOnly(2026, 11, 1));
+
+        var r = Conciliar([Linha("EMV METRO", 5.40m, dia: 4)], [], [anterior]);
+
+        Assert.Equal(SituacaoConciliacao.Pendente, r.Linhas[0].Situacao);
+    }
+
+    [Fact]
+    public void Compra_feita_mesmo_no_dia_01_continua_valendo_no_mes_anterior()
+    {
+        var r = Conciliar([Linha("EMV METRO", 5.40m, dia: 2)], [], [App("EMV METRO", 5.40m, new DateOnly(2026, 11, 1))]);
+
+        Assert.Equal(SituacaoConciliacao.Encontrada, r.Linhas[0].Situacao);
+    }
+
+    [Fact]
+    public void Data_original_na_descricao_vale_na_comparacao_com_o_mes_anterior()
+    {
+        var anterior = App("EMV METRO (30/10)", 5.40m, new DateOnly(2026, 11, 1));
+
+        var r = Conciliar([Linha("EMV METRO", 5.40m) with { Data = new DateOnly(2026, 10, 30) }], [], [anterior]);
+
+        Assert.Equal(SituacaoConciliacao.Encontrada, r.Linhas[0].Situacao);
+    }
+
     [Fact]
     public void Mesmo_valor_e_descricao_parecida_e_encontrada()
     {
