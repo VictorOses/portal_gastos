@@ -3,6 +3,7 @@ using ApiPortalGastos.Application.Dtos;
 using ApiPortalGastos.Application.Financas;
 using ApiPortalGastos.Application.Financas.Faturas;
 using ApiPortalGastos.Domain;
+using ApiPortalGastos.Domain.Entidades;
 using ApiPortalGastos.Domain.Excecoes;
 using Microsoft.EntityFrameworkCore;
 
@@ -35,9 +36,24 @@ public class FaturaService(IAppDbContext db, IExtratorDePdf extrator)
         var mes = resolvedor.Resolver(competencia);
         var mesAnterior = resolvedor.Resolver(Competencia.Deslocar(competencia, -1));
 
-        var conciliacao = ConciliadorDeFatura.Conciliar(analise.Compras, cartaoId, mes.Lancamentos, mesAnterior.Lancamentos);
+        var vinculos = await VinculosAsync(usuarioId, request, ct);
+        ApelidoDto? VinculoDe(LinhaFatura linha) => vinculos.GetValueOrDefault(ApelidoDeLoja.GerarChave(linha.Descricao));
 
-        decimal Soma(SituacaoConciliacao situacao) => conciliacao.Linhas.Where(l => l.Situacao == situacao).Sum(l => l.Linha.Valor);
+        // O ignorado não disputa lançamentos; o vinculado é comparado pelo nome usado no app (o valor continua valendo)
+        var paraConferir = analise.Compras.Where(l => VinculoDe(l) is not { Ignorar: true }).ToList();
+        var vinculadas = paraConferir.Where(l => VinculoDe(l)?.NomeNoApp is not null).Select(l => l.Numero).ToHashSet();
+        var traduzidas = paraConferir.Select(l => VinculoDe(l)?.NomeNoApp is { } nome ? l with { Descricao = nome } : l).ToList();
+        var conciliacao = ConciliadorDeFatura.Conciliar(traduzidas, cartaoId, mes.Lancamentos, mesAnterior.Lancamentos, vinculadas);
+
+        // Devolve as compras com a descrição original, na ordem da fatura
+        var conferidas = conciliacao.Linhas.ToDictionary(c => c.Linha.Numero);
+        var linhas = analise.Compras.Select(l => conferidas.TryGetValue(l.Numero, out var c)
+            ? c with { Linha = l }
+            : new LinhaConciliada(l, SituacaoConciliacao.Pendente)).ToList();
+
+        decimal Soma(SituacaoConciliacao situacao) => linhas
+            .Where(l => l.Situacao == situacao && VinculoDe(l.Linha) is not { Ignorar: true })
+            .Sum(l => l.Linha.Valor);
         var pendente = Soma(SituacaoConciliacao.Pendente);
         var faltaNosGrupos = conciliacao.Grupos.Sum(g => Math.Max(g.Diferenca, 0));
 
@@ -60,11 +76,24 @@ public class FaturaService(IAppDbContext db, IExtratorDePdf extrator)
             cartaoId,
             competencia,
             resumo,
-            conciliacao.Linhas.Select(CompraFaturaDto.De).ToList(),
+            linhas.Select(c => CompraFaturaDto.De(c, VinculoDe(c.Linha))).ToList(),
             analise.Estornos.Select(EstornoFaturaDto.De).ToList(),
             conciliacao.Grupos,
             conciliacao.SoNoApp,
             fatura.LeituraGenerica);
+    }
+
+    /// <summary>Vínculos salvos mais os desta conferência (que têm preferência), pela chave da descrição.</summary>
+    private async Task<Dictionary<string, ApelidoDto>> VinculosAsync(Guid usuarioId, AnalisarFaturaRequest request, CancellationToken ct)
+    {
+        var salvos = await db.ApelidosDeLoja.AsNoTracking().Where(a => a.UsuarioId == usuarioId).ToListAsync(ct);
+        var vinculos = salvos.ToDictionary(a => a.Chave, ApelidoDto.De);
+        foreach (var temporario in request.VinculosDaConferencia ?? [])
+        {
+            vinculos[ApelidoDeLoja.GerarChave(temporario.Descricao)] =
+                new ApelidoDto(null, temporario.Descricao, temporario.NomeNoApp.Trim(), null, null, false);
+        }
+        return vinculos;
     }
 
     private FaturaLida Ler(AnalisarFaturaRequest request, string competencia)

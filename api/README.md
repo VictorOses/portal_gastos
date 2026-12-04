@@ -121,7 +121,9 @@ por IP, 429 ao estourar).
 | PUT/DELETE | `/api/meses/{yyyy-MM}/categorias-ocultas/{Categoria}` | Esconde a categoria a partir do mês / mostra de novo |
 | GET | `/api/meses/{yyyy-MM}/insights` | Tendência, categoria que mais mudou, gasto por tag, maiores lançamentos, projeção e evolução por categoria |
 | GET | `/api/historico?ate=yyyy-MM&quantidade=6` | Entradas, gastos e saldo dos últimos meses |
-| POST | `/api/faturas/analisar` | Confere a fatura (CSV do Nubank ou do C6; PDF do Santander; outros PDFs por leitura genérica, que exige `totalInformado` e responde `leituraGenerica: true`) com os lançamentos do cartão no mês escolhido e no anterior; não grava nada. Reconhece compras somadas em um lançamento ou grupo (`grupos`: consolidado ou parcial, com a diferença). Corpo: `cartaoId`, `competencia`, `conteudo` (CSV) ou `pdf` (Base64) e `totalInformado` (opcional) |
+| POST | `/api/faturas/analisar` | Confere a fatura (CSV do Nubank ou do C6; PDF do Santander; outros PDFs por leitura genérica. No Nubank e no C6 o total é lido do próprio PDF; nos demais, ou quando a soma não bate, exige `totalInformado` e responde `leituraGenerica: true`) com os lançamentos do cartão no mês escolhido e no anterior; não grava nada. Reconhece compras somadas em um lançamento ou grupo (`grupos`: consolidado ou parcial, com a diferença). Corpo: `cartaoId`, `competencia`, `conteudo` (CSV) ou `pdf` (Base64) e `totalInformado` (opcional). Os vínculos salvos e os de `vinculosDaConferencia` fazem a descrição da fatura ser comparada pelo nome usado no app; o valor continua precisando conferir |
+| GET / PUT | `/api/apelidos` | Vínculos entre uma descrição de fatura e o nome no app (`descricao`, `nomeNoApp`, `categoria`, `tagId`, `ignorar`). Um por loja (ignora acentos, números, `*` e `#`), para todos os cartões; não entram no backup |
+| DELETE | `/api/apelidos/{id}` | Apaga um vínculo; não altera lançamentos |
 | GET | `/api/backup` | Exporta tudo (mesmo formato do backup do front) |
 | POST | `/api/backup?substituir=false` | Importa um backup (409 se a conta já tiver dados e `substituir` for false) |
 

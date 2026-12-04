@@ -7,6 +7,7 @@ namespace ApiPortalGastos.Application.Dtos;
 /// <param name="Conteudo">Texto do arquivo CSV. Envie este ou o PDF.</param>
 /// <param name="TotalInformado">Opcional: total que o banco mostra, para conferir se a leitura está completa.</param>
 /// <param name="Pdf">Arquivo PDF em Base64. Envie este ou o conteúdo do CSV.</param>
+/// <param name="VinculosDaConferencia">Vínculos que valem só para esta conferência.</param>
 public sealed record AnalisarFaturaRequest(
     [Required(ErrorMessage = "Escolha o cartão da fatura.")] Guid? CartaoId,
     [Required(ErrorMessage = "Informe o mês da fatura.")] string Competencia,
@@ -14,8 +15,11 @@ public sealed record AnalisarFaturaRequest(
     string? Conteudo = null,
     decimal? TotalInformado = null,
     [StringLength(AnalisarFaturaRequest.PdfTamanhoMaximo, ErrorMessage = "O PDF da fatura é grande demais (máximo de 2 MB).")]
-    string? Pdf = null)
+    string? Pdf = null,
+    [MaxLength(AnalisarFaturaRequest.VinculosMaximo, ErrorMessage = "Há vínculos demais nesta conferência.")]
+    IReadOnlyList<VinculoTemporarioRequest>? VinculosDaConferencia = null)
 {
+    public const int VinculosMaximo = 100;
     public const int ConteudoTamanhoMaximo = 300_000;
     /// <summary>Em caracteres Base64: cerca de 2 MB de arquivo.</summary>
     public const int PdfTamanhoMaximo = 2_800_000;
@@ -50,11 +54,12 @@ public sealed record CompraFaturaDto(
     int? TotalParcelas,
     SituacaoConciliacao Situacao,
     string? Motivo,
-    ReferenciaApp? Correspondente)
+    ReferenciaApp? Correspondente,
+    ApelidoDto? Vinculo)
 {
-    public static CompraFaturaDto De(LinhaConciliada c) => new(
+    public static CompraFaturaDto De(LinhaConciliada c, ApelidoDto? vinculo) => new(
         c.Linha.Numero, c.Linha.Data, c.Linha.Descricao, c.Linha.Valor, c.Linha.ParcelaAtual, c.Linha.TotalParcelas,
-        c.Situacao, c.Motivo, c.Correspondente);
+        c.Situacao, c.Motivo, c.Correspondente, vinculo);
 }
 
 /// <param name="LinhaDaCompra">Compra relacionada. Se o tipo for Anulacao, ela não aparece na lista de compras.</param>

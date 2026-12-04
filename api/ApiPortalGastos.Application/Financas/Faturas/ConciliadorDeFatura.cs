@@ -65,7 +65,8 @@ public static partial class ConciliadorDeFatura
         IReadOnlyList<LinhaFatura> compras,
         Guid cartaoId,
         IReadOnlyList<LancamentoResolvido> doMes,
-        IReadOnlyList<LancamentoResolvido> doMesAnterior)
+        IReadOnlyList<LancamentoResolvido> doMesAnterior,
+        IReadOnlySet<int>? vinculadas = null)
     {
         var unidades = Unidades(doMes, mesAnterior: false).Concat(Unidades(doMesAnterior, mesAnterior: true)).ToList();
         var doCartao = unidades.Where(u => u.CartaoId == cartaoId).ToList();
@@ -200,7 +201,8 @@ public static partial class ConciliadorDeFatura
         {
             var porLoja = SemCandidato()
                 .GroupBy(i => Loja(compras[i]))
-                .Where(g => g.Key.Length > 0 && g.Count() > 1)
+                // Com vínculo salvo, uma compra sozinha já basta para apontar o total em que ela entra
+                .Where(g => g.Key.Length > 0 && (g.Count() > 1 || vinculadas?.Contains(compras[g.First()].Numero) == true))
                 .ToList();
 
             foreach (var loja in porLoja)

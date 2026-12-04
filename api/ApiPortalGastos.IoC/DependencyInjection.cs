@@ -46,6 +46,7 @@ public static class DependencyInjection
         services.AddScoped<InsightsService>();
         services.AddScoped<BackupService>();
         services.AddScoped<FaturaService>();
+        services.AddScoped<ApelidoService>();
 
         return services;
     }

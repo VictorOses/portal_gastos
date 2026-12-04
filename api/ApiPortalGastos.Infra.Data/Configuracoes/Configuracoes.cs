@@ -97,6 +97,24 @@ public class TagConfiguracao : IEntityTypeConfiguration<Tag>
     }
 }
 
+public class ApelidoDeLojaConfiguracao : IEntityTypeConfiguration<ApelidoDeLoja>
+{
+    public void Configure(EntityTypeBuilder<ApelidoDeLoja> builder)
+    {
+        builder.ToTable("apelidos_de_loja");
+        builder.HasKey(a => a.Id);
+        builder.Property(a => a.Id).ValueGeneratedNever();
+        builder.Property(a => a.Chave).HasMaxLength(ApelidoDeLoja.DescricaoTamanhoMaximo).IsRequired();
+        builder.Property(a => a.Descricao).HasMaxLength(ApelidoDeLoja.DescricaoTamanhoMaximo).IsRequired();
+        builder.Property(a => a.NomeNoApp).HasMaxLength(ApelidoDeLoja.DescricaoTamanhoMaximo);
+        builder.Property(a => a.Categoria).HasConversion<int?>();
+        builder.HasOne<Usuario>().WithMany().HasForeignKey(a => a.UsuarioId).OnDelete(DeleteBehavior.Cascade);
+        // Restaurar um backup apaga as tags: o vínculo continua, só sem a tag
+        builder.HasOne<Tag>().WithMany().HasForeignKey(a => a.TagId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasIndex(a => new { a.UsuarioId, a.Chave }).IsUnique();
+    }
+}
+
 public class CategoriaOcultaConfiguracao : IEntityTypeConfiguration<CategoriaOculta>
 {
     public void Configure(EntityTypeBuilder<CategoriaOculta> builder)

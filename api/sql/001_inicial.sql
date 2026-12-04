@@ -217,3 +217,49 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261204165558_ApelidosDeLoja') THEN
+    CREATE TABLE apelidos_de_loja (
+        "Id" uuid NOT NULL,
+        "UsuarioId" uuid NOT NULL,
+        "Chave" character varying(120) NOT NULL,
+        "Descricao" character varying(120) NOT NULL,
+        "NomeNoApp" character varying(120),
+        "Categoria" integer,
+        "TagId" uuid,
+        "Ignorar" boolean NOT NULL,
+        "CriadoEm" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_apelidos_de_loja" PRIMARY KEY ("Id"),
+        CONSTRAINT "FK_apelidos_de_loja_tags_TagId" FOREIGN KEY ("TagId") REFERENCES tags ("Id") ON DELETE SET NULL,
+        CONSTRAINT "FK_apelidos_de_loja_usuarios_UsuarioId" FOREIGN KEY ("UsuarioId") REFERENCES usuarios ("Id") ON DELETE CASCADE
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261204165558_ApelidosDeLoja') THEN
+    CREATE INDEX "IX_apelidos_de_loja_TagId" ON apelidos_de_loja ("TagId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261204165558_ApelidosDeLoja') THEN
+    CREATE UNIQUE INDEX "IX_apelidos_de_loja_UsuarioId_Chave" ON apelidos_de_loja ("UsuarioId", "Chave");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261204165558_ApelidosDeLoja') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261204165558_ApelidosDeLoja', '8.0.32');
+    END IF;
+END $EF$;
+COMMIT;
+
