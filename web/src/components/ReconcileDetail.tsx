@@ -33,7 +33,7 @@ interface ReconcileDetailProps extends ReconcileViewProps {
 }
 
 /** Conferência de uma fatura */
-export function ReconcileDetail({ state, cards, monthKey, monthLabel, month, tags, onCreateTag, onAdd, onUpdate, invoice, onBack }: ReconcileDetailProps) {
+export const ReconcileDetail: React.FC<ReconcileDetailProps> = ({ state, cards, monthKey, monthLabel, month, tags, onCreateTag, onAdd, onUpdate, invoice, onBack }) => {
   const result = invoice.analysis;
   const resolve = (lines: number[], answer: Resolution) => state.resolve(invoice.key, lines, answer);
   const [tab, setTab] = useState<'todo' | 'done'>('todo');
@@ -233,4 +233,4 @@ export function ReconcileDetail({ state, cards, monthKey, monthLabel, month, tag
       )}
     </div>
   );
-}
+};
