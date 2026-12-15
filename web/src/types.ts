@@ -224,6 +224,30 @@ export interface InvoiceLink {
 
 export type InvoiceLinkInput = Omit<InvoiceLink, 'id' | 'ignore'> & { ignore?: boolean };
 
+// ---------- Compras detectadas (atalho do iPhone) ----------
+
+export type DetectedStatus = 'pending' | 'included' | 'discarded';
+
+/** Aviso de compra enviado pelo atalho do iPhone; só conta no mês depois de incluído */
+export interface DetectedPurchase {
+  id: string;
+  store: string;
+  value: number;
+  date: string; // yyyy-MM-dd
+  time: string; // HH:mm
+  /** Só os 4 últimos dígitos */
+  cardLast4: string;
+  status: DetectedStatus;
+}
+
+export interface CaptureKeyStatus {
+  active: boolean;
+  /** Começo da chave, para reconhecer a ativa */
+  prefix?: string;
+  createdAt?: string;
+  lastUsedAt?: string;
+}
+
 export interface InvoicePurchase {
   link?: InvoiceLink;
   line: number;

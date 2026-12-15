@@ -12,6 +12,8 @@ public interface IAppDbContext
     DbSet<CategoriaOculta> CategoriasOcultas { get; }
     DbSet<Tag> Tags { get; }
     DbSet<ApelidoDeLoja> ApelidosDeLoja { get; }
+    DbSet<CompraDetectada> ComprasDetectadas { get; }
+    DbSet<ChaveDeCaptura> ChavesDeCaptura { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

@@ -13,6 +13,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<CategoriaOculta> CategoriasOcultas => Set<CategoriaOculta>();
     public DbSet<Tag> Tags => Set<Tag>();
     public DbSet<ApelidoDeLoja> ApelidosDeLoja => Set<ApelidoDeLoja>();
+    public DbSet<CompraDetectada> ComprasDetectadas => Set<CompraDetectada>();
+    public DbSet<ChaveDeCaptura> ChavesDeCaptura => Set<ChaveDeCaptura>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

@@ -21,10 +21,14 @@ interface NewTransactionModalProps {
   onCreateTag: (name: string) => Promise<Tag | null>;
   /** Resolve true quando salvou; o modal só fecha nesse caso */
   onAdd: (category: Category, draft: TransactionDraft) => Promise<boolean>;
+  /** Valores sugeridos ao abrir (ex.: compra detectada pelo atalho do iPhone) */
+  initial?: Partial<TransactionDraft>;
+  /** Título e ícone padrão: "Novo lançamento" */
+  title?: string;
 }
 
 /** Cadastro de lançamento de qualquer categoria, num formulário só */
-export function NewTransactionModal({ isOpen, onClose, initialCategory, categories, monthKey, monthName, cards, tags, onCreateTag, onAdd }: NewTransactionModalProps) {
+export function NewTransactionModal({ isOpen, onClose, initialCategory, categories, monthKey, monthName, cards, tags, onCreateTag, onAdd, initial, title = 'Novo lançamento' }: NewTransactionModalProps) {
   // Lembra a última categoria usada enquanto a página estiver aberta
   const [category, setCategory] = useState<Category>('extra');
   const dialogRef = useModal<HTMLDivElement>(isOpen, onClose);
@@ -42,7 +46,7 @@ export function NewTransactionModal({ isOpen, onClose, initialCategory, categori
       dialogRef={dialogRef}
       onClose={onClose}
       titleId="new-transaction-title"
-      title="Novo lançamento"
+      title={title}
       description={monthName}
       icon={Plus}
     >
@@ -86,6 +90,7 @@ export function NewTransactionModal({ isOpen, onClose, initialCategory, categori
           monthKey={monthKey}
           cards={cards}
           tags={tags}
+          initial={initial}
           onCreateTag={onCreateTag}
           onSubmit={async draft => {
             const saved = await onAdd(category, draft);
