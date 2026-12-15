@@ -124,6 +124,10 @@ por IP, 429 ao estourar).
 | POST | `/api/faturas/analisar` | Confere a fatura (CSV do Nubank ou do C6; PDF do Santander; outros PDFs por leitura genérica. No Nubank e no C6 o total é lido do próprio PDF; nos demais, ou quando a soma não bate, exige `totalInformado` e responde `leituraGenerica: true`) com os lançamentos do cartão no mês escolhido e no anterior; não grava nada. Reconhece compras somadas em um lançamento ou grupo (`grupos`: consolidado ou parcial, com a diferença). Corpo: `cartaoId`, `competencia`, `conteudo` (CSV) ou `pdf` (Base64) e `totalInformado` (opcional). Os vínculos salvos e os de `vinculosDaConferencia` fazem a descrição da fatura ser comparada pelo nome usado no app; o valor continua precisando conferir |
 | GET / PUT | `/api/apelidos` | Vínculos entre uma descrição de fatura e o nome no app (`descricao`, `nomeNoApp`, `categoria`, `tagId`, `ignorar`). Um por loja (ignora acentos, números, `*` e `#`), para todos os cartões; não entram no backup |
 | DELETE | `/api/apelidos/{id}` | Apaga um vínculo; não altera lançamentos |
+| POST | `/api/capturas` | **Sem cookie.** Usada pelo atalho do iPhone: cabeçalho `X-Chave-Captura` + corpo `{ "texto": "<corpo da notificação do banco>" }`. Só cria avisos (nunca lançamentos). Responde `Registrada`, `Duplicada` ou `Ignorada` (texto que não é uma compra conhecida não é guardado); 401 sem chave válida; limite de 60 chamadas/min por IP |
+| GET | `/api/compras-detectadas` | Avisos pendentes e os tratados nos últimos 7 dias (loja, valor, data, hora, final do cartão, status) |
+| POST | `/api/compras-detectadas/{id}/incluida` · `/descartada` · `/pendente` | Só muda o status do aviso; o lançamento é criado pelo fluxo normal de novo lançamento |
+| GET / POST / DELETE | `/api/chave-de-captura` | Situação da chave ativa (nunca o texto), gerar uma nova (revoga a anterior; o texto só vem nessa resposta) e revogar. Só o hash SHA-256 fica no banco |
 | GET | `/api/backup` | Exporta tudo (mesmo formato do backup do front) |
 | POST | `/api/backup?substituir=false` | Importa um backup (409 se a conta já tiver dados e `substituir` for false) |
 

@@ -17,6 +17,8 @@ interface TransactionFormProps {
   onCreateTag: (name: string) => Promise<Tag | null>;
   /** Registro sendo editado; ausente = novo registro */
   transaction?: Transaction;
+  /** Valores sugeridos num registro novo (ex.: compra detectada pelo atalho do iPhone) */
+  initial?: Partial<TransactionDraft>;
   /** Resolve true quando salvou; quem chama decide o que fazer depois */
   onSubmit: (draft: TransactionDraft) => Promise<boolean>;
   onCancel: () => void;
@@ -61,7 +63,7 @@ const newRowKey = () => crypto.randomUUID();
 const sumItems = (rows: ItemRow[]) =>
   rows.reduce((acc, r) => acc + (parseAmount(r.value) || 0), 0);
 
-const initialState = (monthKey: string, transaction?: Transaction): FormState => transaction
+const initialState = (monthKey: string, transaction?: Transaction, initial?: Partial<TransactionDraft>): FormState => transaction
   ? {
     description: transaction.description,
     value: String(transaction.value),
@@ -77,12 +79,15 @@ const initialState = (monthKey: string, transaction?: Transaction): FormState =>
     tagId: transaction.tagId ?? '',
   }
   : {
-    description: '', value: '', date: defaultDate(monthKey), cardId: '',
-    currentInstallment: '', totalInstallments: '', grouped: false, items: [], recurring: false, tagId: '',
+    description: initial?.description ?? '',
+    value: initial?.value ? String(initial.value) : '',
+    date: initial?.date?.startsWith(monthKey) ? initial.date : defaultDate(monthKey),
+    cardId: initial?.cardId ?? '',
+    currentInstallment: '', totalInstallments: '', grouped: false, items: [], recurring: false, tagId: initial?.tagId ?? '',
   };
 
 /** Formulário de lançamento (novo ou edição). Os campos mudam conforme a categoria. */
-export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, transaction, onSubmit, onCancel, className }: TransactionFormProps) {
+export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, transaction, initial, onSubmit, onCancel, className }: TransactionFormProps) {
   const fieldId = useId();
   const config = CATEGORIES[category];
   const showCard = config.card !== 'none';
@@ -92,7 +97,7 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
   const dateMax = `${monthKey}-${String(lastDayOfMonth(monthKey)).padStart(2, '0')}`;
   const isNew = !transaction;
 
-  const [form, setForm] = useState<FormState>(() => initialState(monthKey, transaction));
+  const [form, setForm] = useState<FormState>(() => initialState(monthKey, transaction, initial));
   const [error, setError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   // Item recém-adicionado no formulário recebe o foco

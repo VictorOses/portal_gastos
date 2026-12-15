@@ -5,6 +5,7 @@
 
 import { useState, useEffect, useMemo, lazy, Suspense } from 'react';
 import {
+  Bell,
   Wallet,
   ChevronLeft,
   ChevronRight,
@@ -15,6 +16,7 @@ import {
   SlidersHorizontal
 } from 'lucide-react';
 import { format, addMonths, subMonths } from 'date-fns';
+import { merchantKey } from './lib/reconcile';
 import { ptBR } from 'date-fns/locale';
 import { cn, formatCurrency, parseAmount } from './lib/utils';
 import { api, ApiError, configureApi, isMockApi } from './lib/api';
@@ -23,7 +25,8 @@ import { CATEGORIES, CATEGORY_ORDER } from './lib/categories';
 import { useLocalStorageState } from './hooks/useLocalStorageState';
 import { registerActivity, useInactivityLogout } from './hooks/useInactivityLogout';
 import { usePortalData } from './hooks/usePortalData';
-import { AppState, Category, CreditCard, Session, TransactionDraft } from './types';
+import { useDetectedPurchases } from './hooks/useDetectedPurchases';
+import { AppState, Category, CreditCard, DetectedPurchase, InvoiceLink, Session, TransactionDraft } from './types';
 
 // Components
 import { BalanceSummary } from './components/BalanceSummary';
@@ -41,6 +44,7 @@ import { useReconciliation } from './hooks/useReconciliation';
 import { LoginScreen } from './components/LoginScreen';
 import { SharedSummary } from './components/SharedSummary';
 import { NewTransactionModal } from './components/NewTransactionModal';
+import { DetectedPurchasesModal } from './components/DetectedPurchasesModal';
 import { UserMenu } from './components/UserMenu';
 import { SectionsModal } from './components/SectionsModal';
 import { SortableItem } from './components/SortableItem';
@@ -57,6 +61,11 @@ const MIGRATED_KEY = 'portal_gastos_migrado_em';
 const OPEN_SECTIONS_KEY = 'portal_gastos_secoes_abertas';
 const HIDE_VALUES_KEY = 'portal_gastos_ocultar_valores';
 const SECTION_ORDER_KEY = 'portal_gastos_ordem_secoes';
+const CARD_BY_LAST4_KEY = 'portal_gastos_cartao_por_final';
+
+/** Nomes de loja vêm em maiúsculas do banco; como sugestão de descrição ficam mais legíveis em "Nome Próprio" */
+const friendlyStore = (store: string) =>
+  store === store.toUpperCase() ? store.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase()) : store;
 
 const isValidSession = (value: unknown): value is Session => {
   const s = value as Session | null;
@@ -143,6 +152,13 @@ function Portal({ session, onLogout }: PortalProps) {
   const data = usePortalData(session.user.id, monthKey, currentView === 'dashboard');
   const { month, cards, tags } = data;
   const reconciliation = useReconciliation(currentView === 'reconcile', monthKey, month);
+
+  // Compras avisadas pelo atalho do iPhone (sem API não há aviso: no modo offline o sino nem aparece)
+  const detected = useDetectedPurchases(!isMockApi);
+  const [isDetectedOpen, setIsDetectedOpen] = useState(false);
+  const [including, setIncluding] = useState<{ purchase: DetectedPurchase; link?: InvoiceLink } | null>(null);
+  // O aviso traz só o final do cartão: a primeira vez o usuário escolhe o cartão, e o app lembra
+  const [cardByLast4, setCardByLast4] = useLocalStorageState<Record<string, string>>(CARD_BY_LAST4_KEY, {});
 
   // Dados da versão antiga, salvos só neste navegador (lidos, nunca apagados)
   const browserData = useMemo(readBrowserData, []);
@@ -232,6 +248,63 @@ function Portal({ session, onLogout }: PortalProps) {
 
   // Seção escondida some da tela e para de contar no saldo a partir do mês exibido
   const visibleCategories = sectionOrder.filter(c => !month?.hiddenCategories.includes(c));
+
+  const cardOfDetected = (purchase: DetectedPurchase) => cards.find(c => c.id === cardByLast4[purchase.cardLast4]);
+
+  const openDetected = () => {
+    setIsDetectedOpen(true);
+    void detected.refresh();
+  };
+
+  const startInclude = async (purchase: DetectedPurchase) => {
+    // Vínculos salvos na conciliação sugerem nome, categoria e tag para a mesma loja
+    let link: InvoiceLink | undefined;
+    try {
+      const links = await api.getInvoiceLinks();
+      link = links.find(l => !l.ignore && !!l.appName && merchantKey(l.description) === merchantKey(purchase.store));
+    } catch {
+      // Sem vínculo: segue com o nome da loja
+    }
+    setIncluding({ purchase, link });
+  };
+
+  const discardDetected = async (purchase: DetectedPurchase) => {
+    if (!await detected.setStatus(purchase.id, 'discarded')) return;
+    toast('Compra ignorada', {
+      description: purchase.store,
+      action: { label: 'Desfazer', onClick: () => void detected.setStatus(purchase.id, 'pending') },
+    });
+  };
+
+  /** Lança a compra pelo fluxo normal e só então marca o aviso como incluído */
+  const includeDetected = async (category: Category, draft: TransactionDraft) => {
+    if (!including) return false;
+    const { purchase } = including;
+    const purchaseMonth = purchase.date.slice(0, 7);
+    const updated = await data.addTransaction(purchaseMonth, category, draft);
+    if (!updated) return false;
+    toast.success('Compra incluída!', purchaseMonth === monthKey ? undefined : {
+      description: `Lançada em ${format(new Date(`${purchaseMonth}-01T12:00:00`), 'MMMM yyyy', { locale: ptBR })}.`,
+    });
+    if (draft.cardId) setCardByLast4(prev => ({ ...prev, [purchase.cardLast4]: draft.cardId as string }));
+    await detected.setStatus(purchase.id, 'included');
+    return true;
+  };
+
+  const includeCategory: Category | null = (() => {
+    const wanted = including?.link?.category ?? 'credit';
+    return visibleCategories.includes(wanted) ? wanted : null;
+  })();
+  const includeCard = including ? cardOfDetected(including.purchase) : undefined;
+  const includeInitial: Partial<TransactionDraft> | undefined = including
+    ? {
+      description: including.link?.appName ?? friendlyStore(including.purchase.store),
+      value: including.purchase.value,
+      date: including.purchase.date,
+      cardId: includeCard?.id,
+      tagId: including.link?.tagId,
+    }
+    : undefined;
 
   /** Arrastar só mexe nas visíveis; as escondidas mantêm a posição relativa no fim */
   const reorderVisible = (visible: Category[]) =>
@@ -636,6 +709,30 @@ function Portal({ session, onLogout }: PortalProps) {
             </button>
           </div>
 
+          {!isMockApi && (
+            <button
+              type="button"
+              onClick={openDetected}
+              aria-label={detected.pendingCount > 0 ? `Compras detectadas: ${detected.pendingCount} para revisar` : 'Compras detectadas'}
+              className={cn(
+                "relative w-11 h-11 flex items-center justify-center rounded-xl border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70",
+                detected.pendingCount > 0
+                  ? "border-amber-400/40 bg-amber-400/10 text-amber-300"
+                  : "border-line bg-surface text-gray-400 hover:text-white",
+              )}
+            >
+              <Bell className="w-5 h-5" aria-hidden="true" />
+              {detected.pendingCount > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-amber-400 text-black text-xs font-bold flex items-center justify-center ring-2 ring-canvas"
+                >
+                  {detected.pendingCount}
+                </span>
+              )}
+            </button>
+          )}
+
           <UserMenu
             user={session.user}
             onOpenCards={() => setIsCardsModalOpen(true)}
@@ -723,6 +820,35 @@ function Portal({ session, onLogout }: PortalProps) {
         tags={tags}
         onCreateTag={addTag}
         onAdd={addTransaction}
+      />
+
+      {/* O painel fica escondido enquanto a janela de inclusão está aberta e volta quando ela fecha */}
+      <DetectedPurchasesModal
+        isOpen={isDetectedOpen && !including}
+        onClose={() => setIsDetectedOpen(false)}
+        purchases={detected.items}
+        monthKey={monthKey}
+        available={month ? Math.max(0, month.totals.balance - month.targetReserve) : 0}
+        hideValues={hideValues}
+        cardLabel={p => cardOfDetected(p)?.name ?? `Cartão final ${p.cardLast4}`}
+        onInclude={p => void startInclude(p)}
+        onDiscard={p => void discardDetected(p)}
+        onRestore={p => void detected.setStatus(p.id, 'pending')}
+      />
+
+      <NewTransactionModal
+        isOpen={including !== null}
+        onClose={() => setIncluding(null)}
+        title="Incluir compra detectada"
+        initialCategory={includeCategory}
+        categories={visibleCategories}
+        monthKey={including ? including.purchase.date.slice(0, 7) : monthKey}
+        monthName={including ? format(new Date(`${including.purchase.date.slice(0, 7)}-01T12:00:00`), 'MMMM yyyy', { locale: ptBR }) : monthName}
+        cards={cards}
+        tags={tags}
+        initial={includeInitial}
+        onCreateTag={addTag}
+        onAdd={includeDetected}
       />
 
       <SectionsModal

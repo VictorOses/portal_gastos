@@ -1,4 +1,4 @@
-import { AppState, Category, CategoriaGasto, CreditCard, Direcao, GastoPorTag, HistoryPoint, Insights, InvoiceAnalysis, InvoiceFile, InvoiceLink, InvoiceLinkInput, MaiorGasto, MesCategoria, MonthChanges, MonthView, Session, Tag, Transaction, TransactionDraft, User } from '../types';
+import { AppState, CaptureKeyStatus, Category, CategoriaGasto, CreditCard, DetectedPurchase, DetectedStatus, Direcao, GastoPorTag, HistoryPoint, Insights, InvoiceAnalysis, InvoiceFile, InvoiceLink, InvoiceLinkInput, MaiorGasto, MesCategoria, MonthChanges, MonthView, Session, Tag, Transaction, TransactionDraft, User } from '../types';
 import { ApiError, ImportResult } from './apiError';
 import { createMockApi } from './mockApi';
 
@@ -251,6 +251,34 @@ interface AnaliseFaturaDto {
   soNoApp: { lancamento: ReferenciaAppDto; possivelDuplicidade: boolean }[];
 }
 
+// ---------- Compras detectadas (atalho do iPhone) ----------
+
+interface CompraDetectadaDto {
+  id: string; loja: string; valor: number; data: string; hora: string; finalDoCartao: string;
+  status: 'Pendente' | 'Incluida' | 'Descartada';
+}
+interface ChaveDeCapturaDto { ativa: boolean; prefixo: string | null; criadaEm: string | null; ultimoUsoEm: string | null }
+
+const DETECTED_FROM_API = { Pendente: 'pending', Incluida: 'included', Descartada: 'discarded' } as const;
+const DETECTED_PATH: Record<DetectedStatus, string> = { pending: 'pendente', included: 'incluida', discarded: 'descartada' };
+
+const toDetected = (c: CompraDetectadaDto): DetectedPurchase => ({
+  id: c.id,
+  store: c.loja,
+  value: c.valor,
+  date: c.data,
+  time: c.hora,
+  cardLast4: c.finalDoCartao,
+  status: DETECTED_FROM_API[c.status],
+});
+
+const toCaptureKey = (c: ChaveDeCapturaDto): CaptureKeyStatus => ({
+  active: c.ativa,
+  prefix: c.prefixo ?? undefined,
+  createdAt: c.criadaEm ?? undefined,
+  lastUsedAt: c.ultimoUsoEm ?? undefined,
+});
+
 const INVOICE_STATUS = { Encontrada: 'found', Possivel: 'possible', Pendente: 'pending', Parcial: 'partial' } as const;
 const REFUND_KIND = { Anulacao: 'cancelled', AnulacaoSugerida: 'suggested', Parcial: 'partial', SemCompra: 'unmatched' } as const;
 
@@ -359,6 +387,23 @@ const httpApi = {
     })),
 
   deleteInvoiceLink: (id: string) => request<void>('DELETE', `/apelidos/${id}`),
+
+  /** Compras avisadas pelo atalho do iPhone: pendentes e as tratadas nos últimos 7 dias */
+  getDetectedPurchases: async () => (await request<CompraDetectadaDto[]>('GET', '/compras-detectadas')).map(toDetected),
+
+  /** Só muda o status do aviso; o lançamento é criado pelo fluxo normal de novo lançamento */
+  setDetectedStatus: async (id: string, status: DetectedStatus) =>
+    toDetected(await request<CompraDetectadaDto>('POST', `/compras-detectadas/${id}/${DETECTED_PATH[status]}`)),
+
+  getCaptureKey: async () => toCaptureKey(await request<ChaveDeCapturaDto>('GET', '/chave-de-captura')),
+
+  /** Gera uma chave nova e revoga a anterior. O texto da chave só vem nesta resposta. */
+  createCaptureKey: async () => {
+    const created = await request<{ chave: string; status: ChaveDeCapturaDto }>('POST', '/chave-de-captura');
+    return { key: created.chave, status: toCaptureKey(created.status) };
+  },
+
+  revokeCaptureKey: () => request<void>('DELETE', '/chave-de-captura'),
 
   getCards: async () => (await request<CartaoDto[]>('GET', '/cartoes')).map(toCard),
 

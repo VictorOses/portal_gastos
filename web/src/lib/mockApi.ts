@@ -729,6 +729,17 @@ export function createMockApi(getToken: () => string | null, onUnauthorized: () 
     },
     deleteInvoiceLink: async () => {},
 
+    /** As compras detectadas dependem do atalho do iPhone chamando a API: no modo offline não existem */
+    getDetectedPurchases: async () => [],
+    setDetectedStatus: async (): Promise<never> => {
+      throw new ApiError(400, 'As compras detectadas não funcionam no modo offline: é preciso a API.');
+    },
+    getCaptureKey: async () => ({ active: false }),
+    createCaptureKey: async (): Promise<never> => {
+      throw new ApiError(400, 'A chave do atalho não funciona no modo offline: é preciso a API.');
+    },
+    revokeCaptureKey: async () => {},
+
     getCards: () => withUser(data =>
       data.cards.filter(c => c.active).sort((a, b) => a.createdAt - b.createdAt).map(publicCard)),
 

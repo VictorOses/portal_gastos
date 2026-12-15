@@ -115,6 +115,40 @@ public class ApelidoDeLojaConfiguracao : IEntityTypeConfiguration<ApelidoDeLoja>
     }
 }
 
+public class CompraDetectadaConfiguracao : IEntityTypeConfiguration<CompraDetectada>
+{
+    public void Configure(EntityTypeBuilder<CompraDetectada> builder)
+    {
+        builder.ToTable("compras_detectadas");
+        builder.HasKey(c => c.Id);
+        builder.Property(c => c.Id).ValueGeneratedNever();
+        builder.Property(c => c.Loja).HasMaxLength(CompraDetectada.LojaTamanhoMaximo).IsRequired();
+        builder.Property(c => c.FinalDoCartao).HasMaxLength(4).IsRequired();
+        builder.Property(c => c.Status).HasConversion<int>();
+        builder.Property(c => c.ChaveDeDuplicidade).HasMaxLength(CompraDetectada.ChaveDeDuplicidadeTamanhoMaximo).IsRequired();
+        builder.HasOne<Usuario>().WithMany().HasForeignKey(c => c.UsuarioId).OnDelete(DeleteBehavior.Cascade);
+        // O mesmo aviso (iOS pode repetir) não é gravado duas vezes
+        builder.HasIndex(c => new { c.UsuarioId, c.ChaveDeDuplicidade }).IsUnique();
+        builder.HasIndex(c => new { c.UsuarioId, c.Status });
+    }
+}
+
+public class ChaveDeCapturaConfiguracao : IEntityTypeConfiguration<ChaveDeCaptura>
+{
+    public void Configure(EntityTypeBuilder<ChaveDeCaptura> builder)
+    {
+        builder.ToTable("chaves_de_captura");
+        builder.HasKey(c => c.Id);
+        builder.Property(c => c.Id).ValueGeneratedNever();
+        // SHA-256 em hexadecimal: 64 caracteres. A chave em si nunca é gravada.
+        builder.Property(c => c.HashDaChave).HasMaxLength(64).IsRequired();
+        builder.Property(c => c.Prefixo).HasMaxLength(ChaveDeCaptura.PrefixoTamanho).IsRequired();
+        builder.HasOne<Usuario>().WithMany().HasForeignKey(c => c.UsuarioId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(c => c.HashDaChave).IsUnique();
+        builder.HasIndex(c => c.UsuarioId);
+    }
+}
+
 public class CategoriaOcultaConfiguracao : IEntityTypeConfiguration<CategoriaOculta>
 {
     public void Configure(EntityTypeBuilder<CategoriaOculta> builder)

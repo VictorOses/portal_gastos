@@ -1,0 +1,228 @@
+using System.Net;
+using System.Net.Http.Json;
+using ApiPortalGastos.Application.Dtos;
+using ApiPortalGastos.Application.Financas.Captura;
+using ApiPortalGastos.Application.Servicos;
+using ApiPortalGastos.Domain.Entidades;
+using ApiPortalGastos.Domain.Entidades.Enum;
+using ApiPortalGastos.Domain.Excecoes;
+using Microsoft.EntityFrameworkCore;
+
+namespace ApiPortalGastos.Tests;
+
+/// <summary>Leitura da notificação do banco. Textos e lojas fictícios.</summary>
+public class LeitorDeNotificacaoBancariaTests
+{
+    private const string Frase =
+        "Sua compra no cartão final 1234 no valor de R$ 9,99, dia 15/12/2026 às 13:24, em LOJA EXEMPLO               SAO PAULO     BRA, foi aprovada.";
+
+    [Fact]
+    public void Le_valor_data_hora_cartao_e_so_a_primeira_coluna_da_loja()
+    {
+        var compra = LeitorDeNotificacaoBancaria.Ler(Frase);
+
+        Assert.NotNull(compra);
+        Assert.Equal("LOJA EXEMPLO", compra.Loja);
+        Assert.Equal(9.99m, compra.Valor);
+        Assert.Equal(new DateOnly(2026, 12, 15), compra.Data);
+        Assert.Equal(new TimeOnly(13, 24), compra.Hora);
+        Assert.Equal("1234", compra.FinalDoCartao);
+    }
+
+    [Fact]
+    public void Com_espacos_reduzidos_tira_so_o_pais_do_fim()
+    {
+        var compra = LeitorDeNotificacaoBancaria.Ler(
+            "Sua compra no cartão final 1234 no valor de R$ 9,99, dia 15/12/2026 às 13:24, em LOJA EXEMPLO SAO PAULO BRA, foi aprovada.");
+
+        Assert.Equal("LOJA EXEMPLO SAO PAULO", compra!.Loja);
+    }
+
+    [Fact]
+    public void Aceita_valor_com_separador_de_milhar_e_hora_de_um_digito()
+    {
+        var compra = LeitorDeNotificacaoBancaria.Ler(
+            "Sua compra no cartão final 0007 no valor de R$ 1.234,56, dia 02/01/2027 às 9:05, em LOJA TESTE     RIO     BRA, foi aprovada.");
+
+        Assert.Equal(1234.56m, compra!.Valor);
+        Assert.Equal(new TimeOnly(9, 5), compra.Hora);
+        Assert.Equal("LOJA TESTE", compra.Loja);
+    }
+
+    [Theory]
+    [InlineData("Seu código de verificação é 123456. Não compartilhe.")]
+    [InlineData("Seu saldo disponível é R$ 1.000,00.")]
+    [InlineData("Sua compra no cartão final 1234 no valor de R$ 0,00, dia 15/12/2026 às 13:24, em LOJA   SP   BRA, foi aprovada.")]
+    [InlineData("Sua compra no cartão final 1234 no valor de R$ 9,99, dia 32/13/2026 às 13:24, em LOJA   SP   BRA, foi aprovada.")]
+    [InlineData("")]
+    [InlineData(null)]
+    public void Texto_que_nao_e_compra_conhecida_nao_e_lido(string? texto) =>
+        Assert.Null(LeitorDeNotificacaoBancaria.Ler(texto));
+}
+
+/// <summary>Avisos de compra e chave do atalho. Dados fictícios.</summary>
+public class CapturaServiceTests
+{
+    private const string Frase =
+        "Sua compra no cartão final 1234 no valor de R$ 9,99, dia 15/12/2026 às 13:24, em LOJA EXEMPLO     SAO PAULO     BRA, foi aprovada.";
+
+    private readonly Ambiente _amb = new();
+    private readonly CancellationToken _ct = CancellationToken.None;
+
+    private CapturaService Capturas() => new(_amb.NovoContexto());
+    private ChaveDeCapturaService Chaves() => new(_amb.NovoContexto());
+
+    private async Task<string> NovaChaveAsync() => (await Chaves().GerarAsync(_amb.UsuarioId, _ct)).Chave;
+
+    [Fact]
+    public async Task Compra_reconhecida_vira_aviso_pendente()
+    {
+        var chave = await NovaChaveAsync();
+
+        var resultado = await Capturas().ReceberAsync(chave, Frase, _ct);
+
+        Assert.Equal(EstadoDaCaptura.Registrada, resultado.Estado);
+        var aviso = Assert.Single(await Capturas().ListarAsync(_amb.UsuarioId, _ct));
+        Assert.Equal(("LOJA EXEMPLO", 9.99m, "13:24", "1234", StatusCompraDetectada.Pendente),
+            (aviso.Loja, aviso.Valor, aviso.Hora, aviso.FinalDoCartao, aviso.Status));
+        Assert.Equal(new DateOnly(2026, 12, 15), aviso.Data);
+    }
+
+    [Fact]
+    public async Task Aviso_repetido_nao_e_gravado_duas_vezes()
+    {
+        var chave = await NovaChaveAsync();
+
+        await Capturas().ReceberAsync(chave, Frase, _ct);
+        var segundo = await Capturas().ReceberAsync(chave, Frase, _ct);
+
+        Assert.Equal(EstadoDaCaptura.Duplicada, segundo.Estado);
+        Assert.Single(await Capturas().ListarAsync(_amb.UsuarioId, _ct));
+    }
+
+    [Fact]
+    public async Task Texto_desconhecido_e_ignorado_e_nada_e_guardado()
+    {
+        var chave = await NovaChaveAsync();
+
+        var resultado = await Capturas().ReceberAsync(chave, "Seu código de verificação é 123456.", _ct);
+
+        Assert.Equal(EstadoDaCaptura.Ignorada, resultado.Estado);
+        Assert.Empty(await Capturas().ListarAsync(_amb.UsuarioId, _ct));
+        Assert.Equal(0, await _amb.NovoContexto().ComprasDetectadas.CountAsync(_ct));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("pgc_chave-que-nao-existe")]
+    public async Task Chave_invalida_e_recusada(string? chave)
+    {
+        await NovaChaveAsync();
+
+        await Assert.ThrowsAsync<NaoAutorizadoException>(() => Capturas().ReceberAsync(chave, Frase, _ct));
+        Assert.Empty(await Capturas().ListarAsync(_amb.UsuarioId, _ct));
+    }
+
+    [Fact]
+    public async Task Gerar_nova_chave_revoga_a_anterior()
+    {
+        var antiga = await NovaChaveAsync();
+        var nova = await NovaChaveAsync();
+
+        await Assert.ThrowsAsync<NaoAutorizadoException>(() => Capturas().ReceberAsync(antiga, Frase, _ct));
+        Assert.Equal(EstadoDaCaptura.Registrada, (await Capturas().ReceberAsync(nova, Frase, _ct)).Estado);
+    }
+
+    [Fact]
+    public async Task Revogar_faz_o_atalho_parar_de_funcionar()
+    {
+        var chave = await NovaChaveAsync();
+
+        await Chaves().RevogarAsync(_amb.UsuarioId, _ct);
+
+        Assert.False((await Chaves().ObterAsync(_amb.UsuarioId, _ct)).Ativa);
+        await Assert.ThrowsAsync<NaoAutorizadoException>(() => Capturas().ReceberAsync(chave, Frase, _ct));
+    }
+
+    [Fact]
+    public async Task Texto_da_chave_nao_fica_guardado_e_o_uso_e_registrado()
+    {
+        var gerada = await Chaves().GerarAsync(_amb.UsuarioId, _ct);
+        Assert.StartsWith(gerada.Status.Prefixo!, gerada.Chave);
+
+        var salva = await _amb.NovoContexto().ChavesDeCaptura.SingleAsync(_ct);
+        Assert.NotEqual(gerada.Chave, salva.HashDaChave);
+        Assert.DoesNotContain(gerada.Chave, salva.HashDaChave + salva.Prefixo);
+        Assert.Null(salva.UltimoUsoEm);
+
+        await Capturas().ReceberAsync(gerada.Chave, Frase, _ct);
+
+        Assert.NotNull((await Chaves().ObterAsync(_amb.UsuarioId, _ct)).UltimoUsoEm);
+    }
+
+    [Fact]
+    public async Task Aviso_chega_so_para_o_dono_da_chave()
+    {
+        var chave = await NovaChaveAsync();
+        await Capturas().ReceberAsync(chave, Frase, _ct);
+
+        var outroUsuario = Guid.NewGuid();
+        var aviso = Assert.Single(await Capturas().ListarAsync(_amb.UsuarioId, _ct));
+
+        Assert.Empty(await Capturas().ListarAsync(outroUsuario, _ct));
+        await Assert.ThrowsAsync<NaoEncontradoException>(() =>
+            Capturas().DefinirStatusAsync(outroUsuario, aviso.Id, StatusCompraDetectada.Incluida, _ct));
+    }
+
+    [Fact]
+    public async Task Incluir_descartar_e_desfazer_mudam_so_o_status()
+    {
+        var chave = await NovaChaveAsync();
+        await Capturas().ReceberAsync(chave, Frase, _ct);
+        var id = Assert.Single(await Capturas().ListarAsync(_amb.UsuarioId, _ct)).Id;
+
+        Assert.Equal(StatusCompraDetectada.Incluida, (await Capturas().DefinirStatusAsync(_amb.UsuarioId, id, StatusCompraDetectada.Incluida, _ct)).Status);
+        Assert.Equal(StatusCompraDetectada.Descartada, (await Capturas().DefinirStatusAsync(_amb.UsuarioId, id, StatusCompraDetectada.Descartada, _ct)).Status);
+        Assert.Equal(StatusCompraDetectada.Pendente, (await Capturas().DefinirStatusAsync(_amb.UsuarioId, id, StatusCompraDetectada.Pendente, _ct)).Status);
+        // Nenhum lançamento é criado por este serviço
+        Assert.Equal(0, await _amb.NovoContexto().Lancamentos.CountAsync(_ct));
+    }
+
+    [Fact]
+    public async Task Compra_tratada_ha_mais_de_uma_semana_sai_da_lista_mas_a_pendente_fica()
+    {
+        var velha = new CompraDetectada(_amb.UsuarioId, "VELHA", 5m, new DateOnly(2026, 11, 1), new TimeOnly(8, 0), "1234");
+        velha.Descartar();
+        typeof(EntityBase).GetProperty(nameof(EntityBase.CriadoEm))!.SetValue(velha, DateTime.UtcNow.AddDays(-10));
+        var pendente = new CompraDetectada(_amb.UsuarioId, "PENDENTE", 6m, new DateOnly(2026, 11, 2), new TimeOnly(9, 0), "1234");
+        typeof(EntityBase).GetProperty(nameof(EntityBase.CriadoEm))!.SetValue(pendente, DateTime.UtcNow.AddDays(-10));
+        await using (var db = _amb.NovoContexto())
+        {
+            db.ComprasDetectadas.AddRange(velha, pendente);
+            await db.SaveChangesAsync(_ct);
+        }
+
+        var lista = await Capturas().ListarAsync(_amb.UsuarioId, _ct);
+
+        Assert.Equal("PENDENTE", Assert.Single(lista).Loja);
+    }
+}
+
+public class CapturaHttpTests
+{
+    [Fact]
+    public async Task Sem_chave_a_captura_responde_401_e_o_painel_exige_login()
+    {
+        using var factory = new ApiFactory();
+        var client = factory.CreateClient();
+
+        var semChave = await client.PostAsJsonAsync("/api/capturas", new { texto = "qualquer coisa" });
+        var painel = await client.GetAsync("/api/compras-detectadas");
+        var chave = await client.PostAsync("/api/chave-de-captura", null);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, semChave.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, painel.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, chave.StatusCode);
+    }
+}

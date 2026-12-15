@@ -263,3 +263,80 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261215171221_ComprasDetectadas') THEN
+    CREATE TABLE chaves_de_captura (
+        "Id" uuid NOT NULL,
+        "UsuarioId" uuid NOT NULL,
+        "HashDaChave" character varying(64) NOT NULL,
+        "Prefixo" character varying(8) NOT NULL,
+        "RevogadaEm" timestamp with time zone,
+        "UltimoUsoEm" timestamp with time zone,
+        "CriadoEm" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_chaves_de_captura" PRIMARY KEY ("Id"),
+        CONSTRAINT "FK_chaves_de_captura_usuarios_UsuarioId" FOREIGN KEY ("UsuarioId") REFERENCES usuarios ("Id") ON DELETE CASCADE
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261215171221_ComprasDetectadas') THEN
+    CREATE TABLE compras_detectadas (
+        "Id" uuid NOT NULL,
+        "UsuarioId" uuid NOT NULL,
+        "Loja" character varying(120) NOT NULL,
+        "Valor" numeric(12,2) NOT NULL,
+        "Data" date NOT NULL,
+        "Hora" time without time zone NOT NULL,
+        "FinalDoCartao" character varying(4) NOT NULL,
+        "Status" integer NOT NULL,
+        "ChaveDeDuplicidade" character varying(200) NOT NULL,
+        "CriadoEm" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_compras_detectadas" PRIMARY KEY ("Id"),
+        CONSTRAINT "FK_compras_detectadas_usuarios_UsuarioId" FOREIGN KEY ("UsuarioId") REFERENCES usuarios ("Id") ON DELETE CASCADE
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261215171221_ComprasDetectadas') THEN
+    CREATE UNIQUE INDEX "IX_chaves_de_captura_HashDaChave" ON chaves_de_captura ("HashDaChave");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261215171221_ComprasDetectadas') THEN
+    CREATE INDEX "IX_chaves_de_captura_UsuarioId" ON chaves_de_captura ("UsuarioId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261215171221_ComprasDetectadas') THEN
+    CREATE UNIQUE INDEX "IX_compras_detectadas_UsuarioId_ChaveDeDuplicidade" ON compras_detectadas ("UsuarioId", "ChaveDeDuplicidade");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261215171221_ComprasDetectadas') THEN
+    CREATE INDEX "IX_compras_detectadas_UsuarioId_Status" ON compras_detectadas ("UsuarioId", "Status");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261215171221_ComprasDetectadas') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261215171221_ComprasDetectadas', '8.0.32');
+    END IF;
+END $EF$;
+COMMIT;
+
