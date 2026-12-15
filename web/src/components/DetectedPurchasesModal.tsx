@@ -2,6 +2,7 @@ import { Bell } from 'lucide-react';
 import { motion } from 'motion/react';
 import { formatCurrency } from '../lib/utils';
 import { useModal } from '../hooks/useModal';
+import { DetectedMatch } from '../lib/detectedMatch';
 import { DetectedPurchase } from '../types';
 import { ModalShell } from './ModalShell';
 
@@ -15,7 +16,15 @@ interface DetectedPurchasesModalProps {
   hideValues: boolean;
   /** Nome do cartão, se o usuário já ligou aquele final a um cartão */
   cardLabel: (purchase: DetectedPurchase) => string;
+  /** Lançamento existente que o vínculo da loja aponta, por id do aviso (ausente = sem relação) */
+  matches: Record<string, DetectedMatch>;
   onInclude: (purchase: DetectedPurchase) => void;
+  /** Já lançada com o mesmo valor: só marca o aviso como conferido */
+  onConfirmMatch: (purchase: DetectedPurchase, match: DetectedMatch) => void;
+  /** Lançada com outro valor: o app pede confirmação e atualiza o lançamento */
+  onUpdateMatch: (purchase: DetectedPurchase, match: DetectedMatch) => void;
+  /** Escolher, na mão, o lançamento que esta loja representa */
+  onLink: (purchase: DetectedPurchase) => void;
   onDiscard: (purchase: DetectedPurchase) => void;
   onRestore: (purchase: DetectedPurchase) => void;
   /** Abre as Configurações, onde fica a chave do atalho */
@@ -31,15 +40,37 @@ const sum = (list: DetectedPurchase[]) => Math.round(list.reduce((t, p) => t + p
 
 /** Compras avisadas pelo atalho do iPhone, aguardando revisão. Só contam no mês depois de incluídas. */
 export function DetectedPurchasesModal({
-  isOpen, onClose, purchases, monthKey, available, hideValues, cardLabel, onInclude, onDiscard, onRestore, onOpenSettings,
+  isOpen, onClose, purchases, monthKey, available, hideValues, cardLabel, matches,
+  onInclude, onConfirmMatch, onUpdateMatch, onLink, onDiscard, onRestore, onOpenSettings,
 }: DetectedPurchasesModalProps) {
   const dialogRef = useModal<HTMLDivElement>(isOpen, onClose);
   const pending = purchases.filter(p => p.status === 'pending');
   const handled = purchases.filter(p => p.status !== 'pending');
   const mask = (value: number) => (hideValues ? '••••••' : formatCurrency(value));
 
-  const pendingInMonth = sum(pending.filter(p => p.date.startsWith(monthKey)));
-  const afterAll = Math.max(0, available - pendingInMonth);
+  // Ação principal do cartão: o que o botão grande (e o arrastar para a direita) faz
+  const primaryLabel = (p: DetectedPurchase) => {
+    const kind = matches[p.id]?.kind;
+    return kind === 'same' ? 'Conferir' : kind === 'different' ? 'Atualizar valor' : 'Incluir';
+  };
+  const runPrimary = (p: DetectedPurchase) => {
+    const match = matches[p.id];
+    if (match?.kind === 'same') onConfirmMatch(p, match);
+    else if (match?.kind === 'different') onUpdateMatch(p, match);
+    else onInclude(p);
+  };
+
+  // Efeito no disponível: compra nova pesa o valor todo; já lançada com o mesmo valor não pesa; com outro valor, só a diferença
+  const effectOf = (p: DetectedPurchase) => {
+    const match = matches[p.id];
+    if (match?.kind === 'same') return 0;
+    if (match?.kind === 'different') return p.value - match.transaction.value;
+    return p.value;
+  };
+  const pendingInMonthList = pending.filter(p => p.date.startsWith(monthKey));
+  const pendingEffect = Math.round(pendingInMonthList.reduce((t, p) => t + effectOf(p) * 100, 0)) / 100;
+  const pendingInMonth = sum(pendingInMonthList);
+  const afterAll = Math.max(0, available - pendingEffect);
 
   return (
     <ModalShell
@@ -73,7 +104,7 @@ export function DetectedPurchasesModal({
             <li key={p.id} className="relative overflow-hidden rounded-2xl">
               {/* Fundo revelado ao arrastar: direita = incluir, esquerda = ignorar */}
               <div aria-hidden="true" className="absolute inset-0 flex items-center justify-between px-5 text-sm font-bold">
-                <span className="text-white">✓ Incluir</span>
+                <span className="text-white">✓ {primaryLabel(p)}</span>
                 <span className="text-gray-300">Ignorar ✕</span>
               </div>
               <motion.div
@@ -82,7 +113,7 @@ export function DetectedPurchasesModal({
                 dragElastic={0.7}
                 dragSnapToOrigin
                 onDragEnd={(_, info) => {
-                  if (info.offset.x > SWIPE_DISTANCE || info.velocity.x > SWIPE_SPEED) onInclude(p);
+                  if (info.offset.x > SWIPE_DISTANCE || info.velocity.x > SWIPE_SPEED) runPrimary(p);
                   else if (info.offset.x < -SWIPE_DISTANCE || info.velocity.x < -SWIPE_SPEED) onDiscard(p);
                 }}
                 className="relative bg-canvas border border-line rounded-2xl p-3.5 space-y-3"
@@ -94,6 +125,16 @@ export function DetectedPurchasesModal({
                 </div>
                 <p className="font-bold font-display tabular-nums whitespace-nowrap">{mask(p.value)}</p>
               </div>
+              {matches[p.id]?.kind === 'same' && (
+                <p className="text-xs font-bold text-emerald-300 bg-emerald-400/10 rounded-lg px-2.5 py-1.5">
+                  Já lançado em “{matches[p.id].linkName}” com o mesmo valor.
+                </p>
+              )}
+              {matches[p.id]?.kind === 'different' && (
+                <p className="text-xs font-bold text-amber-200 bg-amber-400/10 rounded-lg px-2.5 py-1.5">
+                  “{matches[p.id].linkName}” está em {mask((matches[p.id] as Extract<DetectedMatch, { transaction: unknown }>).transaction.value)}, mas o banco cobrou {mask(p.value)}.
+                </p>
+              )}
               <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
@@ -103,13 +144,23 @@ export function DetectedPurchasesModal({
                 >
                   Ignorar
                 </button>
-                <button
-                  type="button"
-                  onClick={() => onInclude(p)}
-                  className="min-h-[44px] min-w-[110px] px-4 rounded-xl bg-accent-solid hover:bg-accent-solid-hover text-sm font-bold text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
-                >
-                  Incluir
-                </button>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onLink(p)}
+                    aria-label={`Vincular compra em ${p.store} a um lançamento existente`}
+                    className="min-h-[44px] px-3.5 rounded-xl border border-accent/60 text-sm font-bold text-accent-soft hover:bg-accent/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+                  >
+                    Vincular
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => runPrimary(p)}
+                    className="min-h-[44px] min-w-[110px] px-4 rounded-xl bg-accent-solid hover:bg-accent-solid-hover text-sm font-bold text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+                  >
+                    {primaryLabel(p)}
+                  </button>
+                </div>
               </div>
               </motion.div>
             </li>

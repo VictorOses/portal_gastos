@@ -12,6 +12,8 @@ interface UsersModalProps {
   onClose: () => void;
   /** Quem está logado: não pode excluir a si mesmo */
   currentUserId: string;
+  /** Troca a senha de quem está logado (abre o modal de Alterar senha) */
+  onChangeOwnPassword: () => void;
 }
 
 type View =
@@ -26,7 +28,7 @@ const primaryButton = "w-full min-h-[44px] flex items-center justify-center gap-
 const secondaryButton = "w-full min-h-[44px] text-gray-300 hover:text-white text-sm transition-colors rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70";
 
 /** Administração de contas (só administrador): lista, cria, redefine a senha e exclui. A API confere o perfil em cada ação. */
-export function UsersModal({ isOpen, onClose, currentUserId }: UsersModalProps) {
+export function UsersModal({ isOpen, onClose, currentUserId, onChangeOwnPassword }: UsersModalProps) {
   const dialogRef = useModal<HTMLDivElement>(isOpen, onClose);
   const [view, setView] = useState<View>({ kind: 'list' });
   const [users, setUsers] = useState<ManagedUser[] | null>(null);
@@ -71,6 +73,7 @@ export function UsersModal({ isOpen, onClose, currentUserId }: UsersModalProps) 
             users={users}
             loadError={loadError}
             currentUserId={currentUserId}
+            onChangeOwnPassword={onChangeOwnPassword}
             onRetry={() => void load()}
             onCreate={() => setView({ kind: 'create' })}
             onReset={user => setView({ kind: 'reset', user })}
@@ -103,10 +106,11 @@ export function UsersModal({ isOpen, onClose, currentUserId }: UsersModalProps) 
   );
 }
 
-function UserList({ users, loadError, currentUserId, onRetry, onCreate, onReset, onDelete }: {
+function UserList({ users, loadError, currentUserId, onChangeOwnPassword, onRetry, onCreate, onReset, onDelete }: {
   users: ManagedUser[] | null;
   loadError: string;
   currentUserId: string;
+  onChangeOwnPassword: () => void;
   onRetry: () => void;
   onCreate: () => void;
   onReset: (user: ManagedUser) => void;
@@ -158,12 +162,13 @@ function UserList({ users, loadError, currentUserId, onRetry, onCreate, onReset,
                     </div>
                   </div>
                   <div className="flex gap-2">
+                    {/* Na própria linha a ação é trocar a SUA senha (pede a atual); nas dos outros, redefinir */}
                     <button
                       type="button"
-                      onClick={() => onReset(u)}
+                      onClick={() => (isSelf ? onChangeOwnPassword() : onReset(u))}
                       className="flex-1 min-h-[44px] rounded-xl border border-accent/60 text-sm font-bold text-accent-soft hover:bg-accent/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
                     >
-                      Redefinir senha
+                      {isSelf ? 'Alterar minha senha' : 'Redefinir senha'}
                     </button>
                     {/* Administradores (e a própria conta) não são excluídos por aqui: a API também recusa */}
                     {!u.isAdmin && !isSelf && (

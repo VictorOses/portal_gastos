@@ -8,7 +8,8 @@ interface BottomTabBarProps {
   current: MainView;
   onChange: (view: MainView) => void;
   /** Atalho para a janela de cartões (não é uma aba) */
-  onOpenCards: () => void;
+  /** Ausente para o perfil Usuário: o espaço fica vazio */
+  onOpenCards?: () => void;
   /** Botão central: novo lançamento (sempre ao alcance do polegar) */
   /** null = sem categorias visíveis no mês: esconde o botão */
   onAdd: (() => void) | null;
@@ -82,10 +83,14 @@ export function BottomTabBar({ current, onChange, onOpenCards, onAdd }: BottomTa
         </div>
 
         {renderTab(dashboard)}
-        <button type="button" onClick={onOpenCards} aria-haspopup="dialog" className={cn(itemClass, "text-gray-400 hover:text-white")}>
-          <CreditCard className="w-5 h-5" aria-hidden="true" />
-          <span className="text-[11px] font-semibold">Cartões</span>
-        </button>
+        {onOpenCards ? (
+          <button type="button" onClick={onOpenCards} aria-haspopup="dialog" className={cn(itemClass, "text-gray-400 hover:text-white")}>
+            <CreditCard className="w-5 h-5" aria-hidden="true" />
+            <span className="text-[11px] font-semibold">Cartões</span>
+          </button>
+        ) : (
+          <div aria-hidden="true" />
+        )}
       </div>
     </nav>
   );

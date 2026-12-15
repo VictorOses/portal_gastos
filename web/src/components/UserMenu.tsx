@@ -5,10 +5,12 @@ import { User } from '../types';
 
 interface UserMenuProps {
   user: User;
-  onOpenCards: () => void;
-  onOpenTags: () => void;
+  /** Ausentes para o perfil Usuário: só administrador gerencia cartões e tags */
+  onOpenCards?: () => void;
+  onOpenTags?: () => void;
   onOpenBackup: () => void;
-  onChangePassword: () => void;
+  /** Ausente para administrador: ele troca a senha na própria linha da tela Usuários */
+  onChangePassword?: () => void;
   /** Ausente para quem não é administrador (e no modo offline): a tela Usuários depende da API */
   onOpenUsers?: () => void;
   /** Ausente no modo offline: as configurações dependem da API */
@@ -79,14 +81,18 @@ export function UserMenu({ user, onOpenCards, onOpenTags, onOpenBackup, onChange
             <p className="text-sm font-bold truncate">{user.name}</p>
             <p className="text-xs text-gray-400 truncate">{user.email}</p>
           </div>
-          <button type="button" data-menu-item onClick={() => select(onOpenCards)} className={cn(itemClass, "hover:bg-white/5")}>
-            <CardIcon className="w-4 h-4 text-purple-400" aria-hidden="true" />
-            Cartões
-          </button>
-          <button type="button" data-menu-item onClick={() => select(onOpenTags)} className={cn(itemClass, "hover:bg-white/5")}>
-            <TagIcon className="w-4 h-4 text-gray-300" aria-hidden="true" />
-            Tags
-          </button>
+          {onOpenCards && (
+            <button type="button" data-menu-item onClick={() => select(onOpenCards)} className={cn(itemClass, "hover:bg-white/5")}>
+              <CardIcon className="w-4 h-4 text-purple-400" aria-hidden="true" />
+              Cartões
+            </button>
+          )}
+          {onOpenTags && (
+            <button type="button" data-menu-item onClick={() => select(onOpenTags)} className={cn(itemClass, "hover:bg-white/5")}>
+              <TagIcon className="w-4 h-4 text-gray-300" aria-hidden="true" />
+              Tags
+            </button>
+          )}
           {onOpenSettings && (
             <button type="button" data-menu-item onClick={() => select(onOpenSettings)} className={cn(itemClass, "hover:bg-white/5")}>
               <Settings className="w-4 h-4 text-gray-300" aria-hidden="true" />
@@ -97,10 +103,12 @@ export function UserMenu({ user, onOpenCards, onOpenTags, onOpenBackup, onChange
             <DatabaseBackup className="w-4 h-4 text-accent" aria-hidden="true" />
             Backup dos dados
           </button>
-          <button type="button" data-menu-item onClick={() => select(onChangePassword)} className={cn(itemClass, "hover:bg-white/5")}>
-            <KeyRound className="w-4 h-4 text-accent" aria-hidden="true" />
-            Alterar senha
-          </button>
+          {onChangePassword && (
+            <button type="button" data-menu-item onClick={() => select(onChangePassword)} className={cn(itemClass, "hover:bg-white/5")}>
+              <KeyRound className="w-4 h-4 text-accent" aria-hidden="true" />
+              Alterar senha
+            </button>
+          )}
           {onOpenUsers && (
             <button type="button" data-menu-item onClick={() => select(onOpenUsers)} className={cn(itemClass, "hover:bg-white/5")}>
               <UsersIcon className="w-4 h-4 text-emerald-400" aria-hidden="true" />
