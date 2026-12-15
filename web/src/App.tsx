@@ -26,7 +26,7 @@ import { useLocalStorageState } from './hooks/useLocalStorageState';
 import { registerActivity, useInactivityLogout } from './hooks/useInactivityLogout';
 import { usePortalData } from './hooks/usePortalData';
 import { useDetectedPurchases } from './hooks/useDetectedPurchases';
-import { AppState, Category, CreditCard, DetectedPurchase, InvoiceLink, Session, TransactionDraft } from './types';
+import { AppState, Category, CreditCard, DetectedPurchase, InvoiceLink, Session, Transaction, TransactionDraft } from './types';
 
 // Components
 import { BalanceSummary } from './components/BalanceSummary';
@@ -46,6 +46,10 @@ import { SharedSummary } from './components/SharedSummary';
 import { NewTransactionModal } from './components/NewTransactionModal';
 import { DetectedPurchasesModal } from './components/DetectedPurchasesModal';
 import { SettingsModal } from './components/SettingsModal';
+import { LinkTransactionModal } from './components/LinkTransactionModal';
+import { UpdateValueModal } from './components/UpdateValueModal';
+import { useDetectedMatches } from './hooks/useDetectedMatches';
+import { DetectedMatch, draftWithValue } from './lib/detectedMatch';
 import { UserMenu } from './components/UserMenu';
 import { SectionsModal } from './components/SectionsModal';
 import { SortableItem } from './components/SortableItem';
@@ -121,6 +125,8 @@ interface PortalProps {
 
 function Portal({ session, onLogout }: PortalProps) {
   const [currentView, setCurrentView] = useState<MainView>('home');
+  // Cartões, tags e usuários são só do administrador. No modo offline (um único usuário local) tudo fica disponível.
+  const canManage = isMockApi || session.user.isAdmin === true;
   const [isCardsModalOpen, setIsCardsModalOpen] = useState(false);
   const [isTagsModalOpen, setIsTagsModalOpen] = useState(false);
   const [isSalaryModalOpen, setIsSalaryModalOpen] = useState(false);
@@ -159,6 +165,9 @@ function Portal({ session, onLogout }: PortalProps) {
   const [isDetectedOpen, setIsDetectedOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [including, setIncluding] = useState<{ purchase: DetectedPurchase; link?: InvoiceLink } | null>(null);
+  const [linking, setLinking] = useState<DetectedPurchase | null>(null);
+  const [updating, setUpdating] = useState<{ purchase: DetectedPurchase; match: DetectedMatch } | null>(null);
+  const detectedMatches = useDetectedMatches(detected.items, isDetectedOpen && !including);
   // O aviso traz só o final do cartão: a primeira vez o usuário escolhe o cartão, e o app lembra
   const [cardByLast4, setCardByLast4] = useLocalStorageState<Record<string, string>>(CARD_BY_LAST4_KEY, {});
 
@@ -268,6 +277,42 @@ function Portal({ session, onLogout }: PortalProps) {
       // Sem vínculo: segue com o nome da loja
     }
     setIncluding({ purchase, link });
+  };
+
+  /** Lançamento já existe com o mesmo valor: só marca o aviso como conferido */
+  const confirmMatch = async (purchase: DetectedPurchase, match: DetectedMatch) => {
+    if (!await detected.setStatus(purchase.id, 'included')) return;
+    toast.success('Compra conferida!', { description: match.kind === 'none' ? purchase.store : match.linkName });
+  };
+
+  /** Troca o valor do lançamento pelo cobrado pelo banco e encerra o aviso */
+  const confirmUpdate = async () => {
+    if (!updating || updating.match.kind === 'none') return;
+    const { purchase, match } = updating;
+    const updated = await data.updateTransaction(purchase.date.slice(0, 7), match.transaction.id, draftWithValue(match.transaction, purchase.value));
+    if (!updated) return;
+    await detected.setStatus(purchase.id, 'included');
+    detectedMatches.reload();
+    setUpdating(null);
+    toast.success('Valor atualizado!', { description: `${match.linkName}: ${formatCurrency(purchase.value)}` });
+  };
+
+  /** Guarda o vínculo loja -> lançamento (o mesmo da conciliação); o aviso passa a mostrar Conferir/Atualizar valor */
+  const linkTransaction = async (transaction: Transaction) => {
+    if (!linking) return;
+    try {
+      await api.saveInvoiceLink({
+        description: linking.store,
+        appName: transaction.description,
+        category: transaction.category,
+        tagId: transaction.tagId,
+      });
+      detectedMatches.reload();
+      toast.success('Vinculada!', { description: `${linking.store} → ${transaction.description}` });
+      setLinking(null);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Não foi possível vincular.');
+    }
   };
 
   const discardDetected = async (purchase: DetectedPurchase) => {
@@ -726,10 +771,11 @@ function Portal({ session, onLogout }: PortalProps) {
 
           <UserMenu
             user={session.user}
-            onOpenCards={() => setIsCardsModalOpen(true)}
-            onOpenTags={() => setIsTagsModalOpen(true)}
+            onOpenCards={canManage ? () => setIsCardsModalOpen(true) : undefined}
+            onOpenTags={canManage ? () => setIsTagsModalOpen(true) : undefined}
             onOpenBackup={() => setIsDataModalOpen(true)}
-            onChangePassword={() => setIsChangePasswordModalOpen(true)}
+            // Administrador (com a tela Usuários) troca a senha na própria linha de lá; os demais, por aqui
+            onChangePassword={!isMockApi && session.user.isAdmin ? undefined : () => setIsChangePasswordModalOpen(true)}
             onOpenUsers={!isMockApi && session.user.isAdmin ? () => setIsUsersModalOpen(true) : undefined}
             onOpenSettings={isMockApi ? undefined : () => setIsSettingsOpen(true)}
             onLogout={onLogout}
@@ -816,9 +862,13 @@ function Portal({ session, onLogout }: PortalProps) {
 
       {/* O painel fica escondido enquanto a janela de inclusão está aberta e volta quando ela fecha */}
       <DetectedPurchasesModal
-        isOpen={isDetectedOpen && !including}
+        isOpen={isDetectedOpen && !including && !linking && !updating}
         onClose={() => setIsDetectedOpen(false)}
         purchases={detected.items}
+        matches={detectedMatches.matches}
+        onConfirmMatch={(p, m) => void confirmMatch(p, m)}
+        onUpdateMatch={(p, m) => setUpdating({ purchase: p, match: m })}
+        onLink={p => setLinking(p)}
         monthKey={monthKey}
         available={month ? Math.max(0, month.totals.balance - month.targetReserve) : 0}
         hideValues={hideValues}
@@ -833,6 +883,22 @@ function Portal({ session, onLogout }: PortalProps) {
       />
 
       <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />
+
+      <LinkTransactionModal
+        isOpen={linking !== null}
+        onClose={() => setLinking(null)}
+        purchase={linking}
+        transactions={linking ? detectedMatches.transactionsOf(linking) : []}
+        onChoose={t => void linkTransaction(t)}
+      />
+
+      <UpdateValueModal
+        isOpen={updating !== null}
+        onClose={() => setUpdating(null)}
+        purchase={updating?.purchase ?? null}
+        transaction={updating && updating.match.kind !== 'none' ? updating.match.transaction : null}
+        onConfirm={confirmUpdate}
+      />
 
       <NewTransactionModal
         isOpen={including !== null}
@@ -886,6 +952,10 @@ function Portal({ session, onLogout }: PortalProps) {
           isOpen={isUsersModalOpen}
           onClose={() => setIsUsersModalOpen(false)}
           currentUserId={session.user.id}
+          onChangeOwnPassword={() => {
+            setIsUsersModalOpen(false);
+            setIsChangePasswordModalOpen(true);
+          }}
         />
       )}
 
@@ -897,7 +967,7 @@ function Portal({ session, onLogout }: PortalProps) {
       <BottomTabBar
         current={currentView}
         onChange={setCurrentView}
-        onOpenCards={() => setIsCardsModalOpen(true)}
+        onOpenCards={canManage ? () => setIsCardsModalOpen(true) : undefined}
         onAdd={visibleCategories.length > 0 ? () => setNewTransaction({ category: null }) : null}
       />
     </div>
