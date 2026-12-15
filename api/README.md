@@ -103,7 +103,10 @@ por IP, 429 ao estourar).
 
 | Método | Rota | O quê |
 |---|---|---|
-| POST | `/api/auth/registrar` | Cria conta nova (exige estar logado; não muda a sessão de quem está criando) |
+| POST | `/api/auth/registrar` | Cria conta nova com perfil `administrador` true/false (**só administrador**, 403 para os demais; não muda a sessão de quem está criando) |
+| GET | `/api/usuarios` | Contas cadastradas, sem senhas (**só administrador**: campo `Administrador` do usuário ou e-mail em `Admin__Emails`, separados por vírgula) |
+| POST | `/api/usuarios/{id}/redefinir-senha` | Gera senha temporária aleatória; o texto só vem nessa resposta (**só administrador**) |
+| DELETE | `/api/usuarios/{id}` | Exclui a conta e todos os dados dela, sem desfazer. Não exclui a si mesmo nem outro administrador (**só administrador**) |
 | POST | `/api/auth/login` | Define o cookie de sessão |
 | POST | `/api/auth/logout` | Apaga o cookie de sessão |
 | GET | `/api/auth/eu` | Usuário logado |

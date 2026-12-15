@@ -37,7 +37,7 @@ import { CardsModal } from './components/CardsModal';
 import { TagsModal } from './components/TagsModal';
 import { SalaryModal } from './components/SalaryModal';
 import { DataModal, ImportOutcome } from './components/DataModal';
-import { CreateAccountModal } from './components/CreateAccountModal';
+import { UsersModal } from './components/UsersModal';
 import { ChangePasswordModal } from './components/ChangePasswordModal';
 import { ReconcileView } from './components/ReconcileView';
 import { useReconciliation } from './hooks/useReconciliation';
@@ -45,6 +45,7 @@ import { LoginScreen } from './components/LoginScreen';
 import { SharedSummary } from './components/SharedSummary';
 import { NewTransactionModal } from './components/NewTransactionModal';
 import { DetectedPurchasesModal } from './components/DetectedPurchasesModal';
+import { SettingsModal } from './components/SettingsModal';
 import { UserMenu } from './components/UserMenu';
 import { SectionsModal } from './components/SectionsModal';
 import { SortableItem } from './components/SortableItem';
@@ -124,7 +125,7 @@ function Portal({ session, onLogout }: PortalProps) {
   const [isTagsModalOpen, setIsTagsModalOpen] = useState(false);
   const [isSalaryModalOpen, setIsSalaryModalOpen] = useState(false);
   const [isDataModalOpen, setIsDataModalOpen] = useState(false);
-  const [isCreateAccountModalOpen, setIsCreateAccountModalOpen] = useState(false);
+  const [isUsersModalOpen, setIsUsersModalOpen] = useState(false);
   const [isChangePasswordModalOpen, setIsChangePasswordModalOpen] = useState(false);
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [lastBackupAt, setLastBackupAt] = useLocalStorageState<string | null>(LAST_BACKUP_KEY, null);
@@ -156,6 +157,7 @@ function Portal({ session, onLogout }: PortalProps) {
   // Compras avisadas pelo atalho do iPhone (sem API não há aviso: no modo offline o sino nem aparece)
   const detected = useDetectedPurchases(!isMockApi);
   const [isDetectedOpen, setIsDetectedOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [including, setIncluding] = useState<{ purchase: DetectedPurchase; link?: InvoiceLink } | null>(null);
   // O aviso traz só o final do cartão: a primeira vez o usuário escolhe o cartão, e o app lembra
   const [cardByLast4, setCardByLast4] = useLocalStorageState<Record<string, string>>(CARD_BY_LAST4_KEY, {});
@@ -343,17 +345,6 @@ function Portal({ session, onLogout }: PortalProps) {
     if (!updated) return false;
     toast.success(`Dados de ${monthName} apagados.`, { description: 'O mês volta a ser gerado automaticamente a partir do mês anterior.' });
     return true;
-  };
-
-  const createAccount = async (name: string, email: string, password: string) => {
-    try {
-      await api.register(name, email, password);
-      toast.success(`Conta de ${name.split(' ')[0]} criada.`, { description: 'Agora é só ela entrar com o login dela.' });
-      return true;
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Não foi possível criar a conta.');
-      return false;
-    }
   };
 
   const removeCard = async (id: string) => {
@@ -739,7 +730,8 @@ function Portal({ session, onLogout }: PortalProps) {
             onOpenTags={() => setIsTagsModalOpen(true)}
             onOpenBackup={() => setIsDataModalOpen(true)}
             onChangePassword={() => setIsChangePasswordModalOpen(true)}
-            onCreateAccount={() => setIsCreateAccountModalOpen(true)}
+            onOpenUsers={!isMockApi && session.user.isAdmin ? () => setIsUsersModalOpen(true) : undefined}
+            onOpenSettings={isMockApi ? undefined : () => setIsSettingsOpen(true)}
             onLogout={onLogout}
           />
         </div>
@@ -834,7 +826,13 @@ function Portal({ session, onLogout }: PortalProps) {
         onInclude={p => void startInclude(p)}
         onDiscard={p => void discardDetected(p)}
         onRestore={p => void detected.setStatus(p.id, 'pending')}
+        onOpenSettings={() => {
+          setIsDetectedOpen(false);
+          setIsSettingsOpen(true);
+        }}
       />
+
+      <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />
 
       <NewTransactionModal
         isOpen={including !== null}
@@ -882,11 +880,14 @@ function Portal({ session, onLogout }: PortalProps) {
         browserDataMigratedAt={migratedAt}
       />
 
-      <CreateAccountModal
-        isOpen={isCreateAccountModalOpen}
-        onClose={() => setIsCreateAccountModalOpen(false)}
-        onCreate={createAccount}
-      />
+      {/* Só existe para administrador (o item do menu também): a API confere o perfil em cada ação */}
+      {!isMockApi && session.user.isAdmin && (
+        <UsersModal
+          isOpen={isUsersModalOpen}
+          onClose={() => setIsUsersModalOpen(false)}
+          currentUserId={session.user.id}
+        />
+      )}
 
       <ChangePasswordModal
         isOpen={isChangePasswordModalOpen}

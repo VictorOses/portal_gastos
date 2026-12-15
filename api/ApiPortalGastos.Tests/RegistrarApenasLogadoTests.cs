@@ -19,7 +19,25 @@ public class RegistrarApenasLogadoTests(ApiFactory factory) : IClassFixture<ApiF
     }
 
     [Fact]
-    public async Task Usuario_logado_consegue_registrar_outra_conta_sem_perder_a_propria_sessao()
+    public async Task Usuario_comum_logado_nao_consegue_registrar_conta()
+    {
+        var client = factory.CreateClient();
+        var email = $"{Guid.NewGuid():N}@exemplo.com";
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var auth = scope.ServiceProvider.GetRequiredService<Application.Servicos.AuthService>();
+            await auth.RegistrarAsync(new Application.Dtos.RegistrarRequest("Comum", email, "123456"), CancellationToken.None);
+        }
+        (await client.PostAsJsonAsync("/api/auth/login", new { email, senha = "123456" })).EnsureSuccessStatusCode();
+
+        var resposta = await client.PostAsJsonAsync("/api/auth/registrar", new { nome = "Convidado", email = $"{Guid.NewGuid():N}@exemplo.com", senha = "123456" });
+
+        Assert.Equal(HttpStatusCode.Forbidden, resposta.StatusCode);
+    }
+
+    [Fact]
+    public async Task Administrador_consegue_registrar_outra_conta_sem_perder_a_propria_sessao()
     {
         var client = factory.CreateClient();
         var emailCriador = $"{Guid.NewGuid():N}@exemplo.com";
@@ -28,7 +46,7 @@ public class RegistrarApenasLogadoTests(ApiFactory factory) : IClassFixture<ApiF
         using (var scope = factory.Services.CreateScope())
         {
             var auth = scope.ServiceProvider.GetRequiredService<Application.Servicos.AuthService>();
-            await auth.RegistrarAsync(new Application.Dtos.RegistrarRequest("Criador", emailCriador, "123456"), CancellationToken.None);
+            await auth.RegistrarAsync(new Application.Dtos.RegistrarRequest("Criador", emailCriador, "123456", true), CancellationToken.None);
         }
         (await client.PostAsJsonAsync("/api/auth/login", new { email = emailCriador, senha = "123456" })).EnsureSuccessStatusCode();
 

@@ -16,7 +16,7 @@ public class AuthService(IAppDbContext db, IHasherDeSenha hasher, IGeradorDeToke
             throw new ConflitoException("Já existe uma conta com este e-mail.");
         }
 
-        var usuario = new Usuario(request.Nome, email, hasher.Gerar(request.Senha));
+        var usuario = new Usuario(request.Nome, email, hasher.Gerar(request.Senha), request.Administrador);
         db.Usuarios.Add(usuario);
         db.Tags.AddRange(TagService.Sugeridas(usuario.Id));
         await db.SaveChangesAsync(ct);

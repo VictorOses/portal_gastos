@@ -30,6 +30,8 @@ public static class DependencyInjection
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
         services.AddSingleton<IHasherDeSenha, HasherDeSenhaBCrypt>();
         services.AddSingleton<IExtratorDePdf, ExtratorDePdfPig>();
+        // E-mails administradores de partida (Admin__Emails no ambiente). Sem lista, só quem tem o campo no banco.
+        services.AddSingleton(new AdministradoresConfig(configuration["Admin:Emails"]));
 
         return services;
     }
@@ -49,6 +51,7 @@ public static class DependencyInjection
         services.AddScoped<ApelidoService>();
         services.AddScoped<CapturaService>();
         services.AddScoped<ChaveDeCapturaService>();
+        services.AddScoped<UsuarioAdminService>();
 
         return services;
     }

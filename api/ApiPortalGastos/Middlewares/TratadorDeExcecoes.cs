@@ -14,6 +14,7 @@ public class TratadorDeExcecoes(ILogger<TratadorDeExcecoes> logger, IProblemDeta
         {
             RegraDeNegocioException e => (StatusCodes.Status400BadRequest, "Dados inválidos", e.Message),
             NaoAutorizadoException e => (StatusCodes.Status401Unauthorized, "Não autorizado", e.Message),
+            AcessoNegadoException e => (StatusCodes.Status403Forbidden, "Acesso negado", e.Message),
             NaoEncontradoException e => (StatusCodes.Status404NotFound, "Não encontrado", e.Message),
             ConflitoException e => (StatusCodes.Status409Conflict, "Conflito", e.Message),
             DbUpdateException => (StatusCodes.Status409Conflict, "Conflito",

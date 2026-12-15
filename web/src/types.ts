@@ -170,6 +170,17 @@ export interface User {
   id: string;
   name: string;
   email: string;
+  /** Só administradores veem a tela Usuários (a API confere de novo em cada ação) */
+  isAdmin?: boolean;
+}
+
+/** Linha da tela Usuários */
+export interface ManagedUser {
+  id: string;
+  name: string;
+  email: string;
+  isAdmin: boolean;
+  createdAt: string;
 }
 
 export interface Session {

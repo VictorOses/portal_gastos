@@ -691,7 +691,16 @@ export function createMockApi(getToken: () => string | null, onUnauthorized: () 
       db.users.push(user);
       db.data[user.id] = { cards: [], months: {}, tags: suggestedTags() };
       saveDb(db);
-      return { id: user.id, name: user.name, email: user.email };
+      return { id: user.id, name: user.name, email: user.email, isAdmin: false, createdAt: new Date().toISOString() };
+    },
+
+    // A tela Usuários (administração) depende da API: no modo offline o item nem aparece no menu
+    listUsers: async () => [],
+    resetUserPassword: async (): Promise<never> => {
+      throw new ApiError(400, 'A administração de usuários não funciona no modo offline: é preciso a API.');
+    },
+    deleteUser: async (): Promise<never> => {
+      throw new ApiError(400, 'A administração de usuários não funciona no modo offline: é preciso a API.');
     },
 
     /** No modo mock não há cookie de verdade; o front descarta a sessão guardada localmente. */

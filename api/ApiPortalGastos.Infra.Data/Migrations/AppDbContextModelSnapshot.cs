@@ -363,6 +363,9 @@ namespace ApiPortalGastos.Infra.Data.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("Administrador")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTime>("CriadoEm")
                         .HasColumnType("timestamp with time zone");
 
