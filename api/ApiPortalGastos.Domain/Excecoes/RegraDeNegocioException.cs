@@ -9,5 +9,8 @@ public class NaoEncontradoException(string mensagem) : Exception(mensagem);
 /// <summary>Credenciais inválidas. A API devolve 401.</summary>
 public class NaoAutorizadoException(string mensagem) : Exception(mensagem);
 
+/// <summary>Usuário autenticado, mas sem permissão para a ação (ex.: não é administrador). A API devolve 403.</summary>
+public class AcessoNegadoException(string mensagem) : Exception(mensagem);
+
 /// <summary>Conflito com dados existentes (ex.: e-mail já cadastrado). A API devolve 409.</summary>
 public class ConflitoException(string mensagem) : Exception(mensagem);

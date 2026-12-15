@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { MoreHorizontal, LogOut, DatabaseBackup, CreditCard as CardIcon, Tag as TagIcon, UserPlus, KeyRound } from 'lucide-react';
+import { MoreHorizontal, LogOut, DatabaseBackup, CreditCard as CardIcon, Tag as TagIcon, Users as UsersIcon, KeyRound, Settings } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { User } from '../types';
 
@@ -9,14 +9,17 @@ interface UserMenuProps {
   onOpenTags: () => void;
   onOpenBackup: () => void;
   onChangePassword: () => void;
-  onCreateAccount: () => void;
+  /** Ausente para quem não é administrador (e no modo offline): a tela Usuários depende da API */
+  onOpenUsers?: () => void;
+  /** Ausente no modo offline: as configurações dependem da API */
+  onOpenSettings?: () => void;
   onLogout: () => void;
 }
 
 const itemClass = "w-full flex items-center gap-3 min-h-[44px] px-3 rounded-xl text-sm text-left transition-colors focus:outline-none focus-visible:bg-white/10";
 
 /** Ações menos usadas (cartões, tags, backup, criar conta, sair) agrupadas num menu */
-export function UserMenu({ user, onOpenCards, onOpenTags, onOpenBackup, onChangePassword, onCreateAccount, onLogout }: UserMenuProps) {
+export function UserMenu({ user, onOpenCards, onOpenTags, onOpenBackup, onChangePassword, onOpenUsers, onOpenSettings, onLogout }: UserMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
   const panelId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -84,6 +87,12 @@ export function UserMenu({ user, onOpenCards, onOpenTags, onOpenBackup, onChange
             <TagIcon className="w-4 h-4 text-gray-300" aria-hidden="true" />
             Tags
           </button>
+          {onOpenSettings && (
+            <button type="button" data-menu-item onClick={() => select(onOpenSettings)} className={cn(itemClass, "hover:bg-white/5")}>
+              <Settings className="w-4 h-4 text-gray-300" aria-hidden="true" />
+              Configurações
+            </button>
+          )}
           <button type="button" data-menu-item onClick={() => select(onOpenBackup)} className={cn(itemClass, "hover:bg-white/5")}>
             <DatabaseBackup className="w-4 h-4 text-accent" aria-hidden="true" />
             Backup dos dados
@@ -92,10 +101,12 @@ export function UserMenu({ user, onOpenCards, onOpenTags, onOpenBackup, onChange
             <KeyRound className="w-4 h-4 text-accent" aria-hidden="true" />
             Alterar senha
           </button>
-          <button type="button" data-menu-item onClick={() => select(onCreateAccount)} className={cn(itemClass, "hover:bg-white/5")}>
-            <UserPlus className="w-4 h-4 text-emerald-400" aria-hidden="true" />
-            Criar conta
-          </button>
+          {onOpenUsers && (
+            <button type="button" data-menu-item onClick={() => select(onOpenUsers)} className={cn(itemClass, "hover:bg-white/5")}>
+              <UsersIcon className="w-4 h-4 text-emerald-400" aria-hidden="true" />
+              Usuários
+            </button>
+          )}
           <div className="my-1 border-t border-line" />
           <button type="button" data-menu-item onClick={() => select(onLogout)} className={cn(itemClass, "text-rose-300 hover:bg-rose-500/10")}>
             <LogOut className="w-4 h-4" aria-hidden="true" />

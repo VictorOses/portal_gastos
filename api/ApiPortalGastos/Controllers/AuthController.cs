@@ -1,3 +1,4 @@
+using ApiPortalGastos.Application.Abstracoes;
 using ApiPortalGastos.Application.Dtos;
 using ApiPortalGastos.Application.Servicos;
 using ApiPortalGastos.Seguranca;
@@ -11,16 +12,17 @@ namespace ApiPortalGastos.Controllers;
 [ApiController]
 [Route("api/auth")]
 [EnableRateLimiting("auth")]
-public class AuthController(AuthService auth, IWebHostEnvironment ambiente) : ControllerBase
+public class AuthController(
+    AuthService auth, UsuarioAdminService usuariosAdmin, AdministradoresConfig administradores, IWebHostEnvironment ambiente) : ControllerBase
 {
     /// <summary>
-    /// Cria uma conta nova. Só quem já está logado pode criar (não é cadastro público) — a sessão de
+    /// Cria uma conta nova. Só administradores criam (não é cadastro público) — a sessão de
     /// quem está criando não muda; a conta nova entra com login próprio depois, normalmente.
     /// </summary>
     [Authorize]
     [HttpPost("registrar")]
-    public async Task<ActionResult<UsuarioDto>> Registrar(RegistrarRequest request, CancellationToken ct) =>
-        Ok((await auth.RegistrarAsync(request, ct)).Usuario);
+    public async Task<ActionResult<UsuarioAdminDto>> Registrar(RegistrarRequest request, CancellationToken ct) =>
+        Ok(await usuariosAdmin.CriarAsync(User.ObterUsuarioId(), request, ct));
 
     [HttpPost("login")]
     public async Task<ActionResult<SessaoDto>> Login(LoginRequest request, CancellationToken ct) =>
@@ -36,7 +38,7 @@ public class AuthController(AuthService auth, IWebHostEnvironment ambiente) : Co
     [Authorize]
     [HttpGet("eu")]
     public async Task<ActionResult<UsuarioDto>> Eu(CancellationToken ct) =>
-        Ok(await auth.ObterAsync(User.ObterUsuarioId(), ct));
+        Ok(ComAdministrador(await auth.ObterAsync(User.ObterUsuarioId(), ct)));
 
     [Authorize]
     [HttpPatch("senha")]
@@ -49,6 +51,10 @@ public class AuthController(AuthService auth, IWebHostEnvironment ambiente) : Co
     private SessaoDto DefinirCookieEResponder(AuthResponse resposta)
     {
         Response.Cookies.Append(CookieDeAutenticacao.Nome, resposta.Token, CookieDeAutenticacao.Opcoes(ambiente, resposta.ExpiraEm));
-        return new SessaoDto(resposta.ExpiraEm, resposta.Usuario);
+        return new SessaoDto(resposta.ExpiraEm, ComAdministrador(resposta.Usuario));
     }
+
+    // Só informa ao front se mostra o item Usuários; a permissão de verdade é conferida em cada rota de administração
+    private UsuarioDto ComAdministrador(UsuarioDto usuario) =>
+        usuario with { Administrador = administradores.EhAdministrador(usuario.Email, usuario.Administrador) };
 }

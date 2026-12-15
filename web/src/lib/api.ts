@@ -1,4 +1,4 @@
-import { AppState, CaptureKeyStatus, Category, CategoriaGasto, CreditCard, DetectedPurchase, DetectedStatus, Direcao, GastoPorTag, HistoryPoint, Insights, InvoiceAnalysis, InvoiceFile, InvoiceLink, InvoiceLinkInput, MaiorGasto, MesCategoria, MonthChanges, MonthView, Session, Tag, Transaction, TransactionDraft, User } from '../types';
+import { AppState, CaptureKeyStatus, Category, CategoriaGasto, CreditCard, DetectedPurchase, DetectedStatus, Direcao, GastoPorTag, HistoryPoint, Insights, InvoiceAnalysis, InvoiceFile, InvoiceLink, InvoiceLinkInput, MaiorGasto, ManagedUser, MesCategoria, MonthChanges, MonthView, Session, Tag, Transaction, TransactionDraft, User } from '../types';
 import { ApiError, ImportResult } from './apiError';
 import { createMockApi } from './mockApi';
 
@@ -67,7 +67,8 @@ const CATEGORY_FROM_API = Object.fromEntries(
   Object.entries(CATEGORY_TO_API).map(([front, api]) => [api, front]),
 ) as Record<string, Category>;
 
-interface UsuarioDto { id: string; nome: string; email: string }
+interface UsuarioDto { id: string; nome: string; email: string; administrador?: boolean }
+interface UsuarioAdminDto { id: string; nome: string; email: string; administrador: boolean; criadoEm: string }
 interface AuthResponse { expiraEm: string; usuario: UsuarioDto }
 interface CartaoDto { id: string; nome: string; limite: number; diaFechamento: number }
 interface TagDto { id: string; nome: string; ativa: boolean }
@@ -120,7 +121,11 @@ interface InsightsDto {
 
 const toSession = (r: AuthResponse): Session => ({
   expiresAt: r.expiraEm,
-  user: { id: r.usuario.id, name: r.usuario.nome, email: r.usuario.email },
+  user: { id: r.usuario.id, name: r.usuario.nome, email: r.usuario.email, isAdmin: r.usuario.administrador === true },
+});
+
+const toManagedUser = (u: UsuarioAdminDto): ManagedUser => ({
+  id: u.id, name: u.nome, email: u.email, isAdmin: u.administrador, createdAt: u.criadoEm,
 });
 
 const toCard = (c: CartaoDto): CreditCard => ({ id: c.id, name: c.nome, limit: c.limite, closingDay: c.diaFechamento });
@@ -355,11 +360,19 @@ const httpApi = {
   login: async (email: string, senha: string) =>
     toSession(await request<AuthResponse>('POST', '/auth/login', { email, senha })),
 
-  /** Só quem já está logado pode criar conta nova; não muda a sessão de quem está criando. */
-  register: async (nome: string, email: string, senha: string): Promise<User> => {
-    const u = await request<UsuarioDto>('POST', '/auth/registrar', { nome, email, senha });
-    return { id: u.id, name: u.nome, email: u.email };
-  },
+  /** Só administradores criam conta nova (403 para os demais); não muda a sessão de quem está criando. */
+  register: async (nome: string, email: string, senha: string, isAdmin = false): Promise<ManagedUser> =>
+    toManagedUser(await request<UsuarioAdminDto>('POST', '/auth/registrar', { nome, email, senha, administrador: isAdmin })),
+
+  /** Tela Usuários (só administrador): contas cadastradas, sem senhas */
+  listUsers: async () => (await request<UsuarioAdminDto[]>('GET', '/usuarios')).map(toManagedUser),
+
+  /** Gera uma senha temporária aleatória; o texto só vem nesta resposta */
+  resetUserPassword: async (id: string) =>
+    (await request<{ senha: string }>('POST', `/usuarios/${id}/redefinir-senha`)).senha,
+
+  /** Exclui a conta e todos os dados dela. Não há como desfazer. */
+  deleteUser: (id: string) => request<void>('DELETE', `/usuarios/${id}`),
 
   /** Apaga o cookie httpOnly de sessão no servidor. */
   logout: () => request<void>('POST', '/auth/logout'),

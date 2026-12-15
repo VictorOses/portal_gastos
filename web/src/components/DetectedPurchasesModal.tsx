@@ -1,9 +1,9 @@
 import { Bell } from 'lucide-react';
+import { motion } from 'motion/react';
 import { formatCurrency } from '../lib/utils';
 import { useModal } from '../hooks/useModal';
 import { DetectedPurchase } from '../types';
 import { ModalShell } from './ModalShell';
-import { CaptureKeySettings } from './CaptureKeySettings';
 
 interface DetectedPurchasesModalProps {
   isOpen: boolean;
@@ -18,14 +18,20 @@ interface DetectedPurchasesModalProps {
   onInclude: (purchase: DetectedPurchase) => void;
   onDiscard: (purchase: DetectedPurchase) => void;
   onRestore: (purchase: DetectedPurchase) => void;
+  /** Abre as Configurações, onde fica a chave do atalho */
+  onOpenSettings: () => void;
 }
+
+// Arrastar o cartão da compra: distância (px) ou velocidade (px/s) mínimas para valer como gesto
+const SWIPE_DISTANCE = 100;
+const SWIPE_SPEED = 600;
 
 const shortDate = (date: string) => date.split('-').reverse().slice(0, 2).join('/');
 const sum = (list: DetectedPurchase[]) => Math.round(list.reduce((t, p) => t + p.value * 100, 0)) / 100;
 
 /** Compras avisadas pelo atalho do iPhone, aguardando revisão. Só contam no mês depois de incluídas. */
 export function DetectedPurchasesModal({
-  isOpen, onClose, purchases, monthKey, available, hideValues, cardLabel, onInclude, onDiscard, onRestore,
+  isOpen, onClose, purchases, monthKey, available, hideValues, cardLabel, onInclude, onDiscard, onRestore, onOpenSettings,
 }: DetectedPurchasesModalProps) {
   const dialogRef = useModal<HTMLDivElement>(isOpen, onClose);
   const pending = purchases.filter(p => p.status === 'pending');
@@ -64,7 +70,23 @@ export function DetectedPurchasesModal({
 
         <ul className="space-y-2">
           {pending.map(p => (
-            <li key={p.id} className="bg-canvas border border-line rounded-2xl p-3.5 space-y-3">
+            <li key={p.id} className="relative overflow-hidden rounded-2xl">
+              {/* Fundo revelado ao arrastar: direita = incluir, esquerda = ignorar */}
+              <div aria-hidden="true" className="absolute inset-0 flex items-center justify-between px-5 text-sm font-bold">
+                <span className="text-white">✓ Incluir</span>
+                <span className="text-gray-300">Ignorar ✕</span>
+              </div>
+              <motion.div
+                drag="x"
+                dragConstraints={{ left: 0, right: 0 }}
+                dragElastic={0.7}
+                dragSnapToOrigin
+                onDragEnd={(_, info) => {
+                  if (info.offset.x > SWIPE_DISTANCE || info.velocity.x > SWIPE_SPEED) onInclude(p);
+                  else if (info.offset.x < -SWIPE_DISTANCE || info.velocity.x < -SWIPE_SPEED) onDiscard(p);
+                }}
+                className="relative bg-canvas border border-line rounded-2xl p-3.5 space-y-3"
+              >
               <div className="flex items-start gap-3">
                 <div className="min-w-0 flex-1">
                   <p className="font-bold break-words">{p.store}</p>
@@ -72,11 +94,12 @@ export function DetectedPurchasesModal({
                 </div>
                 <p className="font-bold font-display tabular-nums whitespace-nowrap">{mask(p.value)}</p>
               </div>
-              <div className="flex justify-end gap-2">
+              <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
                   onClick={() => onDiscard(p)}
-                  className="min-h-[44px] px-4 rounded-xl border border-line bg-raised text-sm font-bold text-gray-300 hover:text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+                  aria-label={`Ignorar compra em ${p.store}`}
+                  className="min-h-[44px] px-2 -ml-2 rounded-lg text-sm font-bold text-gray-400 underline underline-offset-4 decoration-gray-600 hover:text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
                 >
                   Ignorar
                 </button>
@@ -88,6 +111,7 @@ export function DetectedPurchasesModal({
                   Incluir
                 </button>
               </div>
+              </motion.div>
             </li>
           ))}
         </ul>
@@ -117,10 +141,16 @@ export function DetectedPurchasesModal({
           </section>
         )}
 
-        <section aria-labelledby="detected-key" className="border-t border-line pt-4 space-y-3">
-          <h3 id="detected-key" className="text-sm font-bold font-display">Atalho do iPhone</h3>
-          <CaptureKeySettings />
-        </section>
+        <div className="border-t border-line pt-3 flex items-center gap-2">
+          <p className="flex-1 text-xs text-gray-400">A chave e o passo a passo do atalho do iPhone ficam em Configurações.</p>
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="min-h-[44px] px-3 rounded-xl border border-line bg-raised text-sm font-bold hover:border-zinc-600 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+          >
+            Configurar atalho
+          </button>
+        </div>
       </div>
     </ModalShell>
   );

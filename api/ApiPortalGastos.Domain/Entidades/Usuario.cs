@@ -10,16 +10,20 @@ public class Usuario : EntityBase
     // EF Core
     private Usuario() { }
 
-    public Usuario(string nome, string email, string senhaHash)
+    public Usuario(string nome, string email, string senhaHash, bool administrador = false)
     {
         Nome = ValidarNome(nome);
         Email = NormalizarEmail(email);
         SenhaHash = senhaHash;
+        Administrador = administrador;
     }
 
     public string Nome { get; private set; } = null!;
     public string Email { get; private set; } = null!;
     public string SenhaHash { get; private set; } = null!;
+
+    /// <summary>Pode abrir a tela Usuários. Os e-mails de Admin:Emails também valem como administradores.</summary>
+    public bool Administrador { get; private set; }
 
     public void DefinirSenhaHash(string senhaHash)
     {
