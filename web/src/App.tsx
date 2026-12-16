@@ -491,6 +491,7 @@ function Portal({ session, onLogout }: PortalProps) {
           </div>
         }>
           <DashboardView
+            month={month}
             totals={month.totals}
             history={data.history ?? []}
             insights={data.insights}

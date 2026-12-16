@@ -41,10 +41,13 @@ import { ptBR } from 'date-fns/locale';
 import { cn, formatCurrency } from '../lib/utils';
 import { HistoryPoint, Totals, monthKeyToDate } from '../lib/finance';
 import { api } from '../lib/api';
-import { CategoriaGasto, CreditCard, Insights } from '../types';
+import { CategoriaGasto, CreditCard, Insights, MonthView } from '../types';
 import { CardUsage } from './CardUsage';
+import { ForecastPanel } from './ForecastPanel';
 
 interface DashboardViewProps {
+  /** Mês exibido: a previsão conta a partir dele */
+  month: MonthView;
   totals: Totals;
   history: HistoryPoint[];
   insights: Insights | null;
@@ -254,7 +257,7 @@ function YearlyOverview() {
   );
 }
 
-export default function DashboardView({ totals, history, insights, cards, cardUsage }: DashboardViewProps) {
+export default function DashboardView({ month, totals,history, insights, cards, cardUsage }: DashboardViewProps) {
   const categoryData = CATEGORY_ORDER
     .map(cat => ({
       name: CATEGORY_META[cat].label,
@@ -356,6 +359,8 @@ export default function DashboardView({ totals, history, insights, cards, cardUs
           </div>
         </div>
       )}
+
+      <ForecastPanel month={month} />
 
       {/* Monthly history */}
       <div className={panelClass}>
