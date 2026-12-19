@@ -53,8 +53,13 @@ Convenção deste documento:
 ### Raiz / infraestrutura [Fato]
 - Gerenciador de pacotes: **pnpm** (`pnpm-lock.yaml` na raiz e em `web/`); `concurrently` 9.2.1 na raiz.
 - Docker multi-stage (`api/Dockerfile`): `node:24-slim` (pnpm 9) → `dotnet/sdk:8.0` → `dotnet/aspnet:8.0`.
-- Deploy: **Render** (`render.yaml`) — um serviço Docker único + PostgreSQL 16 gerenciado.
-- **[Não identificado]:** pipeline de CI (não há `.github/` nem equivalente), ESLint, Prettier, `.editorconfig`.
+- Deploy: **VPS própria** (Contabo, Ubuntu 24.04 + Docker + PostgreSQL 16 nativo + Nginx/Certbot), documentado em
+  `docs/deploy-vps.md`. `render.yaml` foi removido — Render não é mais o destino de deploy.
+- **CI/CD:** GitHub Actions (`.github/workflows/ci.yml`) — jobs `api` (dotnet build+test) → `web` (pnpm lint+build) →
+  `docker` (build da imagem) → `deploy` (só em push no `main` com os três anteriores verdes: SSH num usuário Linux
+  restrito que só pode rodar `sudo /usr/local/bin/deploy-portal-gastos`, script com backup prévio, script SQL
+  idempotente, troca de container e rollback automático em falha de health check).
+- ESLint, Prettier, `.editorconfig`: **[Não identificado]**.
 
 ## 3. Arquitetura e estrutura da solução
 
@@ -70,8 +75,9 @@ portal_gastos/
 │   ├── ApiPortalGastos.Tests/    xUnit (banco em memória)
 │   └── sql/001_inicial.sql       Script SQL idempotente equivalente às migrations
 ├── web/                          SPA React + Vite + Tailwind
-├── package.json                  Scripts que orquestram api + web
-└── render.yaml                   Blueprint de deploy
+├── docs/deploy-vps.md             Guia do deploy na VPS (arquitetura, instalação, script de deploy, CI/CD)
+├── .github/workflows/ci.yml       CI (api/web/docker) + CD (deploy via SSH, só no main)
+└── package.json                  Scripts que orquestram api + web
 ```
 
 ### Camadas do backend e dependências entre projetos [Fato — `.csproj`]
@@ -151,7 +157,8 @@ web/src/
 
 ### Erros
 - Exceções de domínio (`Domain/Excecoes`) → HTTP em `Middlewares/TratadorDeExcecoes.cs`:
-  `RegraDeNegocioException` 400, `NaoAutorizadoException` 401, `NaoEncontradoException` 404,
+  `RegraDeNegocioException` 400, `NaoAutorizadoException` 401, `AcessoNegadoException` 403 (autenticado mas sem
+  permissão — ex.: não-administrador chamando rota de admin), `NaoEncontradoException` 404,
   `ConflitoException` 409, `DbUpdateException` 409, demais 500.
 - Respostas como **ProblemDetails**, mensagem para o usuário no campo `detail` (lido por `web/src/lib/api.ts`).
 
@@ -213,6 +220,43 @@ Fonte principal: `api/ApiPortalGastos.Application/Financas/ResolvedorDeMeses.cs`
 - **Resetar mês:** apaga o mês salvo; ele volta a ser derivado.
 - **Histórico:** 1–24 meses; meses iniciais sem movimento são omitidos.
 - **Backup:** importação só em conta vazia, salvo `substituir=true` (409 caso contrário); limite de 10 MB.
+- **Alterar senha:** `PATCH /api/auth/senha` (usuário logado, sobre si mesmo) — exige a senha atual correta,
+  mínimo 8 caracteres na nova e nova ≠ atual. Rate limit `"auth"`. Não invalida o JWT já emitido (sem lista de
+  revogação: a sessão corrente continua válida até expirar).
+- **Administração de usuários** (`UsuarioAdminService`, `Controllers/UsuariosController.cs`): só quem é
+  administrador acessa.
+  - Administrador = campo `Administrador` do usuário **ou** e-mail presente em `Admin__Emails` (config, separado
+    por vírgula/`;`) — `AdministradoresConfig.EhAdministrador`. A config cobre admins "de fábrica" sem precisar
+    de uma migration de dados.
+  - `POST /api/auth/registrar` agora exige **ser administrador** (antes bastava estar logado) e recebe o flag
+    `Administrador` da conta nova.
+  - `GET /api/usuarios`: lista contas (sem senha). `POST /api/usuarios/{id}/redefinir-senha`: gera senha
+    temporária aleatória, devolvida **só na resposta** (nunca fica logada/guardada em texto puro).
+    `DELETE /api/usuarios/{id}`: apaga a conta e todos os dados (cascata); não permite apagar a si mesmo nem
+    outro administrador.
+  - Acesso negado para não-administrador → `AcessoNegadoException` → **403** (nova no `TratadorDeExcecoes`;
+    diferente de `NaoAutorizadoException` → 401, que é "sem sessão válida").
+- **Conferência de fatura** (`FaturaService`, `Financas/Faturas/*`): `POST /api/faturas/analisar` compara uma
+  fatura (CSV Nubank/C6 — total lido do próprio arquivo; PDF Santander; outro PDF por leitura genérica, que exige
+  `totalInformado` quando a soma não bate) com os lançamentos do cartão no mês escolhido **e no anterior**.
+  **Só confere — não grava nada.** Reconhece compras somadas em um lançamento/grupo (consolidado ou parcial, com
+  a diferença). Comparação de nome usa os vínculos salvos (`Apelidos`) e os encontrados na própria conferência.
+- **Apelidos** (`ApelidoService`): vínculo persistente `descricao da fatura → nome usado no app` (+ categoria/tag
+  opcionais, + `ignorar`), um por loja (normaliza removendo acento/número/`*`/`#`), vale para todos os cartões da
+  conta. `GET/PUT /api/apelidos`, `DELETE /api/apelidos/{id}` (não altera lançamentos já lançados). Não entram no
+  backup.
+- **Compras detectadas / captura via iPhone** (`CapturaService`, `ChaveDeCapturaService`,
+  `Financas/Captura/LeitorDeNotificacaoBancaria.cs`):
+  - `POST /api/capturas` — **sem cookie/login**; autenticado só pelo header `X-Chave-Captura`. Pensado pro atalho
+    de notificação do iPhone: recebe o texto bruto da notificação do banco, reconhece se é uma compra conhecida
+    (senão ignora, não guarda lixo) e cria um **aviso** — nunca lança uma transação sozinho. Rate limit dedicado
+    `"captura"` (60/min por IP — mais alto que `"auth"` porque é uma chamada por compra, não por tentativa de
+    login; o limite existe só pra conter abuso de uma chave vazada).
+  - Chave: `GET/POST/DELETE /api/chave-de-captura` — só o **hash SHA-256** fica salvo; o texto da chave só volta
+    na resposta de criação (igual ao padrão de senha temporária).
+  - `GET /api/compras-detectadas`: avisos pendentes + tratados nos últimos 7 dias. O usuário decide manualmente
+    (`.../incluida`, `.../descartada`, `.../pendente` — só muda o status do aviso); o lançamento em si é criado
+    pelo fluxo normal de novo lançamento, não por esse endpoint.
 
 Ao alterar qualquer regra acima, verifique **todos** os pontos de impacto: Domain, `ResolvedorDeMeses`,
 serviços, `web/src/lib/mockApi.ts` (item 8), `web/src/lib/categories.ts`, testes e `api/README.md`.
@@ -225,8 +269,14 @@ serviços, `web/src/lib/mockApi.ts` (item 8), `web/src/lib/categories.ts`, teste
 - O token vai em **cookie httpOnly** `portal_gastos_token` (nunca no corpo da resposta de login); o header
   `Authorization: Bearer` também é aceito (Swagger/scripts). Cookie: dev `Lax` sem `Secure`; demais ambientes
   `SameSite=None; Secure`.
-- Rate limiting `"auth"`: 10 req/min por IP, aplicado no `AuthController` inteiro (inclui `/eu`).
-- Autorização é apenas "autenticado"; **não há papéis/perfis**. O isolamento de dados é feito nos serviços por `UsuarioId`.
+- Rate limiting: `"auth"` (10 req/min por IP, aplicado no `AuthController` inteiro, inclui `/eu`) e
+  `"captura"` (60 req/min por IP, só em `POST /api/capturas` — ver item 6).
+- Autorização é majoritariamente "autenticado", com isolamento de dados por `UsuarioId` nos serviços. **Exceção:**
+  desde a administração de usuários (item 6), existe o papel **administrador** (`AdministradoresConfig` — campo
+  do usuário ou `Admin__Emails`), checado nos serviços/controllers específicos (`UsuariosController`,
+  registro de conta nova), não por um atributo de autorização genérico.
+- `POST /api/capturas` é a única rota autenticada **sem** o cookie de sessão/JWT — usa `X-Chave-Captura` própria
+  (hash SHA-256, ver item 6), pensada para ser chamada por um atalho externo (iPhone), não pelo front.
 - Front e API são servidos na **mesma origem** em produção (Dockerfile copia `web/dist` para `wwwroot`) —
   decisão proposital para evitar bloqueio de cookie de terceiros (Safari/iOS). Não separar sem reavaliar o cookie.
 - Login retorna a mesma mensagem para e-mail inexistente e senha errada (não revelar contas existentes).
@@ -255,6 +305,20 @@ serviços, `web/src/lib/mockApi.ts` (item 8), `web/src/lib/categories.ts`, teste
 - Alias `@/` configurado (`vite.config.ts`/`tsconfig.json`), mas o código usa imports relativos.
 - `vite.config.ts` contém comentário "Do not modify" sobre HMR/`DISABLE_HMR` (herança de template) — não alterar.
 - Fontes carregadas do Google Fonts via `@import` em `src/index.css` (Inter, Outfit, JetBrains Mono).
+- Inputs com `font-size` forçado a 16px em `@media (pointer: coarse)` (`!important`, por cima das classes do
+  Tailwind) — evita o zoom automático do Safari/iPhone ao focar um campo. Não usar `maximum-scale`/
+  `user-scalable=no` no viewport pra "resolver" isso: bloquearia o zoom por pinça (acessibilidade).
+- **Conferência de fatura** (telas novas): `ReconcileView`/`ReconcileUpload`/`ReconcileOverview`/`ReconcileDetail`/
+  `ReconcileEntryCard`/`ReconcileLinkModal`/`ReconcileReviewModal`/`ReconcileLinks` + hook `useReconciliation` +
+  `lib/reconcile.ts`/`reconcileOverview.ts`/`invoiceFile.ts` + `components/reconcileActions.ts`. Só confere/vincula;
+  quem grava lançamento é o fluxo normal (`TransactionForm`).
+- **Compras detectadas**: `DetectedPurchasesModal`, `CaptureKeySettings` (gerar/revogar a chave do atalho do
+  iPhone), hooks `useDetectedPurchases`/`useDetectedMatches`, `lib/detectedMatch.ts`.
+- **Administração de usuários**: `UsersModal.tsx` (só visível/útil para quem é administrador).
+- **Alterar senha**: `ChangePasswordModal.tsx` — inclui medidor de força de senha (feedback visual local, não
+  bloqueia envio; a única validação que bloqueia é o mínimo de 8 caracteres do backend).
+- `ForecastPanel.tsx` + `lib/forecast.ts`: projeção/previsão no Dashboard.
+- `useInactivityLogout.ts`: logout automático por inatividade.
 
 ## 9. Convenções de nomenclatura
 
@@ -275,7 +339,8 @@ serviços, `web/src/lib/mockApi.ts` (item 8), `web/src/lib/categories.ts`, teste
 
 ## 10. Testes e validação
 
-- **Backend [Fato]:** `api/ApiPortalGastos.Tests`, 73 casos (`[Fact]`/`[Theory]`) — `pnpm test` ou
+- **Backend [Fato]:** `api/ApiPortalGastos.Tests`, 215 casos (contagem do `dotnet test`, já expandindo
+  `[Theory]`/`[InlineData]`) — `pnpm test` ou
   `dotnet test api/ApiPortalGastos.sln`. Não exigem PostgreSQL:
   - Testes de serviço: `Ambiente` cria um banco InMemory por teste e `NovoContexto()` simula requisições novas;
     fakes `HasherFalso` e `GeradorDeTokenFalso`.
@@ -318,9 +383,10 @@ Registradas para conhecimento — **não corrigir sem solicitação**.
 
 ## 12. Documentação de referência
 
-- **[Fato]** Não existe `docs/` nem `docs/referencias/` no repositório atualmente. As referências de negócio hoje são:
-  `api/README.md` (rotas, configuração, regras), `README.md` (execução), comentários XML do Domain/Application e os
-  testes (que descrevem o comportamento esperado).
+- **[Fato]** `docs/deploy-vps.md` existe e é a referência de infraestrutura/deploy (não de regra de negócio).
+  Não existe `docs/referencias/` no repositório. As referências de negócio hoje são: `api/README.md` (rotas,
+  configuração, regras), `README.md` (execução), comentários XML do Domain/Application e os testes (que
+  descrevem o comportamento esperado).
 - Se `docs/referencias/` for criado (PDFs, Word, Excel, formulários, materiais de setores):
   1. Antes de implementar ou alterar regra de negócio, procurar ali documentos relacionados ao tema e lê-los.
   2. Citar no plano qual documento embasa a regra e apontar divergências entre documento e código, **sem decidir
@@ -336,10 +402,12 @@ Registradas para conhecimento — **não corrigir sem solicitação**.
 - **Comandos úteis (raiz):** `pnpm dev` (API :5117 + web :3000), `pnpm dev:demo` (API InMemory),
   `pnpm dev:mock` (só front), `pnpm build`, `pnpm lint`, `pnpm test`. Swagger: `http://localhost:5117/swagger` (só dev).
 - O proxy do Vite repassa `/api` para `API_URL` ou `http://localhost:5117`.
-- `/api/info` é público e é o health check do Render; não proteger com `[Authorize]`.
+- `/api/info` é público e é usado como health check (script de deploy da VPS, ver `docs/deploy-vps.md`); não
+  proteger com `[Authorize]`.
 - Pipeline de `Program.cs`: `MapControllers` vem antes de `UseStaticFiles`/`MapFallbackToFile`; manter rotas de API
   sob `/api` para não colidir com o fallback da SPA.
-- Em produção há `UseForwardedHeaders` com `KnownNetworks/KnownProxies` limpos (proxy do Render) + HSTS + HTTPS redirect.
+- Em produção há `UseForwardedHeaders` com `KnownNetworks/KnownProxies` limpos (proxy reverso Nginx na própria
+  VPS, ver `docs/deploy-vps.md`) + HSTS + HTTPS redirect.
 - Novo serviço: registrar em `IoC/DependencyInjection.cs → AddApplication` (Scoped).
 - Nova entidade: `EntityBase` + construtor privado `// EF Core` + configuração em `Configuracoes.cs` com
   `ValueGeneratedNever()` + `DbSet` em `IAppDbContext` **e** `AppDbContext` + migration (somente com autorização).

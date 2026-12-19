@@ -58,6 +58,87 @@ public class LeitorDeNotificacaoBancariaTests
     [InlineData(null)]
     public void Texto_que_nao_e_compra_conhecida_nao_e_lido(string? texto) =>
         Assert.Null(LeitorDeNotificacaoBancaria.Ler(texto));
+
+    [Fact]
+    public void Le_compra_do_c6_com_loja_de_duas_colunas()
+    {
+        var compra = LeitorDeNotificacaoBancaria.Ler(
+            "Compra aprovada no cartão final 2861, de R$ 8,47, em PAES E DOCES SAO PEDRO    Sao Paulo    BRA, em 19/12/2026, às 10:32.");
+
+        Assert.NotNull(compra);
+        Assert.Equal("PAES E DOCES SAO PEDRO", compra.Loja);
+        Assert.Equal(8.47m, compra.Valor);
+        Assert.Equal(new DateOnly(2026, 12, 19), compra.Data);
+        Assert.Equal(new TimeOnly(10, 32), compra.Hora);
+        Assert.Equal("2861", compra.FinalDoCartao);
+    }
+
+    [Fact]
+    public void Le_compra_do_c6_com_loja_de_duas_colunas_e_valor_mais_alto()
+    {
+        var compra = LeitorDeNotificacaoBancaria.Ler(
+            "Compra aprovada no cartão final 2861, de R$ 40,80, em MINI MERC MONTE ALVERN SAO PAULO    BRA, em 19/12/2026, às 10:23.");
+
+        Assert.NotNull(compra);
+        Assert.Equal("MINI MERC MONTE ALVERN SAO PAULO", compra.Loja);
+        Assert.Equal(40.80m, compra.Valor);
+        Assert.Equal(new DateOnly(2026, 12, 19), compra.Data);
+        Assert.Equal(new TimeOnly(10, 23), compra.Hora);
+        Assert.Equal("2861", compra.FinalDoCartao);
+    }
+
+    [Fact]
+    public void Le_compra_do_c6_com_loja_de_nome_curto()
+    {
+        var compra = LeitorDeNotificacaoBancaria.Ler(
+            "Compra aprovada no cartão final 2861, de R$ 74,30, em 99                SAO PAULO    BRA, em 18/12/2026, às 23:57.");
+
+        Assert.NotNull(compra);
+        Assert.Equal("99", compra.Loja);
+        Assert.Equal(74.30m, compra.Valor);
+        Assert.Equal(new DateOnly(2026, 12, 18), compra.Data);
+        Assert.Equal(new TimeOnly(23, 57), compra.Hora);
+        Assert.Equal("2861", compra.FinalDoCartao);
+    }
+
+    [Theory]
+    [InlineData("Seu código de verificação é 123456. Não compartilhe.")]
+    [InlineData("Seu saldo disponível é R$ 1.000,00.")]
+    [InlineData("Aproveite: parcelamos sua fatura em até 12x!")]
+    public void Texto_que_nao_e_compra_do_c6_tambem_nao_e_lido(string texto) =>
+        Assert.Null(LeitorDeNotificacaoBancaria.Ler(texto));
+
+    [Fact]
+    public void Reconhece_banco_novo_com_redacao_diferente_sem_regex_especifico()
+    {
+        // Banco fictício, formato que não é nem Nubank nem C6: prova que a extração é genérica.
+        var compra = LeitorDeNotificacaoBancaria.Ler(
+            "Aviso: compra aprovada de R$ 25,00 em FARMACIA TESTE, cartão final 9999, 20/12/2026 10:00.");
+
+        Assert.NotNull(compra);
+        Assert.Equal("FARMACIA TESTE", compra.Loja);
+        Assert.Equal(25.00m, compra.Valor);
+        Assert.Equal(new DateOnly(2026, 12, 20), compra.Data);
+        Assert.Equal(new TimeOnly(10, 0), compra.Hora);
+        Assert.Equal("9999", compra.FinalDoCartao);
+    }
+
+    [Fact]
+    public void Texto_maior_que_o_limite_nao_e_lido()
+    {
+        var textoGrande = new string('a', 2001);
+
+        Assert.Null(LeitorDeNotificacaoBancaria.Ler(textoGrande));
+    }
+
+    [Fact]
+    public void Valor_acima_do_limite_nao_e_lido()
+    {
+        var compra = LeitorDeNotificacaoBancaria.Ler(
+            "Compra aprovada no cartão final 2861, de R$ 1.500.000,00, em LOJA TESTE    SAO PAULO    BRA, em 19/12/2026, às 10:32.");
+
+        Assert.Null(compra);
+    }
 }
 
 /// <summary>Avisos de compra e chave do atalho. Dados fictícios.</summary>

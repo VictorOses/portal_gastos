@@ -7,19 +7,44 @@ namespace ApiPortalGastos.Application.Financas.Captura;
 public sealed record CompraLida(string Loja, decimal Valor, DateOnly Data, TimeOnly Hora, string FinalDoCartao);
 
 /// <summary>
-/// Lê a frase que o banco envia ao aprovar uma compra, por exemplo:
-/// "Sua compra no cartão final 1234 no valor de R$ 9,99, dia 15/12/2026 às 13:24, em LOJA EXEMPLO   SAO PAULO   BRA, foi aprovada."
-/// Qualquer outro texto (saldo, código, alerta) não é reconhecido e é descartado sem ser guardado.
+/// Lê a frase que o banco envia ao aprovar uma compra. Em vez de um regex por banco (frase inteira),
+/// extrai cada elemento essencial (final do cartão, valor, data, hora, loja) de forma independente, com
+/// uma regex pequena e focada por elemento — assim reconhece notificações de bancos novos sem mudar código,
+/// desde que contenham os mesmos elementos e indiquem que é uma compra aprovada.
+/// Exemplos reconhecidos:
+/// Nubank: "Sua compra no cartão final 1234 no valor de R$ 9,99, dia 15/12/2026 às 13:24, em LOJA EXEMPLO   SAO PAULO   BRA, foi aprovada."
+/// C6 Bank: "Compra aprovada no cartão final 1234, de R$ 9,99, em LOJA EXEMPLO   SAO PAULO   BRA, em 15/12/2026, às 13:24."
+/// Qualquer outro texto (saldo, código, alerta, propaganda) não é reconhecido e é descartado sem ser guardado.
 /// </summary>
 public static partial class LeitorDeNotificacaoBancaria
 {
     private const int TextoMaximo = 2000;
     private const decimal ValorMaximo = 1_000_000m;
 
-    [GeneratedRegex(
-        @"compra\s+no\s+cart[ãa]o\s+final\s+(?<final>\d{4})\s+no\s+valor\s+de\s+R\$\s*(?<valor>\d{1,3}(?:\.\d{3})+,\d{2}|\d+,\d{2}),\s*dia\s+(?<data>\d{2}/\d{2}/\d{4})\s+[àa]s\s+(?<hora>\d{1,2}:\d{2}),\s*em\s+(?<loja>.+?)\s*,?\s*foi\s+aprovada",
-        RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant)]
-    private static partial Regex Compra();
+    // Exige que o texto fale de "compra" e, em algum ponto depois, de "aprovad[a/o]" — descarta saldo,
+    // código de verificação, propaganda, fatura fechada etc.
+    [GeneratedRegex(@"\bcompra\b.*?\baprovad", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant)]
+    private static partial Regex IndicaCompraAprovada();
+
+    [GeneratedRegex(@"cart[ãa]o\s+final\s+(?<final>\d{4})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex FinalDoCartaoRegex();
+
+    [GeneratedRegex(@"R\$\s*(?<valor>\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ValorRegex();
+
+    [GeneratedRegex(@"\d{2}/\d{2}/\d{4}", RegexOptions.CultureInvariant)]
+    private static partial Regex DataRegex();
+
+    [GeneratedRegex(@"\d{1,2}:\d{2}", RegexOptions.CultureInvariant)]
+    private static partial Regex HoraRegex();
+
+    // Candidatos a loja: tudo que vem depois de "em " até a próxima vírgula, ponto ou fim de string.
+    [GeneratedRegex(@"\bem\s+(?<loja>.+?)(?=,|\.|$)", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant)]
+    private static partial Regex CandidatoLojaRegex();
+
+    // Um candidato que começa com data (ex.: "em 19/12/2026") não é loja.
+    [GeneratedRegex(@"^\s*\d{2}/\d{2}/\d{4}", RegexOptions.CultureInvariant)]
+    private static partial Regex ComecaComDataRegex();
 
     [GeneratedRegex(@"\s{2,}")]
     private static partial Regex DoisOuMaisEspacos();
@@ -33,17 +58,44 @@ public static partial class LeitorDeNotificacaoBancaria
     public static CompraLida? Ler(string? texto)
     {
         if (string.IsNullOrWhiteSpace(texto) || texto.Length > TextoMaximo) return null;
+        if (!IndicaCompraAprovada().IsMatch(texto)) return null;
 
-        var m = Compra().Match(texto);
-        if (!m.Success) return null;
+        var mFinal = FinalDoCartaoRegex().Match(texto);
+        if (!mFinal.Success) return null;
 
-        var valorTexto = m.Groups["valor"].Value.Replace(".", "").Replace(",", ".");
+        var mValor = ValorRegex().Match(texto);
+        if (!mValor.Success) return null;
+
+        var mData = DataRegex().Match(texto);
+        if (!mData.Success) return null;
+
+        var mHora = HoraRegex().Match(texto);
+        if (!mHora.Success) return null;
+
+        var lojaBruta = ExtrairCandidatoLoja(texto);
+        if (lojaBruta is null) return null;
+
+        var valorTexto = mValor.Groups["valor"].Value.Replace(".", "").Replace(",", ".");
         if (!decimal.TryParse(valorTexto, NumberStyles.Number, CultureInfo.InvariantCulture, out var valor) || valor <= 0 || valor > ValorMaximo) return null;
-        if (!DateOnly.TryParseExact(m.Groups["data"].Value, "dd/MM/yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var data)) return null;
-        if (!TimeOnly.TryParseExact(m.Groups["hora"].Value, ["H:mm", "HH:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var hora)) return null;
+        if (!DateOnly.TryParseExact(mData.Value, "dd/MM/yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var data)) return null;
+        if (!TimeOnly.TryParseExact(mHora.Value, ["H:mm", "HH:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var hora)) return null;
 
-        var loja = ExtrairLoja(m.Groups["loja"].Value);
-        return loja.Length == 0 ? null : new CompraLida(loja, valor, data, hora, m.Groups["final"].Value);
+        var loja = ExtrairLoja(lojaBruta);
+        return loja.Length == 0 ? null : new CompraLida(loja, valor, data, hora, mFinal.Groups["final"].Value);
+    }
+
+    /// <summary>
+    /// Escolhe, entre as ocorrências de "em ...", a primeira que não é seguida imediatamente por uma data
+    /// (ex.: em "... em LOJA ..., em 19/12/2026, às 10:32." o segundo "em" introduz a data, não a loja).
+    /// </summary>
+    private static string? ExtrairCandidatoLoja(string texto)
+    {
+        foreach (Match candidato in CandidatoLojaRegex().Matches(texto))
+        {
+            var valor = candidato.Groups["loja"].Value;
+            if (!ComecaComDataRegex().IsMatch(valor)) return valor;
+        }
+        return null;
     }
 
     /// <summary>
