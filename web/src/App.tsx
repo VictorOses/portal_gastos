@@ -26,6 +26,7 @@ import { useLocalStorageState } from './hooks/useLocalStorageState';
 import { registerActivity, useInactivityLogout } from './hooks/useInactivityLogout';
 import { usePortalData } from './hooks/usePortalData';
 import { useDetectedPurchases } from './hooks/useDetectedPurchases';
+import { carregarEstadoPush, EstadoPush } from './lib/push';
 import { AppState, Category, CreditCard, DetectedPurchase, InvoiceLink, Session, Transaction, TransactionDraft } from './types';
 
 // Components
@@ -162,6 +163,12 @@ function Portal({ session, onLogout }: PortalProps) {
 
   // Compras avisadas pelo atalho do iPhone (sem API não há aviso: no modo offline o sino nem aparece)
   const detected = useDetectedPurchases(!isMockApi);
+  // Estado das notificações push, só para o indicador do sino (o toggle fica em Configurações)
+  const [pushEstado, setPushEstado] = useState<EstadoPush | null>(null);
+  useEffect(() => {
+    if (isMockApi) return;
+    carregarEstadoPush().then(setPushEstado);
+  }, []);
   const [isDetectedOpen, setIsDetectedOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [including, setIncluding] = useState<{ purchase: DetectedPurchase; link?: InvoiceLink } | null>(null);
@@ -750,7 +757,7 @@ function Portal({ session, onLogout }: PortalProps) {
             <button
               type="button"
               onClick={openDetected}
-              aria-label={detected.pendingCount > 0 ? `Compras detectadas: ${detected.pendingCount} para revisar` : 'Compras detectadas'}
+              aria-label={`${detected.pendingCount > 0 ? `Compras detectadas: ${detected.pendingCount} para revisar` : 'Compras detectadas'}${pushEstado?.inscrito ? ', notificações ativadas' : ''}`}
               className={cn(
                 "relative w-11 h-11 flex items-center justify-center rounded-xl border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70",
                 detected.pendingCount > 0
@@ -766,6 +773,12 @@ function Portal({ session, onLogout }: PortalProps) {
                 >
                   {detected.pendingCount}
                 </span>
+              )}
+              {pushEstado?.inscrito && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-canvas"
+                />
               )}
             </button>
           )}
@@ -883,7 +896,14 @@ function Portal({ session, onLogout }: PortalProps) {
         }}
       />
 
-      <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />
+      <SettingsModal
+        isOpen={isSettingsOpen}
+        onClose={() => {
+          setIsSettingsOpen(false);
+          // Atualiza a bolinha do sino com o estado real após ativar/desativar em Configurações
+          carregarEstadoPush().then(setPushEstado);
+        }}
+      />
 
       <LinkTransactionModal
         isOpen={linking !== null}

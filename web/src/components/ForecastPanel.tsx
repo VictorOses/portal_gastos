@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CalendarRange } from 'lucide-react';
+import { CalendarRange, ChevronRight } from 'lucide-react';
 import { addMonths, format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { api } from '../lib/api';
@@ -66,7 +66,7 @@ export function ForecastPanel({ month }: { month: MonthView }) {
   const visible = (months ?? []).slice(0, range);
   const current = visible[Math.min(selected, visible.length - 1)];
   const currentIndex = current ? visible.indexOf(current) : 0;
-  const max = Math.max(1, ...visible.map((m, i) => m.total + extraOf(i)));
+  const max = Math.max(1, ...visible.map((m, i) => m.total + extraOf(i)), ...visible.map(m => m.salary));
   const isEmpty = visible.every((m, i) => m.total + extraOf(i) === 0);
 
   // Parcelamentos que acabam no período (inclui os que terminam no próprio mês exibido)
@@ -121,9 +121,20 @@ export function ForecastPanel({ month }: { month: MonthView }) {
             </p>
           )}
 
+          <p className="flex flex-wrap gap-x-4 gap-y-1 pb-2 text-xs text-gray-400">
+            <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-accent-solid" aria-hidden="true" />Recorrente</span>
+            <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-accent" aria-hidden="true" />Parcelas</span>
+            <span className="flex items-center gap-1.5"><span className="w-3 border-t-2 border-dashed border-orange-400" aria-hidden="true" />Salário (referência)</span>
+            {simulated > 0 && (
+              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: SIMULATION_FILL }} aria-hidden="true" />Simulação</span>
+            )}
+          </p>
+
           <ul>
             {visible.map((m, i) => {
               const extra = extraOf(i);
+              const recurringCents = sumCents(m.recurring.map(item => item.value));
+              const installmentsCents = sumCents(m.installments.map(item => item.value));
               return (
                 <li key={m.monthKey}>
                   <button
@@ -132,29 +143,33 @@ export function ForecastPanel({ month }: { month: MonthView }) {
                     aria-pressed={i === currentIndex}
                     aria-label={`${monthName(m.monthKey, 'MMMM yyyy')}: ${formatCurrency(sumCents([m.total, extra]))}`}
                     className={cn(
-                      "w-full min-h-[44px] flex items-center gap-2 px-2 rounded-xl text-left transition-colors",
+                      "w-full min-h-[44px] flex items-center gap-2 pr-2 border-l-2 rounded-xl text-left transition-colors",
                       focusClass,
-                      i === currentIndex ? "bg-raised" : "hover:bg-white/5",
+                      i === currentIndex ? "bg-raised border-accent pl-2" : "border-transparent pl-2 hover:bg-white/5",
                     )}
                   >
                     <span className="w-12 shrink-0 text-xs font-semibold text-gray-300 capitalize">{monthName(m.monthKey, 'MMM/yy')}</span>
-                    <span className="flex-1 min-w-0 flex gap-0.5 h-4" aria-hidden="true">
-                      <span className="h-full rounded-r bg-accent-solid" style={{ width: `${(m.total / max) * 100}%` }} />
-                      {extra > 0 && <span className="h-full rounded-r" style={{ width: `${(extra / max) * 100}%`, background: SIMULATION_FILL }} />}
+                    <span className="relative flex-1 min-w-0 flex h-4 rounded overflow-hidden bg-canvas" aria-hidden="true">
+                      <span className="h-full bg-accent-solid" style={{ width: `${(recurringCents / max) * 100}%` }} />
+                      <span className="h-full bg-accent" style={{ width: `${(installmentsCents / max) * 100}%` }} />
+                      {extra > 0 && <span className="h-full" style={{ width: `${(extra / max) * 100}%`, background: SIMULATION_FILL }} />}
+                      {m.salary > 0 && (
+                        <span
+                          className="absolute top-0 bottom-0 w-0 border-l-2 border-dashed border-orange-400 -translate-x-px"
+                          style={{ left: `${(m.salary / max) * 100}%` }}
+                        />
+                      )}
                     </span>
                     <span className="shrink-0 text-xs font-bold tabular-nums">{formatCurrency(sumCents([m.total, extra]))}</span>
+                    <ChevronRight
+                      className={cn("w-3.5 h-3.5 shrink-0 text-accent-soft transition-opacity", i === currentIndex ? "opacity-100" : "opacity-0")}
+                      aria-hidden="true"
+                    />
                   </button>
                 </li>
               );
             })}
           </ul>
-
-          {simulated > 0 && (
-            <p className="flex gap-4 mt-2 text-xs text-gray-400">
-              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-accent-solid" />Comprometido</span>
-              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: SIMULATION_FILL }} />Simulação</span>
-            </p>
-          )}
 
           <div className="mt-4" aria-live="polite">
             <h4 className="text-sm font-bold font-display mb-1 first-letter:uppercase">

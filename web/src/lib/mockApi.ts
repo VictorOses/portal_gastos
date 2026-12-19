@@ -749,6 +749,11 @@ export function createMockApi(getToken: () => string | null, onUnauthorized: () 
     },
     revokeCaptureKey: async () => {},
 
+    // Web Push depende do servidor de verdade: no modo offline ele aparece como "indisponível"
+    getPushPublicKey: async () => ({ chavePublica: null }),
+    subscribePush: async () => {},
+    unsubscribePush: async () => {},
+
     getCards: () => withUser(data =>
       data.cards.filter(c => c.active).sort((a, b) => a.createdAt - b.createdAt).map(publicCard)),
 

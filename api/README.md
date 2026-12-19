@@ -66,6 +66,8 @@ dotnet test
 | `Jwt:Chave` | `appsettings.Development.json` (só dev) | **Em produção**, defina por variável de ambiente (`Jwt__Chave`), com 32+ caracteres aleatórios |
 | `Jwt:ExpiracaoHoras` | `appsettings.json` | Padrão: 24 h |
 | `Cors:Origens` | `appsettings.json` | Origens do front que podem chamar a API diretamente |
+| `Push:ChavePublica` / `Push:ChavePrivada` | user-secrets / variável de ambiente (dev: `appsettings.Development.json`) | Par VAPID para notificação Web Push (ex.: aviso de compra detectada). Gere com `WebPush.VapidHelper.GenerateVapidKeys()`; nunca reaproveite a chave de dev em produção. Sem configurar, o envio é desligado (best-effort, não quebra a captura) |
+| `Push:Assunto` | user-secrets / variável de ambiente (opcional) | Identifica o remetente perante o serviço de push do navegador (protocolo VAPID, ex.: `mailto:contato@seudominio.com`); não envia e-mail. Opcional — sem configurar, usa um valor padrão |
 
 ## Deploy (Render)
 
@@ -133,6 +135,9 @@ por IP, 429 ao estourar).
 | GET / POST / DELETE | `/api/chave-de-captura` | Situação da chave ativa (nunca o texto), gerar uma nova (revoga a anterior; o texto só vem nessa resposta) e revogar. Só o hash SHA-256 fica no banco |
 | GET | `/api/backup` | Exporta tudo (mesmo formato do backup do front) |
 | POST | `/api/backup?substituir=false` | Importa um backup (409 se a conta já tiver dados e `substituir` for false) |
+| GET | `/api/push/chave-publica` | **Sem sessão.** Chave pública VAPID para o front assinar a inscrição (`{ chavePublica }`, `null` se o servidor não tiver push configurado) |
+| POST | `/api/push/inscricao` | Cria/atualiza a inscrição Web Push deste navegador (`endpoint`, `chaveP256dh`, `chaveAuth`); idempotente |
+| DELETE | `/api/push/inscricao?endpoint=...` | Remove a inscrição deste navegador, se existir |
 
 ## Regras de negócio
 

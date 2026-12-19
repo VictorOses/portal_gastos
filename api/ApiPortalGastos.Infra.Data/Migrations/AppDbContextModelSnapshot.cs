@@ -202,6 +202,42 @@ namespace ApiPortalGastos.Infra.Data.Migrations
                     b.ToTable("compras_detectadas", (string)null);
                 });
 
+            modelBuilder.Entity("ApiPortalGastos.Domain.Entidades.InscricaoPush", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ChaveAuth")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("ChaveP256dh")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Endpoint")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Endpoint")
+                        .IsUnique();
+
+                    b.HasIndex("UsuarioId");
+
+                    b.ToTable("inscricoes_push", (string)null);
+                });
+
             modelBuilder.Entity("ApiPortalGastos.Domain.Entidades.ItemLancamento", b =>
                 {
                     b.Property<Guid>("Id")
@@ -434,6 +470,15 @@ namespace ApiPortalGastos.Infra.Data.Migrations
                 });
 
             modelBuilder.Entity("ApiPortalGastos.Domain.Entidades.CompraDetectada", b =>
+                {
+                    b.HasOne("ApiPortalGastos.Domain.Entidades.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ApiPortalGastos.Domain.Entidades.InscricaoPush", b =>
                 {
                     b.HasOne("ApiPortalGastos.Domain.Entidades.Usuario", null)
                         .WithMany()

@@ -1,3 +1,4 @@
+using System.Globalization;
 using ApiPortalGastos.Application.Abstracoes;
 using ApiPortalGastos.Application.Dtos;
 using ApiPortalGastos.Application.Financas.Captura;
@@ -9,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 namespace ApiPortalGastos.Application.Servicos;
 
 /// <summary>Avisos de compra enviados pelo atalho do iPhone e a revisão deles pelo usuário.</summary>
-public class CapturaService(IAppDbContext db)
+public class CapturaService(IAppDbContext db, PushService pushService)
 {
     /// <summary>Quanto tempo as compras já tratadas continuam na lista (as pendentes ficam até serem tratadas).</summary>
     private static readonly TimeSpan TratadasVisiveisPor = TimeSpan.FromDays(7);
@@ -50,6 +51,8 @@ public class CapturaService(IAppDbContext db)
             return new CapturaResultadoDto(EstadoDaCaptura.Duplicada);
         }
 
+        var valorFormatado = lida.Valor.ToString("N2", CultureInfo.GetCultureInfo("pt-BR"));
+        await pushService.EnviarAsync(usuarioId, "Compra detectada", $"{lida.Loja} — R$ {valorFormatado}", ct);
         return new CapturaResultadoDto(EstadoDaCaptura.Registrada);
     }
 

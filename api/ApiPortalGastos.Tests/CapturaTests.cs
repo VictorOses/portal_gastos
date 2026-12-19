@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using ApiPortalGastos.Application.Abstracoes;
 using ApiPortalGastos.Application.Dtos;
 using ApiPortalGastos.Application.Financas.Captura;
 using ApiPortalGastos.Application.Servicos;
@@ -7,6 +8,7 @@ using ApiPortalGastos.Domain.Entidades;
 using ApiPortalGastos.Domain.Entidades.Enum;
 using ApiPortalGastos.Domain.Excecoes;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ApiPortalGastos.Tests;
 
@@ -150,8 +152,12 @@ public class CapturaServiceTests
     private readonly Ambiente _amb = new();
     private readonly CancellationToken _ct = CancellationToken.None;
 
-    private CapturaService Capturas() => new(_amb.NovoContexto());
+    private CapturaService Capturas() => new(_amb.NovoContexto(), PushSemConfiguracao());
     private ChaveDeCapturaService Chaves() => new(_amb.NovoContexto());
+
+    // Sem Push:ChavePublica/Push:ChavePrivada configuradas: o envio vira no-op (não deve quebrar a captura).
+    private PushService PushSemConfiguracao() =>
+        new(_amb.NovoContexto(), new PushConfig(null, null), NullLogger<PushService>.Instance);
 
     private async Task<string> NovaChaveAsync() => (await Chaves().GerarAsync(_amb.UsuarioId, _ct)).Chave;
 

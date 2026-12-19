@@ -149,6 +149,21 @@ public class ChaveDeCapturaConfiguracao : IEntityTypeConfiguration<ChaveDeCaptur
     }
 }
 
+public class InscricaoPushConfiguracao : IEntityTypeConfiguration<InscricaoPush>
+{
+    public void Configure(EntityTypeBuilder<InscricaoPush> builder)
+    {
+        builder.ToTable("inscricoes_push");
+        builder.HasKey(i => i.Id);
+        builder.Property(i => i.Id).ValueGeneratedNever();
+        builder.Property(i => i.Endpoint).HasMaxLength(InscricaoPush.EndpointTamanhoMaximo).IsRequired();
+        builder.Property(i => i.ChaveP256dh).HasMaxLength(InscricaoPush.ChaveTamanhoMaximo).IsRequired();
+        builder.Property(i => i.ChaveAuth).HasMaxLength(InscricaoPush.ChaveTamanhoMaximo).IsRequired();
+        builder.HasOne<Usuario>().WithMany().HasForeignKey(i => i.UsuarioId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(i => i.Endpoint).IsUnique();
+    }
+}
+
 public class CategoriaOcultaConfiguracao : IEntityTypeConfiguration<CategoriaOculta>
 {
     public void Configure(EntityTypeBuilder<CategoriaOculta> builder)

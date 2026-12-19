@@ -359,3 +359,45 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261219221634_AdicionaInscricaoPush') THEN
+    CREATE TABLE inscricoes_push (
+        "Id" uuid NOT NULL,
+        "UsuarioId" uuid NOT NULL,
+        "Endpoint" character varying(500) NOT NULL,
+        "ChaveP256dh" character varying(255) NOT NULL,
+        "ChaveAuth" character varying(255) NOT NULL,
+        "CriadoEm" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_inscricoes_push" PRIMARY KEY ("Id"),
+        CONSTRAINT "FK_inscricoes_push_usuarios_UsuarioId" FOREIGN KEY ("UsuarioId") REFERENCES usuarios ("Id") ON DELETE CASCADE
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261219221634_AdicionaInscricaoPush') THEN
+    CREATE UNIQUE INDEX "IX_inscricoes_push_Endpoint" ON inscricoes_push ("Endpoint");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261219221634_AdicionaInscricaoPush') THEN
+    CREATE INDEX "IX_inscricoes_push_UsuarioId" ON inscricoes_push ("UsuarioId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261219221634_AdicionaInscricaoPush') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261219221634_AdicionaInscricaoPush', '8.0.32');
+    END IF;
+END $EF$;
+COMMIT;
+

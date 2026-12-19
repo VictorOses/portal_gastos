@@ -15,6 +15,8 @@ export interface ForecastMonth {
   recurring: CommittedItem[];
   installments: CommittedItem[];
   total: number;
+  /** Salário do mês (referência visual na barra; não entra no cálculo do forecast) */
+  salary: number;
 }
 
 const isInstallment = (t: Transaction) => (t.totalInstallments ?? 1) > 1;
@@ -46,6 +48,7 @@ export function toForecastMonth(month: MonthView): ForecastMonth {
     recurring,
     installments,
     total: sumCents([...recurring, ...installments].map(i => i.value)),
+    salary: month.salary,
   };
 }
 

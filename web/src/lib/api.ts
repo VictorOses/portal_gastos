@@ -418,6 +418,16 @@ const httpApi = {
 
   revokeCaptureKey: () => request<void>('DELETE', '/chave-de-captura'),
 
+  /** Chave pública VAPID para a inscrição do navegador; chavePublica = null quando o servidor não tem push configurado */
+  getPushPublicKey: () => request<{ chavePublica: string | null }>('GET', '/push/chave-publica'),
+
+  /** Registra a inscrição deste aparelho para receber o aviso de compra detectada */
+  subscribePush: (inscricao: { endpoint: string; chaveP256dh: string; chaveAuth: string }) =>
+    request<void>('POST', '/push/inscricao', inscricao),
+
+  unsubscribePush: (endpoint: string) =>
+    request<void>('DELETE', `/push/inscricao?endpoint=${encodeURIComponent(endpoint)}`),
+
   getCards: async () => (await request<CartaoDto[]>('GET', '/cartoes')).map(toCard),
 
   createCard: async (card: Omit<CreditCard, 'id'>) =>

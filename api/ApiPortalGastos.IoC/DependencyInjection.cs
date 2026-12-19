@@ -32,6 +32,10 @@ public static class DependencyInjection
         services.AddSingleton<IExtratorDePdf, ExtratorDePdfPig>();
         // E-mails administradores de partida (Admin__Emails no ambiente). Sem lista, só quem tem o campo no banco.
         services.AddSingleton(new AdministradoresConfig(configuration["Admin:Emails"]));
+        // Chaves VAPID do Web Push (Push__ChavePublica/Push__ChavePrivada). Sem configuração, o envio vira no-op.
+        // Push__Assunto é opcional (valor padrão em PushConfig quando ausente).
+        services.AddSingleton(new PushConfig(
+            configuration["Push:ChavePublica"], configuration["Push:ChavePrivada"], configuration["Push:Assunto"]));
 
         return services;
     }
@@ -52,6 +56,7 @@ public static class DependencyInjection
         services.AddScoped<CapturaService>();
         services.AddScoped<ChaveDeCapturaService>();
         services.AddScoped<UsuarioAdminService>();
+        services.AddScoped<PushService>();
 
         return services;
     }
