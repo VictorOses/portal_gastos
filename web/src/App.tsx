@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState, useEffect, useMemo, lazy, Suspense } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from 'react';
 import {
   Bell,
   Wallet,
@@ -55,8 +55,9 @@ import { UserMenu } from './components/UserMenu';
 import { SectionsModal } from './components/SectionsModal';
 import { SortableItem } from './components/SortableItem';
 import { CurrencyInput } from './components/CurrencyInput';
-import { Reorder, AnimatePresence, motion } from 'motion/react';
+import { Reorder, AnimatePresence, motion, type PanInfo } from 'motion/react';
 import { Toaster, toast } from 'sonner';
+import { SwipeHint } from './components/SwipeHint';
 
 // Charts (recharts) are only downloaded when the dashboard is opened
 const DashboardView = lazy(() => import('./components/DashboardView'));
@@ -68,6 +69,12 @@ const OPEN_SECTIONS_KEY = 'portal_gastos_secoes_abertas';
 const HIDE_VALUES_KEY = 'portal_gastos_ocultar_valores';
 const SECTION_ORDER_KEY = 'portal_gastos_ordem_secoes';
 const CARD_BY_LAST4_KEY = 'portal_gastos_cartao_por_final';
+const SWIPE_HINT_KEY = 'portal_gastos_dica_swipe_vista';
+// Trocar de mês arrastando: distância (px) ou velocidade (px/s) mínimas (mesmo critério do cartão de compra detectada)
+const SWIPE_DISTANCE = 100;
+const SWIPE_SPEED = 600;
+// Elementos onde arrastar seleciona texto ou move controle: o gesto de troca de mês é ignorado neles
+const SWIPE_IGNORE_SELECTOR = 'input, textarea, select, [contenteditable="true"], [role="slider"], [data-no-swipe]';
 
 /** Nomes de loja vêm em maiúsculas do banco; como sugestão de descrição ficam mais legíveis em "Nome Próprio" */
 const friendlyStore = (store: string) =>
@@ -135,6 +142,11 @@ function Portal({ session, onLogout }: PortalProps) {
   const [isUsersModalOpen, setIsUsersModalOpen] = useState(false);
   const [isChangePasswordModalOpen, setIsChangePasswordModalOpen] = useState(false);
   const [currentMonth, setCurrentMonth] = useState(new Date());
+  // Dica "deslize para trocar de mês": mostrada uma única vez neste navegador
+  const [swipeHintSeen, setSwipeHintSeen] = useLocalStorageState(SWIPE_HINT_KEY, false);
+  const dismissSwipeHint = useCallback(() => setSwipeHintSeen(true), [setSwipeHintSeen]);
+  // Um gesto que começa num campo de texto não troca de mês (ex.: selecionar texto na anotação)
+  const swipeStartedOnControl = useRef(false);
   const [lastBackupAt, setLastBackupAt] = useLocalStorageState<string | null>(LAST_BACKUP_KEY, null);
   const [migratedAt, setMigratedAt] = useLocalStorageState<string | null>(MIGRATED_KEY, null);
   const [hideMigrationBanner, setHideMigrationBanner] = useState(false);
@@ -445,6 +457,21 @@ function Portal({ session, onLogout }: PortalProps) {
 
   const isShowingOtherMonth = !!month && month.monthKey !== monthKey;
 
+  // Gesto horizontal na aba Início troca de mês. Só reforço: os botões de seta continuam sendo o caminho principal.
+  const handleSwipeStart = (event: Event) => {
+    swipeStartedOnControl.current = !!(event.target as Element | null)?.closest?.(SWIPE_IGNORE_SELECTOR);
+  };
+  const handleSwipeEnd = (_: Event, { offset, velocity }: PanInfo) => {
+    if (swipeStartedOnControl.current || currentView !== 'home') return;
+    // Só gesto predominantemente horizontal; o scroll vertical da página não é afetado
+    if (Math.abs(offset.x) <= Math.abs(offset.y) * 1.5) return;
+    const passouDistancia = Math.abs(offset.x) > SWIPE_DISTANCE;
+    const passouVelocidade = Math.abs(velocity.x) > SWIPE_SPEED && Math.abs(offset.x) > 40;
+    if (!passouDistancia && !passouVelocidade) return;
+    setCurrentMonth(offset.x < 0 ? addMonths(currentMonth, 1) : subMonths(currentMonth, 1));
+    dismissSwipeHint();
+  };
+
   const renderMain = () => {
     if (data.loadError && (!month || isShowingOtherMonth)) {
       return (
@@ -714,13 +741,14 @@ function Portal({ session, onLogout }: PortalProps) {
 
   return (
     <div className="min-h-screen bg-canvas text-white font-sans" style={{ paddingBottom: 'calc(96px + env(safe-area-inset-bottom))' }}>
-      <header className="sticky top-0 z-50 bg-canvas/95 border-b border-line px-4 py-3">
-        <div className="max-w-6xl mx-auto flex flex-wrap items-center gap-2 sm:gap-3">
+      <header className="sticky top-0 z-50 bg-canvas/95 border-b border-line px-3 sm:px-4 py-3">
+        <div className="max-w-6xl mx-auto flex flex-nowrap items-center gap-1.5 sm:gap-3">
           <div className="flex items-center gap-3 mr-auto min-w-0">
             <div className="w-10 h-10 bg-accent-solid rounded-xl flex items-center justify-center shrink-0 shadow-lg shadow-accent-solid/20">
               <Wallet className="text-white w-5 h-5" aria-hidden="true" />
             </div>
-            <h1 className="font-bold text-lg leading-none font-display tracking-tight flex items-center gap-2">
+            {/* Sem API (modo offline) o selo aparece também no celular; no restante o título some abaixo de sm, sem deixar espaço vazio */}
+            <h1 className={cn("font-bold text-lg leading-none font-display tracking-tight items-center gap-2", isMockApi ? "flex" : "hidden sm:flex")}>
               <span className="hidden sm:inline">Portal de Gastos</span>
               {isMockApi && (
                 <span
@@ -733,21 +761,23 @@ function Portal({ session, onLogout }: PortalProps) {
             </h1>
           </div>
 
-          <div className="order-last w-full sm:order-none sm:w-auto flex items-center justify-between bg-surface border border-line rounded-xl p-1">
+          <div className="shrink-0 flex items-center justify-between bg-surface border border-line rounded-xl p-0.5">
             <button
               onClick={() => setCurrentMonth(subMonths(currentMonth, 1))}
               aria-label="Mês anterior"
-              className="w-11 h-11 flex items-center justify-center hover:bg-raised rounded-lg transition-colors"
+              className="w-11 h-11 shrink-0 flex items-center justify-center hover:bg-raised rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <span aria-live="polite" className="px-3 font-bold text-sm capitalize min-w-[130px] text-center">
-              {format(currentMonth, 'MMMM yyyy', { locale: ptBR })}
+            <span aria-live="polite" className="px-1 sm:px-3 font-bold text-sm capitalize min-w-[5.5rem] sm:min-w-[130px] text-center whitespace-nowrap">
+              {/* Abreviado no celular para caber na mesma linha do cabeçalho; o nome completo fica no desktop */}
+              <span className="sm:hidden">{format(currentMonth, 'MMM yyyy', { locale: ptBR })}</span>
+              <span className="hidden sm:inline">{format(currentMonth, 'MMMM yyyy', { locale: ptBR })}</span>
             </span>
             <button
               onClick={() => setCurrentMonth(addMonths(currentMonth, 1))}
               aria-label="Próximo mês"
-              className="w-11 h-11 flex items-center justify-center hover:bg-raised rounded-lg transition-colors"
+              className="w-11 h-11 shrink-0 flex items-center justify-center hover:bg-raised rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -824,10 +854,19 @@ function Portal({ session, onLogout }: PortalProps) {
           </div>
         )}
 
-        <div
+        <motion.div
           aria-busy={data.isFetchingMonth}
-          className={cn("transition-opacity", isShowingOtherMonth && "opacity-50 pointer-events-none")}
+          className={cn("relative transition-opacity", isShowingOtherMonth && "opacity-50 pointer-events-none")}
+          // pan-y: o navegador continua cuidando do scroll vertical; o horizontal chega ao gesto
+          style={{ touchAction: currentView === 'home' ? 'pan-y' : undefined }}
+          onPanStart={handleSwipeStart}
+          onPanEnd={handleSwipeEnd}
         >
+          <AnimatePresence>
+            {!swipeHintSeen && currentView === 'home' && month && (
+              <SwipeHint onDismiss={dismissSwipeHint} />
+            )}
+          </AnimatePresence>
           <AnimatePresence mode="wait">
             <motion.div
               key={currentView}
@@ -840,7 +879,7 @@ function Portal({ session, onLogout }: PortalProps) {
               {renderMain()}
             </motion.div>
           </AnimatePresence>
-        </div>
+        </motion.div>
       </main>
 
       <TagsModal
