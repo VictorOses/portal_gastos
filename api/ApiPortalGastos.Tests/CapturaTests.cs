@@ -214,6 +214,15 @@ public class CapturaServiceTests
     }
 
     [Fact]
+    public void Notificacao_traz_o_valor_no_titulo_e_a_data_no_corpo()
+    {
+        var mensagem = CapturaService.MensagemDoAviso(
+            new CompraLida("LOJA EXEMPLO", 1234.5m, new DateOnly(2026, 12, 5), new TimeOnly(9, 7), ""));
+
+        Assert.Equal(("✅ R$ 1.234,50 em Loja Exemplo", "05/12 às 09:07 · toque para incluir"), mensagem);
+    }
+
+    [Fact]
     public async Task Aviso_repetido_nao_e_gravado_duas_vezes()
     {
         var chave = await NovaChaveAsync();

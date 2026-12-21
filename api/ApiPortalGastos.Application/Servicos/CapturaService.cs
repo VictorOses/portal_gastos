@@ -51,9 +51,20 @@ public class CapturaService(IAppDbContext db, PushService pushService)
             return new CapturaResultadoDto(EstadoDaCaptura.Duplicada);
         }
 
-        var valorFormatado = lida.Valor.ToString("N2", CultureInfo.GetCultureInfo("pt-BR"));
-        await pushService.EnviarAsync(usuarioId, "Compra detectada", $"{lida.Loja} — R$ {valorFormatado}", ct);
+        var (titulo, corpo) = MensagemDoAviso(lida);
+        await pushService.EnviarAsync(usuarioId, titulo, corpo, ct);
         return new CapturaResultadoDto(EstadoDaCaptura.Registrada);
+    }
+
+    /// <summary>Texto da notificação: o valor vem no título, para ler sem abrir.</summary>
+    public static (string Titulo, string Corpo) MensagemDoAviso(CompraLida compra)
+    {
+        var ptBr = CultureInfo.GetCultureInfo("pt-BR");
+        // Os bancos mandam a loja em maiúsculas
+        var loja = compra.Loja == compra.Loja.ToUpper(ptBr) ? ptBr.TextInfo.ToTitleCase(compra.Loja.ToLower(ptBr)) : compra.Loja;
+        return (
+            string.Create(ptBr, $"✅ R$ {compra.Valor:N2} em {loja}"),
+            string.Create(CultureInfo.InvariantCulture, $"{compra.Data:dd'/'MM} às {compra.Hora:HH':'mm} · toque para incluir"));
     }
 
     public async Task<IReadOnlyList<CompraDetectadaDto>> ListarAsync(Guid usuarioId, CancellationToken ct)

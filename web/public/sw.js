@@ -24,7 +24,10 @@ self.addEventListener('notificationclick', (event) => {
   event.waitUntil((async () => {
     const janelas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const janela = janelas.find((c) => 'focus' in c);
-    if (janela) return janela.focus();
-    return self.clients.openWindow('/');
+    if (janela) {
+      janela.postMessage({ type: 'abrir-compras' });
+      return janela.focus();
+    }
+    return self.clients.openWindow('/?compras=1');
   })());
 });

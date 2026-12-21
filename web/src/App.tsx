@@ -6,6 +6,10 @@
 import { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from 'react';
 import {
   Bell,
+  Check,
+  RefreshCw,
+  X,
+  AlertTriangle,
   Wallet,
   ChevronLeft,
   ChevronRight,
@@ -80,6 +84,13 @@ const SWIPE_IGNORE_SELECTOR = 'input, textarea, select, [contenteditable="true"]
 const friendlyStore = (store: string) =>
   store === store.toUpperCase() ? store.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase()) : store;
 
+/** Linha de detalhes dos avisos: "Mercado · R$ 86,40 · Nubank" */
+const details = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).join(' · ');
+
+/** Aviso de remoção ou de algo que saiu da tela (vermelho) */
+const removedToast = (title: string, options: Parameters<typeof toast>[1]) =>
+  toast(title, { ...options, className: 'toast-removed', icon: <X size={20} strokeWidth={3} /> });
+
 const isValidSession = (value: unknown): value is Session => {
   const s = value as Session | null;
   return !!s && !!s.user && new Date(s.expiresAt) > new Date();
@@ -107,6 +118,15 @@ export default function App() {
     toast.info('Sessão encerrada por inatividade. Entre novamente.');
   });
 
+  // No celular os avisos ficam no topo, longe do botão de novo lançamento e da barra de abas
+  const [isNarrow, setIsNarrow] = useState(() => window.matchMedia('(max-width: 600px)').matches);
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 600px)');
+    const update = () => setIsNarrow(query.matches);
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+
   return (
     <>
       {session ? (
@@ -120,8 +140,18 @@ export default function App() {
           }}
         />
       )}
-      {/* No celular, sobe para não cobrir o botão de novo lançamento nem a barra de abas */}
-      <Toaster theme="dark" position="bottom-right" richColors closeButton mobileOffset={{ bottom: 112 }} />
+      {/* Cores por tipo em index.css */}
+      <Toaster
+        theme="dark"
+        position={isNarrow ? 'top-center' : 'bottom-right'}
+        closeButton
+        icons={{
+          success: <Check size={20} strokeWidth={3} />,
+          info: <RefreshCw size={18} strokeWidth={2.5} />,
+          warning: <AlertTriangle size={18} strokeWidth={2.5} />,
+          error: <X size={20} strokeWidth={3} />,
+        }}
+      />
     </>
   );
 }
@@ -212,14 +242,25 @@ function Portal({ session, onLogout }: PortalProps) {
   }, [loadedMonthKey]);
 
   const addTransaction = async (category: Category, draft: TransactionDraft) => {
-    const updated = await data.addTransaction(monthKey, category, draft);
-    if (updated) toast.success(category === 'income' ? 'Entrada adicionada!' : 'Gasto adicionado!');
-    return !!updated;
+    const key = monthKey;
+    const knownIds = month?.monthKey === key ? new Set(month.transactions.map(t => t.id)) : null;
+    const updated = await data.addTransaction(key, category, draft);
+    if (!updated) return false;
+    const added = knownIds ? updated.transactions.find(t => !knownIds.has(t.id)) : undefined;
+    toast.success(category === 'income' ? 'Entrada adicionada!' : 'Gasto adicionado!', {
+      description: details(draft.description, money(draft.value), cardNameOf(draft.cardId), format(currentMonth, 'MMMM', { locale: ptBR })),
+      action: added && { label: 'Desfazer', onClick: () => void data.removeTransaction(key, added.id) },
+    });
+    return true;
   };
 
   const updateTransaction = async (id: string, draft: TransactionDraft) => {
+    const before = month?.transactions.find(t => t.id === id)?.value;
     const updated = await data.updateTransaction(monthKey, id, draft);
-    if (updated) toast.success('Registro atualizado!');
+    if (updated) {
+      const value = before !== undefined && before !== draft.value ? `${money(before)} → ${money(draft.value)}` : money(draft.value);
+      toast.info('Registro atualizado!', { description: details(draft.description, value) });
+    }
     return !!updated;
   };
 
@@ -231,21 +272,21 @@ function Portal({ session, onLogout }: PortalProps) {
     if (!await data.removeTransaction(key, id)) return;
 
     const { id: _id, category, ...draft } = removed;
-    toast('Registro removido', {
-      description: removed.description,
+    removedToast('Registro removido', {
+      description: details(removed.description, money(removed.value)),
       action: { label: 'Desfazer', onClick: () => void data.addTransaction(key, category, draft) },
     });
   };
 
   const saveSalary = async (salary: number, previousBalance?: number) => {
     const updated = await data.updateMonth(monthKey, { salary, previousBalance });
-    if (updated) toast.success('Salário atualizado!');
+    if (updated) toast.info('Salário atualizado!');
     return !!updated;
   };
 
   const savePreviousBalance = async (previousBalance: number) => {
     const updated = await data.updateMonth(monthKey, { previousBalance });
-    if (updated) toast.success('Saldo anterior atualizado!');
+    if (updated) toast.info('Saldo anterior atualizado!');
     return !!updated;
   };
 
@@ -257,14 +298,14 @@ function Portal({ session, onLogout }: PortalProps) {
 
   const renameTag = async (id: string, name: string) => {
     const renamed = await data.renameTag(id, name);
-    if (renamed) toast.success('Tag renomeada!');
+    if (renamed) toast.info('Tag renomeada!');
     return !!renamed;
   };
 
   const removeTag = async (id: string) => {
     const tag = tags.find(t => t.id === id);
     if (!tag || !await data.removeTag(id)) return;
-    toast(`Tag "${tag.name}" excluída`, {
+    removedToast(`Tag "${tag.name}" excluída`, {
       description: 'Os lançamentos que já a usam continuam com ela.',
       action: { label: 'Desfazer', onClick: () => void data.restoreTag(id) },
     });
@@ -275,6 +316,29 @@ function Portal({ session, onLogout }: PortalProps) {
     if (created) toast.success('Cartão cadastrado!');
     return !!created;
   };
+
+  // Avisos respeitam o modo de ocultar valores
+  const money = (value: number) => (hideValues ? 'R$ ••••' : formatCurrency(value));
+  const cardNameOf = (id?: string) => cards.find(c => c.id === id)?.name;
+
+  // Toque na notificação de compra: com o app aberto chega uma mensagem do service worker; fechado, vem na URL
+  useEffect(() => {
+    const open = () => {
+      setIsDetectedOpen(true);
+      void detected.refresh();
+    };
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('compras')) {
+      url.searchParams.delete('compras');
+      window.history.replaceState(null, '', url);
+      open();
+    }
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'abrir-compras') open();
+    };
+    navigator.serviceWorker?.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker?.removeEventListener('message', onMessage);
+  }, []);
 
   // Seção escondida some da tela e para de contar no saldo a partir do mês exibido
   const visibleCategories = sectionOrder.filter(c => !month?.hiddenCategories.includes(c));
@@ -315,7 +379,7 @@ function Portal({ session, onLogout }: PortalProps) {
     await detected.setStatus(purchase.id, 'included');
     detectedMatches.reload();
     setUpdating(null);
-    toast.success('Valor atualizado!', { description: `${match.linkName}: ${formatCurrency(purchase.value)}` });
+    toast.info('Valor atualizado!', { description: details(match.linkName, `${money(match.transaction.value)} → ${money(purchase.value)}`) });
   };
 
   /** Guarda o vínculo loja -> lançamento (o mesmo da conciliação); o aviso passa a mostrar Conferir/Atualizar valor */
@@ -338,8 +402,8 @@ function Portal({ session, onLogout }: PortalProps) {
 
   const discardDetected = async (purchase: DetectedPurchase) => {
     if (!await detected.setStatus(purchase.id, 'discarded')) return;
-    toast('Compra ignorada', {
-      description: purchase.store,
+    removedToast('Compra ignorada', {
+      description: details(purchase.store, money(purchase.value)),
       action: { label: 'Desfazer', onClick: () => void detected.setStatus(purchase.id, 'pending') },
     });
   };
@@ -351,8 +415,15 @@ function Portal({ session, onLogout }: PortalProps) {
     const purchaseMonth = purchase.date.slice(0, 7);
     const updated = await data.addTransaction(purchaseMonth, category, draft);
     if (!updated) return false;
-    toast.success('Compra incluída!', purchaseMonth === monthKey ? undefined : {
-      description: `Lançada em ${format(new Date(`${purchaseMonth}-01T12:00:00`), 'MMMM yyyy', { locale: ptBR })}.`,
+    const tagName = tags.find(t => t.id === draft.tagId)?.name;
+    toast.success('Compra incluída!', {
+      description: details(
+        draft.description,
+        money(draft.value),
+        cardNameOf(draft.cardId),
+        tagName && `tag ${tagName}`,
+        purchaseMonth !== monthKey && `em ${format(new Date(`${purchaseMonth}-01T12:00:00`), 'MMMM yyyy', { locale: ptBR })}`,
+      ),
     });
     if (draft.cardId && purchase.cardLast4) setCardByLast4(prev => ({ ...prev, [purchase.cardLast4]: draft.cardId as string }));
     await detected.setStatus(purchase.id, 'included');
@@ -397,7 +468,7 @@ function Portal({ session, onLogout }: PortalProps) {
     if (visible) {
       toast.success(`"${label}" voltou a aparecer e a contar no saldo.`);
     } else {
-      toast(`"${label}" escondida`, {
+      removedToast(`"${label}" escondida`, {
         description: `Não conta mais no saldo a partir de ${monthName}.`,
         action: { label: 'Desfazer', onClick: () => void data.showCategory(key, category) },
       });
@@ -416,7 +487,7 @@ function Portal({ session, onLogout }: PortalProps) {
   const removeCard = async (id: string) => {
     const index = cards.findIndex(c => c.id === id);
     if (index === -1 || !await data.removeCard(id)) return;
-    toast('Cartão removido', {
+    removedToast('Cartão removido', {
       description: 'Os gastos já registrados não são afetados.',
       action: { label: 'Desfazer', onClick: () => void data.restoreCard(id, index) },
     });
@@ -443,6 +514,7 @@ function Portal({ session, onLogout }: PortalProps) {
         ? ` ${result.ignorados.length} registro(s) inválido(s) ignorado(s): ${result.ignorados.slice(0, 3).join('; ')}${result.ignorados.length > 3 ? '…' : ''}`
         : '';
       toast.success('Dados importados!', {
+        className: 'toast-no-timer',
         description: `${result.meses} mês(es), ${result.lancamentos} lançamento(s) e ${result.cartoes} cartão(ões).${ignored}`,
         duration: ignored ? 15000 : 5000,
       });
@@ -638,7 +710,7 @@ function Portal({ session, onLogout }: PortalProps) {
               percent={month.sharedPercent}
               onChangePercent={async sharedPercent => {
                 const updated = await data.updateMonth(monthKey, { sharedPercent });
-                if (updated) toast.success('Divisão dos compartilhados atualizada!');
+                if (updated) toast.info('Divisão dos compartilhados atualizada!');
                 return !!updated;
               }}
             />
@@ -658,7 +730,7 @@ function Portal({ session, onLogout }: PortalProps) {
           carryOverBalanceInformed={month.carryOverBalanceInformed}
           targetReserve={month.targetReserve}
           onChangeReserve={async targetReserve => {
-            if (await data.updateMonth(monthKey, { targetReserve })) toast.success('Reserva atualizada!');
+            if (await data.updateMonth(monthKey, { targetReserve })) toast.info('Reserva atualizada!');
           }}
           onChangeCarryOverBalance={savePreviousBalance}
           hideValues={hideValues}

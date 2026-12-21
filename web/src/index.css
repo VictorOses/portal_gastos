@@ -64,6 +64,109 @@ body {
   }
 }
 
+/* Avisos (sonner): verde para incluir, azul para atualizar, vermelho para remover.
+   O seletor longo é para vencer o estilo padrão da biblioteca. */
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] {
+  --toast-cor: #a3a3a3;
+  --toast-fundo: #17171a;
+  --toast-borda: #2a2a30;
+  --toast-titulo: #f3f4f6;
+  --toast-texto: #c4c7cf;
+  gap: 12px;
+  padding: 14px 14px 16px 16px;
+  border: 1px solid var(--toast-borda);
+  border-radius: 14px;
+  color: var(--toast-titulo);
+  background: var(--toast-fundo);
+  box-shadow: inset 4px 0 0 var(--toast-cor), 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-type='success'] {
+  --toast-cor: #4ade80;
+  --toast-fundo: linear-gradient(100deg, #0d3b24, #102318 60%, #121a15);
+  --toast-borda: #1f7a48;
+  --toast-titulo: #bbf7d0;
+  --toast-texto: #a7c9b5;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-type='info'] {
+  --toast-cor: #60a5fa;
+  --toast-fundo: linear-gradient(100deg, #13294d, #121b2c 60%, #12151c);
+  --toast-borda: #2f5ea8;
+  --toast-titulo: #cfe2ff;
+  --toast-texto: #a9bbd6;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-type='warning'] {
+  --toast-cor: #fbbf24;
+  --toast-fundo: linear-gradient(100deg, #43330d, #241e10 60%, #1a1812);
+  --toast-borda: #8a6a1c;
+  --toast-titulo: #fde68a;
+  --toast-texto: #d9cba2;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-type='error'],
+[data-sonner-toaster] [data-sonner-toast].toast-removed {
+  --toast-cor: #f87171;
+  --toast-fundo: linear-gradient(100deg, #431a1a, #241314 60%, #1a1213);
+  --toast-borda: #a23b3b;
+  --toast-titulo: #fecaca;
+  --toast-texto: #d6adad;
+}
+
+[data-sonner-toast] [data-title] {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+[data-sonner-toaster] [data-sonner-toast] [data-description] {
+  color: var(--toast-texto);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-sonner-toaster] [data-sonner-toast] [data-icon] {
+  width: 34px;
+  height: 34px;
+  margin: 0;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  color: #0a0a0a;
+  background: var(--toast-cor);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--toast-cor) 20%, transparent);
+}
+
+[data-sonner-toaster] [data-sonner-toast] [data-icon] > * {
+  margin: 0;
+}
+
+[data-sonner-toaster] [data-sonner-toast] [data-button] {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--toast-cor);
+  color: var(--toast-titulo);
+  background: transparent;
+}
+
+/* Barra com o tempo até o aviso de aprovação sumir (4s, o padrão da biblioteca) */
+[data-sonner-toaster] [data-sonner-toast][data-type='success']:not(.toast-no-timer) {
+  background:
+    linear-gradient(var(--toast-cor), var(--toast-cor)) left bottom / 100% 3px no-repeat,
+    var(--toast-fundo);
+  animation: toast-tempo 4s linear forwards;
+}
+
+[data-sonner-toaster]:hover [data-sonner-toast] {
+  animation-play-state: paused;
+}
+
+@keyframes toast-tempo {
+  to {
+    background-size: 0% 3px, auto;
+  }
+}
+
 /* Campos com menos de 16px fazem o Safari do iPhone dar zoom automático ao focar
    (e às vezes não volta sozinho ao desfocar, deixando a tela "presa" com zoom).
    Em telas de toque (celular em pé ou deitado, tablet) força 16px. O !important é necessário: as classes
