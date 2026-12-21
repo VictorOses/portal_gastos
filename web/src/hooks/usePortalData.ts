@@ -1,21 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { api } from '../lib/api';
-import { Category, CreditCard, HistoryPoint, Insights, MonthChanges, MonthView, Tag, TransactionDraft } from '../types';
+import { Category, CreditCard, MonthChanges, MonthView, Tag, TransactionDraft } from '../types';
 
 const errorMessage = (e: unknown) => (e instanceof Error ? e.message : 'Erro inesperado.');
 
 /**
- * Dados da conta vindos da API: cartões, mês selecionado e (no dashboard) histórico.
+ * Dados da conta vindos da API: cartões, tags e mês selecionado.
  * Toda alteração devolve o mês recalculado pela API, que substitui o que está na tela.
  * As operações retornam o resultado (ou null em caso de erro, já avisado com toast).
  */
-export function usePortalData(userId: string | null, monthKey: string, withHistory: boolean) {
+export function usePortalData(userId: string | null, monthKey: string) {
   const [cards, setCards] = useState<CreditCard[]>([]);
   const [tags, setTags] = useState<Tag[]>([]);
   const [month, setMonth] = useState<MonthView | null>(null);
-  const [history, setHistory] = useState<HistoryPoint[] | null>(null);
-  const [insights, setInsights] = useState<Insights | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isFetchingMonth, setIsFetchingMonth] = useState(false);
   const [reloadCount, setReloadCount] = useState(0);
@@ -53,21 +51,6 @@ export function usePortalData(userId: string | null, monthKey: string, withHisto
     };
   }, [userId, monthKey, reloadCount]);
 
-  // Recarrega histórico e insights quando o mês exibido muda (navegação ou alteração)
-  useEffect(() => {
-    if (!userId || !withHistory || !month) return;
-    let cancelled = false;
-    api.getHistory(month.monthKey)
-      .then(h => !cancelled && setHistory(h))
-      .catch(e => !cancelled && toast.error('Não foi possível carregar o histórico', { description: errorMessage(e) }));
-    api.getInsights(month.monthKey)
-      .then(i => !cancelled && setInsights(i))
-      .catch(e => !cancelled && toast.error('Não foi possível carregar os insights', { description: errorMessage(e) }));
-    return () => {
-      cancelled = true;
-    };
-  }, [userId, withHistory, month]);
-
   const run = useCallback(async <T,>(action: () => Promise<T>): Promise<T | null> => {
     try {
       return await action();
@@ -90,8 +73,6 @@ export function usePortalData(userId: string | null, monthKey: string, withHisto
     cards,
     tags,
     month,
-    history,
-    insights,
     loadError,
     isFetchingMonth,
     reload: () => {

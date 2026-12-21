@@ -17,12 +17,13 @@ import {
   MonitorUp,
   Loader2,
   Plus,
+  Search,
   SlidersHorizontal
 } from 'lucide-react';
 import { format, addMonths, subMonths } from 'date-fns';
 import { merchantKey } from './lib/reconcile';
 import { ptBR } from 'date-fns/locale';
-import { cn, formatCurrency, parseAmount } from './lib/utils';
+import { cn, formatCurrency, friendlyStore, parseAmount } from './lib/utils';
 import { api, ApiError, configureApi, isMockApi } from './lib/api';
 import { downloadFile, readBrowserData } from './lib/backup';
 import { CATEGORIES, CATEGORY_ORDER } from './lib/categories';
@@ -31,10 +32,13 @@ import { registerActivity, useInactivityLogout } from './hooks/useInactivityLogo
 import { usePortalData } from './hooks/usePortalData';
 import { useDetectedPurchases } from './hooks/useDetectedPurchases';
 import { carregarEstadoPush, EstadoPush } from './lib/push';
-import { AppState, Category, CreditCard, DetectedPurchase, InvoiceLink, Session, Transaction, TransactionDraft } from './types';
+import { AppState, Category, CreditCard, DetectedPurchase, InvoiceLink, SearchHit, Session, Transaction, TransactionDraft } from './types';
 
 // Components
 import { BalanceSummary } from './components/BalanceSummary';
+import { CanIBuyModal } from './components/CanIBuyModal';
+import { SearchModal } from './components/SearchModal';
+import { monthKeyToDate } from './lib/finance';
 import { MonthNote } from './components/MonthNote';
 import { BottomTabBar, MainView } from './components/BottomTabBar';
 import { Section } from './components/Section';
@@ -81,9 +85,6 @@ const SWIPE_SPEED = 600;
 const SWIPE_IGNORE_SELECTOR = 'input, textarea, select, [contenteditable="true"], [role="slider"], [data-no-swipe]';
 
 /** Nomes de loja vêm em maiúsculas do banco; como sugestão de descrição ficam mais legíveis em "Nome Próprio" */
-const friendlyStore = (store: string) =>
-  store === store.toUpperCase() ? store.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase()) : store;
-
 /** Linha de detalhes dos avisos: "Mercado · R$ 86,40 · Nubank" */
 const details = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).join(' · ');
 
@@ -199,7 +200,7 @@ function Portal({ session, onLogout }: PortalProps) {
   ];
 
   const monthKey = format(currentMonth, 'yyyy-MM');
-  const data = usePortalData(session.user.id, monthKey, currentView === 'dashboard');
+  const data = usePortalData(session.user.id, monthKey);
   const { month, cards, tags } = data;
   const reconciliation = useReconciliation(currentView === 'reconcile', monthKey, month);
 
@@ -213,6 +214,18 @@ function Portal({ session, onLogout }: PortalProps) {
   }, []);
   const [isDetectedOpen, setIsDetectedOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isBuyOpen, setIsBuyOpen] = useState(false);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  // Lançamento escolhido na busca: abre a edição quando o mês dele carregar
+  const [editRequest, setEditRequest] = useState<{ monthKey: string; id: string; category: Category } | null>(null);
+  const clearEditRequest = useCallback(() => setEditRequest(null), []);
+  const openSearchHit = (hit: SearchHit) => {
+    setIsSearchOpen(false);
+    setCurrentView('home');
+    setCurrentMonth(monthKeyToDate(hit.monthKey));
+    setOpenSections(prev => (prev.includes(hit.category) ? prev : [...prev, hit.category]));
+    setEditRequest({ monthKey: hit.monthKey, id: hit.id, category: hit.category });
+  };
   const [including, setIncluding] = useState<{ purchase: DetectedPurchase; link?: InvoiceLink } | null>(null);
   const [linking, setLinking] = useState<DetectedPurchase | null>(null);
   const [updating, setUpdating] = useState<{ purchase: DetectedPurchase; match: DetectedMatch } | null>(null);
@@ -530,6 +543,7 @@ function Portal({ session, onLogout }: PortalProps) {
     setOpenSections(prev => prev.includes(category) ? prev.filter(c => c !== category) : [...prev, category]);
 
   const isShowingOtherMonth = !!month && month.monthKey !== monthKey;
+  const isTodayMonth = month?.monthKey === format(new Date(), 'yyyy-MM');
 
   // Gesto horizontal na aba Início troca de mês. Só reforço: os botões de seta continuam sendo o caminho principal.
   const handleSwipeStart = (event: Event) => {
@@ -598,14 +612,7 @@ function Portal({ session, onLogout }: PortalProps) {
             Carregando gráficos…
           </div>
         }>
-          <DashboardView
-            month={month}
-            totals={month.totals}
-            history={data.history ?? []}
-            insights={data.insights}
-            cards={cards}
-            cardUsage={month.cardUsage}
-          />
+          <DashboardView month={month} cards={cards} tags={tags} hideValues={hideValues} />
         </Suspense>
       );
     }
@@ -735,6 +742,8 @@ function Portal({ session, onLogout }: PortalProps) {
           onChangeCarryOverBalance={savePreviousBalance}
           hideValues={hideValues}
           onToggleHideValues={() => setHideValues(v => !v)}
+          // Só faz sentido no mês de hoje e com o salário informado
+          onAskPurchase={isTodayMonth && month.salary > 0 ? () => setIsBuyOpen(true) : undefined}
         />
 
         <MonthNote
@@ -802,6 +811,8 @@ function Portal({ session, onLogout }: PortalProps) {
                 onAddClick={() => setNewTransaction({ category })}
                 onUpdate={updateTransaction}
                 onRemove={removeTransaction}
+                editRequestId={editRequest?.monthKey === month.monthKey && editRequest.category === category ? editRequest.id : undefined}
+                onEditRequestHandled={clearEditRequest}
               />}
             </SortableItem>
             </div>
@@ -856,6 +867,15 @@ function Portal({ session, onLogout }: PortalProps) {
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setIsSearchOpen(true)}
+            aria-label="Buscar gastos em todos os meses"
+            className="w-11 h-11 shrink-0 flex items-center justify-center rounded-xl border border-line bg-surface text-gray-400 hover:text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+          >
+            <Search className="w-5 h-5" aria-hidden="true" />
+          </button>
 
           {!isMockApi && (
             <button
@@ -1008,6 +1028,19 @@ function Portal({ session, onLogout }: PortalProps) {
           setIsDetectedOpen(false);
           setIsSettingsOpen(true);
         }}
+      />
+
+      {month && isTodayMonth && (
+        <CanIBuyModal isOpen={isBuyOpen} onClose={() => setIsBuyOpen(false)} month={month} hideValues={hideValues} />
+      )}
+
+      <SearchModal
+        isOpen={isSearchOpen}
+        onClose={() => setIsSearchOpen(false)}
+        cards={cards}
+        tags={tags}
+        hideValues={hideValues}
+        onOpenHit={openSearchHit}
       />
 
       <SettingsModal

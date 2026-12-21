@@ -12,6 +12,11 @@ export function formatCurrency(value: number) {
   }).format(value);
 }
 
+// Os bancos mandam a loja em maiúsculas
+export function friendlyStore(store: string) {
+  return store === store.toUpperCase() ? store.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase()) : store;
+}
+
 // Aceita "1234.56" e "1234,56"
 export function parseAmount(raw: string) {
   return parseFloat(raw.replace(',', '.'));

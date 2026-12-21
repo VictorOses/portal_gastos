@@ -1,13 +1,10 @@
 import { useState } from 'react';
-import { Pencil, CheckCircle2, AlertCircle, AlertTriangle, Eye, EyeOff, ArrowDownToLine, ArrowUpRight, PiggyBank } from 'lucide-react';
+import { Pencil, ShoppingBag, CheckCircle2, AlertCircle, AlertTriangle, Eye, EyeOff, ArrowDownToLine, ArrowUpRight, PiggyBank } from 'lucide-react';
+import { AVAILABLE_HIGH, AVAILABLE_MEDIUM } from '../lib/affordability';
 import { cn, formatCurrency, parseAmount } from '../lib/utils';
 import { AnimatedNumber } from './AnimatedNumber';
 import { CurrencyInput } from './CurrencyInput';
 import { Totals } from '../types';
-
-/** Faixas de cor do "Disponível para guardar" */
-const AVAILABLE_HIGH = 2000;
-const AVAILABLE_MEDIUM = 1000;
 
 interface BalanceSummaryProps {
   totals: Totals;
@@ -20,11 +17,13 @@ interface BalanceSummaryProps {
   /** Esconde os valores em dinheiro (ex.: olhando a tela perto de alguém) */
   hideValues: boolean;
   onToggleHideValues: () => void;
+  /** Abre o "Posso comprar?"; ausente = botão não aparece (ex.: outro mês que não o de hoje) */
+  onAskPurchase?: () => void;
 }
 
 /** Destaque do mês: "Disponível para guardar" em evidência, demais números em segundo plano */
 export function BalanceSummary({
-  totals, carryOverBalance, carryOverBalanceInformed, targetReserve, onChangeReserve, onChangeCarryOverBalance, hideValues, onToggleHideValues,
+  totals, carryOverBalance, carryOverBalanceInformed, targetReserve, onChangeReserve, onChangeCarryOverBalance, hideValues, onToggleHideValues, onAskPurchase,
 }: BalanceSummaryProps) {
   const [isEditingReserve, setIsEditingReserve] = useState(false);
   const [reserveDraft, setReserveDraft] = useState('');
@@ -106,6 +105,16 @@ export function BalanceSummary({
               Saldo do mês: <AnimatedNumber value={totals.balance} mask={hideValues} />
             </p>
           </div>
+          {onAskPurchase && (
+            <button
+              type="button"
+              onClick={onAskPurchase}
+              className="mt-4 w-full min-h-[48px] flex items-center justify-center gap-2 rounded-xl border border-line bg-raised hover:border-zinc-600 text-sm font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+            >
+              <ShoppingBag className="w-4 h-4 text-accent-soft" aria-hidden="true" />
+              Posso comprar?
+            </button>
+          )}
         </div>
 
         <div className="space-y-2">

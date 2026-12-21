@@ -1,4 +1,4 @@
-import React, { useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import { Plus, Pencil, Trash2, ChevronDown, Layers, Repeat, CreditCard as CardIcon, Tag as TagIcon, Search, Share2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { toast } from 'sonner';
@@ -32,6 +32,9 @@ interface SectionProps {
   summary?: React.ReactNode;
   /** Alça para arrastar a seção (reordenar) */
   dragHandle?: React.ReactNode;
+  /** Lançamento a abrir na edição assim que aparecer na lista (vindo da busca) */
+  editRequestId?: string;
+  onEditRequestHandled?: () => void;
 }
 
 /** Seção recolhível de uma categoria: fechada mostra só quantidade e total */
@@ -51,6 +54,8 @@ export function Section({
   onRemove,
   summary,
   dragHandle,
+  editRequestId,
+  onEditRequestHandled,
 }: SectionProps) {
   const fieldId = useId();
   const { label, icon: Icon, tileClass } = CATEGORIES[category];
@@ -59,6 +64,11 @@ export function Section({
 
   // id do registro sendo editado
   const [editingId, setEditingId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!editRequestId || !items.some(i => i.id === editRequestId)) return;
+    setEditingId(editRequestId);
+    onEditRequestHandled?.();
+  }, [editRequestId, items, onEditRequestHandled]);
   // Grupos com os itens visíveis na lista
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   // Busca por descrição (só aparece quando há itens suficientes pra valer a pena)

@@ -101,6 +101,33 @@ export interface HistoryPoint {
   balance: number;
 }
 
+/** Lançamento encontrado pela busca (lupa) */
+export interface SearchHit {
+  id: string;
+  monthKey: string;
+  date: string; // yyyy-MM-dd
+  description: string;
+  category: CategoriaGasto;
+  /** O que conta para você: nos compartilhados só a sua parte; num grupo achado por item, só esses itens */
+  value: number;
+  cardId?: string;
+  tagId?: string;
+  /** Itens do grupo que bateram com a busca (vazio = bateu pela descrição ou pela tag) */
+  items: string[];
+}
+
+export interface SearchResult {
+  term: string;
+  from: string;
+  to: string;
+  total: number;
+  count: number;
+  /** Um por mês do período, inclusive os zerados */
+  byMonth: { monthKey: string; total: number }[];
+  /** Do mais recente para o mais antigo */
+  hits: SearchHit[];
+}
+
 /** "alta" | "baixa" | "estavel" */
 export type Direcao = 'alta' | 'baixa' | 'estavel';
 

@@ -2,138 +2,103 @@ import type { ComponentType, ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import {
-  TrendingUp,
-  TrendingDown,
-  Minus,
-  PieChart as PieIcon,
   CreditCard as CardIcon,
   Target,
+  Activity,
+  TrendingUp,
+  TrendingDown,
+  PiggyBank,
   CalendarClock,
-  Tag as TagIcon,
-  Trophy,
-  ChevronLeft,
-  ChevronRight,
-  ArrowDownToLine,
-  ArrowUpRight,
-  Wallet,
-  BarChart3,
-  History,
-  Layers,
+  CheckCircle2,
+  AlertCircle,
+  AlertTriangle,
+  Table2,
+  LineChart as LineChartIcon,
+  RotateCw,
 } from 'lucide-react';
 import {
-  BarChart,
-  Bar,
+  LineChart,
+  Line,
   XAxis,
   YAxis,
   CartesianGrid,
   Tooltip as RechartsTooltip,
   ResponsiveContainer,
-  Cell,
-  PieChart as RePieChart,
-  Pie,
-  ComposedChart,
-  Line,
-  LineChart,
   Legend,
 } from 'recharts';
-import { format, parseISO } from 'date-fns';
+import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { cn, formatCurrency } from '../lib/utils';
-import { HistoryPoint, Totals, monthKeyToDate } from '../lib/finance';
+import { monthKeyToDate } from '../lib/finance';
 import { api } from '../lib/api';
-import { CategoriaGasto, CreditCard, Insights, MonthView } from '../types';
+import {
+  Band,
+  SAVED_MONTHS,
+  UPCOMING_MONTHS,
+  averageBase,
+  closingOf,
+  paceOf,
+  savedByMonth,
+  shiftMonth,
+  tagDeviations,
+  upcomingOf,
+} from '../lib/dashboard';
+import { CreditCard, MonthView, Tag } from '../types';
 import { CardUsage } from './CardUsage';
 import { ForecastPanel } from './ForecastPanel';
 import { CardThumb } from './CardThumb';
 
-type DashboardTab = 'month' | 'next' | 'history';
-const TABS: { id: DashboardTab; label: string }[] = [
-  { id: 'month', label: 'Este mês' },
-  { id: 'next', label: 'Próximos' },
-  { id: 'history', label: 'Histórico' },
-];
-/** Lembra a sub-aba enquanto o app está aberto (trocar de mês remonta a tela) */
-let lastTab: DashboardTab = 'month';
-
-const segmentClass = "min-h-[44px] rounded-xl font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70";
-const segmentOn = "bg-accent-solid text-white";
-const segmentOff = "text-gray-400 hover:text-white";
-
 interface DashboardViewProps {
-  /** Mês exibido: a previsão conta a partir dele */
+  /** Mês exibido: as comparações e estimativas partem dele */
   month: MonthView;
-  totals: Totals;
-  history: HistoryPoint[];
-  insights: Insights | null;
   cards: CreditCard[];
-  cardUsage: Record<string, number>;
+  tags: Tag[];
+  hideValues: boolean;
 }
 
-// Validated for color-vision deficiency against the #141414 surface
-const HISTORY_COLORS = {
-  income: '#0d9488',
-  expenses: '#f43f5e',
-  balance: '#e5e7eb',
+const panelClass = "card-elevated bg-surface border border-line rounded-3xl p-5 md:p-6";
+const focusClass = "focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70";
+const smallButtonClass = cn("min-h-[44px] shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 rounded-xl text-xs font-bold text-gray-300 hover:text-white hover:bg-white/10 transition-colors", focusClass);
+
+/** Mesmas faixas e cores do cartão de saldo; nunca só a cor: sempre com ícone e texto */
+const BAND_STYLE: Record<Band, { label: string; icon: ComponentType<{ className?: string; 'aria-hidden'?: boolean }>; text: string; bg: string; bar: string }> = {
+  alta: { label: 'Sobra alta', icon: CheckCircle2, text: 'text-emerald-300', bg: 'bg-emerald-500/10', bar: 'bg-emerald-500' },
+  media: { label: 'Sobra média', icon: AlertCircle, text: 'text-yellow-300', bg: 'bg-yellow-500/10', bar: 'bg-yellow-500' },
+  baixa: { label: 'Sobra baixa', icon: AlertTriangle, text: 'text-rose-300', bg: 'bg-rose-500/10', bar: 'bg-rose-500' },
 };
 
-/** Mesma identidade de cor das categorias no resto do app (Section/categories.ts) */
-const CATEGORY_META: Record<CategoriaGasto, { label: string; color: string }> = {
-  fixed: { label: 'Fixos', color: '#facc15' },
-  credit: { label: 'Cartão', color: '#a855f7' },
-  pix: { label: 'PIX', color: '#06b6d4' },
-  extra: { label: 'Extras', color: '#f97316' },
-  shared: { label: 'Compartilhados', color: '#ec4899' },
-};
-const CATEGORY_ORDER: CategoriaGasto[] = ['fixed', 'credit', 'pix', 'extra', 'shared'];
+/** Validadas contra o fundo #141414; a linha "normal" também é tracejada (não depende só da cor) */
+const PACE_COLORS = { current: '#818cf8', usual: '#9ca3af' };
 
-const compactCurrency = new Intl.NumberFormat('pt-BR', {
-  style: 'currency',
-  currency: 'BRL',
-  notation: 'compact',
-});
+/** Listras do mês ainda em andamento (estimativa) */
+const estimateStripes = {
+  backgroundImage: 'repeating-linear-gradient(135deg, rgba(255,255,255,0.28) 0 4px, transparent 4px 8px)',
+};
+
+const monthName = (key: string, pattern: string) => format(monthKeyToDate(key), pattern, { locale: ptBR });
 
 const tooltipProps = {
   contentStyle: { backgroundColor: '#141414', border: '1px solid #262626', borderRadius: '12px' },
   itemStyle: { color: '#fff' },
   labelStyle: { color: '#9ca3af' },
-  formatter: (value: number) => formatCurrency(value),
 };
 
-const axisTick = { fill: '#9ca3af', fontSize: 12 };
-
-const legendFormatter = (value: string) => <span className="text-xs text-gray-300">{value}</span>;
-
-const monthLabel = (monthKey: string) => format(monthKeyToDate(monthKey), 'MMM/yy', { locale: ptBR });
-
-const panelClass = "card-elevated bg-surface border border-line rounded-3xl p-5 md:p-6";
-/** Botão de ação pequeno no cabeçalho do painel: alvo de toque de 44px */
-const iconButtonClass = "w-11 h-11 flex items-center justify-center rounded-xl text-gray-400 hover:text-white hover:bg-white/10 disabled:opacity-30 disabled:hover:bg-transparent transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70";
-
-/** Alta = vermelho (gastou mais), baixa = verde (gastou menos); nunca só pela cor, sempre com ícone + texto */
-const trendStyle = (direcao: 'alta' | 'baixa' | 'estavel') =>
-  direcao === 'alta'
-    ? { icon: TrendingUp, text: 'text-rose-300', bg: 'bg-rose-500/10' }
-    : direcao === 'baixa'
-    ? { icon: TrendingDown, text: 'text-emerald-300', bg: 'bg-emerald-500/10' }
-    : { icon: Minus, text: 'text-gray-300', bg: 'bg-white/5' };
-
 /** Cabeçalho padrão dos painéis: selo com ícone, título legível e ação opcional */
-function PanelHeader({ icon: Icon, title, subtitle, action }: {
-  icon?: ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
+function PanelHeader({ id, icon: Icon, title, subtitle, action }: {
+  id?: string;
+  icon: ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
   title: string;
   subtitle?: string;
   action?: ReactNode;
 }) {
   return (
-    <div className="flex items-start justify-between gap-3 mb-5">
+    <div className="flex items-start justify-between gap-3 mb-4">
       <div className="flex items-center gap-3 min-w-0">
-        {Icon && (
-          <span className="w-9 h-9 rounded-xl bg-accent/15 text-accent-soft flex items-center justify-center shrink-0">
-            <Icon className="w-4 h-4" aria-hidden={true} />
-          </span>
-        )}
+        <span className="w-9 h-9 rounded-xl bg-accent/15 text-accent-soft flex items-center justify-center shrink-0">
+          <Icon className="w-4 h-4" aria-hidden={true} />
+        </span>
         <div className="min-w-0">
-          <h3 className="text-sm font-bold font-display text-gray-100">{title}</h3>
+          <h3 id={id} className="text-sm font-bold font-display text-gray-100">{title}</h3>
           {subtitle && <p className="text-xs text-gray-400 mt-0.5">{subtitle}</p>}
         </div>
       </div>
@@ -142,548 +107,344 @@ function PanelHeader({ icon: Icon, title, subtitle, action }: {
   );
 }
 
-/** Cartão de insight: um número em destaque, com apoio textual (nunca só a cor) */
-function InsightTile({ icon: Icon, title, value, valueClass, support, badge }: {
-  icon: ComponentType<{ className?: string }>;
-  title: string;
-  value: string;
-  valueClass?: string;
-  support: string;
-  badge?: { text: string; className: string };
-}) {
+function BandChip({ band }: { band: Band }) {
+  const style = BAND_STYLE[band];
+  const Icon = style.icon;
   return (
-    <div className="bg-canvas border border-line rounded-2xl p-4 flex flex-col">
-      <div className="flex items-center justify-between gap-2 mb-3">
-        <span className="flex items-center gap-2 text-xs font-semibold text-gray-300">
-          <Icon className="w-3.5 h-3.5 text-accent-soft" aria-hidden="true" />
-          {title}
-        </span>
-        {badge && (
-          <span className={cn("text-xs font-bold px-2 py-0.5 rounded-full", badge.className)}>{badge.text}</span>
-        )}
-      </div>
-      <p className={cn("text-2xl font-bold font-display tabular-nums tracking-tight", valueClass)}>{value}</p>
-      <p className="text-xs text-gray-400 mt-1.5">{support}</p>
-    </div>
+    <span className={cn("inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full whitespace-nowrap", style.bg, style.text)}>
+      <Icon className="w-3.5 h-3.5" aria-hidden={true} />
+      {style.label}
+    </span>
   );
 }
 
-/** Mini-cartão de totais do ano (rótulo + valor) */
-function YearStat({ label, value, valueClass }: { label: string; value: string; valueClass?: string }) {
-  return (
-    <div className="bg-canvas border border-line rounded-2xl p-3.5 md:p-4 min-w-0">
-      <p className="text-xs font-semibold text-gray-400">{label}</p>
-      <p className={cn("text-base md:text-lg font-bold font-display tabular-nums mt-1 truncate", valueClass)}>{value}</p>
-    </div>
-  );
+interface Loaded {
+  /** Do mais antigo para o mais recente, sem o mês exibido */
+  previous: MonthView[];
+  next: MonthView[];
 }
 
-/** Totais do ano escolhido (soma de jan–dez), buscando o histórico desse ano sob demanda */
-function YearlyOverview() {
-  const currentYear = new Date().getFullYear();
-  const [year, setYear] = useState(currentYear);
-  const [points, setPoints] = useState<HistoryPoint[] | null>(null);
+/** Dashboard em página única: como o mês vai fechar, ritmo, diferença por tag, quanto guardou e o que vem por aí */
+export default function DashboardView({ month, cards, tags, hideValues }: DashboardViewProps) {
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [showTable, setShowTable] = useState(false);
 
+  const money = (value: number) => (hideValues ? 'R$ ••••' : formatCurrency(value));
+
+  // Meses anteriores (para médias e "quanto guardou") e próximos (estimativas); só leitura
   useEffect(() => {
     let cancelled = false;
-    setPoints(null);
+    setLoaded(null);
     setError(false);
-    api.getHistory(`${year}-12`, 12)
-      .then(p => !cancelled && setPoints(p))
+    const previousKeys = Array.from({ length: SAVED_MONTHS - 1 }, (_, i) => shiftMonth(month.monthKey, i - (SAVED_MONTHS - 1)));
+    const nextKeys = Array.from({ length: UPCOMING_MONTHS }, (_, i) => shiftMonth(month.monthKey, i + 1));
+    Promise.all([Promise.all(previousKeys.map(k => api.getMonth(k))), Promise.all(nextKeys.map(k => api.getMonth(k)))])
+      .then(([previous, next]) => !cancelled && setLoaded({ previous, next }))
       .catch(() => !cancelled && setError(true));
     return () => {
       cancelled = true;
     };
-  }, [year]);
+  }, [month, attempt]);
 
-  const monthsWithData = (points ?? []).filter(p => p.monthKey.startsWith(`${year}-`));
-  const totalIncome = monthsWithData.reduce((sum, p) => sum + p.income, 0);
-  const totalExpenses = monthsWithData.reduce((sum, p) => sum + p.expenses, 0);
-  const yearBalance = totalIncome - totalExpenses;
-  const chartData = monthsWithData.map(p => ({ ...p, label: format(monthKeyToDate(p.monthKey), 'MMM', { locale: ptBR }) }));
-
-  return (
-    <div className={panelClass}>
-      <PanelHeader
-        icon={History}
-        title="Visão anual"
-        subtitle="Soma de janeiro a dezembro"
-        action={
-          <div className="flex items-center gap-1 bg-canvas border border-line rounded-xl p-1 shrink-0">
-            <button
-              type="button"
-              onClick={() => setYear(y => y - 1)}
-              aria-label="Ano anterior"
-              className={iconButtonClass}
-            >
-              <ChevronLeft className="w-4 h-4" aria-hidden="true" />
-            </button>
-            <span className="text-sm font-bold font-display tabular-nums w-12 text-center" aria-live="polite">{year}</span>
-            <button
-              type="button"
-              onClick={() => setYear(y => y + 1)}
-              disabled={year >= currentYear}
-              aria-label="Próximo ano"
-              className={iconButtonClass}
-            >
-              <ChevronRight className="w-4 h-4" aria-hidden="true" />
-            </button>
-          </div>
-        }
-      />
-
-      {error ? (
-        <p className="text-sm text-rose-400 py-10 text-center">Não foi possível carregar o histórico de {year}.</p>
-      ) : points === null ? (
-        <p className="text-sm text-gray-400 py-10 text-center" role="status">Carregando…</p>
-      ) : monthsWithData.every(p => p.income === 0 && p.expenses === 0) ? (
-        <p className="text-sm text-gray-400 py-10 text-center">Sem movimentação registrada em {year}.</p>
-      ) : (
-        <>
-          <div className="grid grid-cols-3 gap-2 md:gap-3 mb-6">
-            <YearStat label="Entradas" value={formatCurrency(totalIncome)} valueClass="text-emerald-400" />
-            <YearStat label="Gastos" value={formatCurrency(totalExpenses)} />
-            <YearStat label="Saldo do ano" value={formatCurrency(yearBalance)} valueClass={yearBalance < 0 ? "text-rose-400" : undefined} />
-          </div>
-          <div className="h-[260px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartData} barGap={2} barCategoryGap="25%">
-                <CartesianGrid strokeDasharray="3 3" stroke="#262626" vertical={false} />
-                <XAxis dataKey="label" axisLine={false} tickLine={false} tick={axisTick} />
-                <YAxis
-                  axisLine={false}
-                  tickLine={false}
-                  width={72}
-                  tick={axisTick}
-                  tickFormatter={(val: number) => compactCurrency.format(val)}
-                />
-                <RechartsTooltip cursor={{ fill: 'rgba(255,255,255,0.05)' }} {...tooltipProps} />
-                <Legend iconType="circle" iconSize={10} formatter={legendFormatter} />
-                <Bar dataKey="income" name="Entradas" fill={HISTORY_COLORS.income} radius={[4, 4, 0, 0]} maxBarSize={28} />
-                <Bar dataKey="expenses" name="Gastos" fill={HISTORY_COLORS.expenses} radius={[4, 4, 0, 0]} maxBarSize={28} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
-export default function DashboardView({ month, totals, history, insights, cards, cardUsage }: DashboardViewProps) {
-  const [tab, setTab] = useState<DashboardTab>(lastTab);
-  const [categoryChart, setCategoryChart] = useState<'bars' | 'pie'>('bars');
-  const selectTab = (next: DashboardTab) => {
-    lastTab = next;
-    setTab(next);
-  };
-
-  const categoryData = CATEGORY_ORDER
-    .map(cat => ({
-      name: CATEGORY_META[cat].label,
-      // Só a sua parte nos compartilhados: é o que entra no seu saldo
-      value: cat === 'shared' ? totals.sharedMine : totals[cat],
-      color: CATEGORY_META[cat].color,
-    }))
-    .filter(d => d.value > 0);
-
-  const totalExpenses = totals.expenses;
-  const topCategory = [...categoryData].sort((a, b) => b.value - a.value)[0];
-  const historyData = history.map(p => ({ ...p, label: monthLabel(p.monthKey) }));
-  const evolucaoData = (insights?.evolucaoPorCategoria ?? []).map(m => ({ ...m, label: monthLabel(m.monthKey) }));
-  const destaque = insights?.categoriasVariacao[0];
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="space-y-5"
-    >
-      <div className="flex gap-1 bg-surface border border-line rounded-2xl p-1" role="group" aria-label="Seções do Dashboard">
-        {TABS.map(t => (
-          <button
-            key={t.id}
-            type="button"
-            aria-pressed={tab === t.id}
-            onClick={() => selectTab(t.id)}
-            className={cn(segmentClass, 'flex-1 text-sm', tab === t.id ? segmentOn : segmentOff)}
-          >
-            {t.label}
-          </button>
-        ))}
+  if (error) {
+    return (
+      <div className={cn(panelClass, "text-center py-10 space-y-3")} role="alert">
+        <p className="text-sm text-gray-300">Não foi possível carregar os meses para comparar.</p>
+        <button type="button" onClick={() => setAttempt(a => a + 1)} className={cn(smallButtonClass, "mx-auto bg-white/5")}>
+          <RotateCw className="w-4 h-4" aria-hidden="true" />
+          Tentar de novo
+        </button>
       </div>
+    );
+  }
 
-      {tab === 'month' && (
-        <>
-          {/* Resumo do mês: os três números que mais importam, em destaque */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="card-elevated bg-surface border border-line rounded-2xl p-4 flex items-center gap-3">
-              <span className="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-300 flex items-center justify-center shrink-0">
-                <ArrowDownToLine className="w-5 h-5" aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-gray-400">Entradas no mês</p>
-                <p className="text-lg font-bold font-display tabular-nums text-emerald-400 truncate">{formatCurrency(totals.income)}</p>
-              </div>
-            </div>
-            <div className="card-elevated bg-surface border border-line rounded-2xl p-4 flex items-center gap-3">
-              <span className="w-10 h-10 rounded-xl bg-rose-500/15 text-rose-300 flex items-center justify-center shrink-0">
-                <ArrowUpRight className="w-5 h-5" aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-gray-400">Gastos no mês</p>
-                <p className="text-lg font-bold font-display tabular-nums truncate">{formatCurrency(totals.expenses)}</p>
-              </div>
-            </div>
-            <div className="card-elevated bg-surface border border-line rounded-2xl p-4 flex items-center gap-3">
-              <span className="w-10 h-10 rounded-xl bg-accent/15 text-accent-soft flex items-center justify-center shrink-0">
-                <Wallet className="w-5 h-5" aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-gray-400">Saldo do mês</p>
-                <p className={cn("text-lg font-bold font-display tabular-nums truncate", totals.balance < 0 && "text-rose-400")}>
-                  {formatCurrency(totals.balance)}
-                </p>
-              </div>
-            </div>
+  if (!loaded) {
+    return (
+      <div className={cn(panelClass, "text-center py-10 text-sm text-gray-400")} role="status">
+        Comparando com os outros meses…
+      </div>
+    );
+  }
+
+  const today = new Date();
+  const base = averageBase(loaded.previous, today);
+  const closing = closingOf(month, base, today);
+  const pace = paceOf(month, base, today);
+  const deviations = pace ? tagDeviations(month, base, tags, pace.untilDay) : [];
+  const saved = savedByMonth([...loaded.previous, month], closing);
+  const upcoming = upcomingOf(month, loaded.next, base);
+  const shownName = monthName(month.monthKey, 'MMMM');
+
+  const closedMonths = saved.filter(s => !s.estimate);
+  const savedTotal = closedMonths.reduce((total, s) => total + s.value, 0);
+  const savedMax = Math.max(1, ...saved.map(s => s.value));
+
+  const closingTitle = closing.time === 'past'
+    ? `Como ${shownName} fechou`
+    : closing.time === 'current' ? `Como você vai fechar ${shownName}` : `Como ${shownName} deve fechar`;
+  const closingStyle = BAND_STYLE[closing.band];
+
+  const tableDays = pace
+    ? pace.points.filter(p => p.day <= pace.untilDay && (p.day % 5 === 0 || p.day === 1 || p.day === pace.untilDay))
+    : [];
+
+  return (
+    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-5">
+      {/* 1. Como o mês vai fechar */}
+      <section className={panelClass} aria-labelledby="dash-closing">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3 id="dash-closing" className="text-sm font-bold font-display text-gray-100 first-letter:uppercase">{closingTitle}</h3>
+            <p className="text-xs text-gray-400 mt-0.5">
+              {closing.time === 'past' ? 'Disponível para guardar no fim do mês' : 'Disponível para guardar, estimado para o fim do mês'}
+            </p>
           </div>
+          <BandChip band={closing.band} />
+        </div>
+        <p className={cn("text-4xl font-semibold font-display tracking-tight tabular-nums mt-4 leading-none", closingStyle.text)}>
+          {money(Math.max(0, closing.estimate))}
+        </p>
 
-          {/* Insights */}
-          {insights && (insights.tendencia || destaque || insights.projecao) && (
-            <div className={panelClass}>
-              <PanelHeader
-                icon={Target}
-                title="Insights do mês"
-                subtitle={insights.mesesComparados > 0 ? `Comparado com a média dos últimos ${insights.mesesComparados} meses` : undefined}
-              />
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {insights.tendencia && (() => {
-                  const t = insights.tendencia;
-                  const style = trendStyle(t.direcao);
-                  return (
-                    <InsightTile
-                      icon={style.icon}
-                      title="Tendência de gastos"
-                      value={formatCurrency(t.gastosAtual)}
-                      support={`${formatCurrency(t.mediaAnterior)} em média antes`}
-                      badge={t.percentualVariacao === null ? undefined : {
-                        text: `${t.direcao === 'estavel' ? '≈' : t.direcao === 'alta' ? '+' : ''}${t.percentualVariacao.toFixed(1)}%`,
-                        className: cn(style.bg, style.text),
-                      }}
-                    />
-                  );
-                })()}
-                {destaque && (
-                  <InsightTile
-                    icon={Target}
-                    title="Categoria que mais mudou"
-                    value={CATEGORY_META[destaque.categoria].label}
-                    support={destaque.percentualVariacao === null
-                      ? `Nova este mês: ${formatCurrency(destaque.valorAtual)}`
-                      : `${destaque.percentualVariacao > 0 ? 'Subiu' : 'Caiu'} ${Math.abs(destaque.percentualVariacao).toFixed(1)}% (${formatCurrency(destaque.valorAtual)} vs ${formatCurrency(destaque.mediaAnterior)})`}
-                  />
-                )}
-                {insights.projecao && (
-                  <InsightTile
-                    icon={CalendarClock}
-                    title="Projeção de fechamento"
-                    value={formatCurrency(insights.projecao.saldoProjetado)}
-                    valueClass={insights.projecao.saldoProjetado < 0 ? 'text-rose-400' : undefined}
-                    support={`No ritmo atual (${insights.projecao.diasPassados} de ${insights.projecao.diasNoMes} dias)`}
-                  />
-                )}
-              </div>
+        {closing.time === 'current' && (
+          <dl className="mt-4 text-sm">
+            <div className="flex justify-between gap-3 py-2 border-t border-line">
+              <dt className="text-gray-300">Disponível hoje</dt>
+              <dd className="font-bold tabular-nums">{money(closing.now)}</dd>
             </div>
-          )}
+            <div className="flex justify-between gap-3 py-2 border-t border-line">
+              <dt className="text-gray-300">
+                Dia a dia até o fim do mês
+                <span className="block text-xs text-gray-400">{closing.daysLeft === 1 ? 'Falta 1 dia' : `Faltam ${closing.daysLeft} dias`}</span>
+              </dt>
+              <dd className="font-bold tabular-nums">− {money(closing.remaining)}</dd>
+            </div>
+          </dl>
+        )}
 
-          {categoryData.length === 0 ? (
-            <div className={`${panelClass} flex flex-col items-center text-center py-10`}>
-              <div className="w-14 h-14 bg-raised rounded-2xl flex items-center justify-center mb-4">
-                <PieIcon className="w-6 h-6 text-gray-300" aria-hidden="true" />
-              </div>
-              <h3 className="font-bold font-display">Sem gastos neste mês</h3>
-              <p className="text-sm text-gray-400 mt-1 max-w-sm">
-                Adicione registros na tela Início para ver aqui a distribuição dos seus gastos.
-              </p>
+        <p className="text-xs text-gray-400 mt-3">
+          {closing.time === 'past' && 'É o que sobrou depois da reserva, com tudo o que foi lançado no mês.'}
+          {closing.time === 'current' && (closing.basedOn > 0
+            ? `O dia a dia é a média do que você gastou, fora de recorrentes e parcelas, depois do dia ${today.getDate()} nos últimos ${closing.basedOn === 1 ? 'mês' : `${closing.basedOn} meses`}.`
+            : 'Ainda não há meses anteriores para comparar: a estimativa é o disponível de hoje.')}
+          {closing.time === 'future' && `Salário menos a reserva, o que já está comprometido em recorrentes e parcelas e ${money(closing.remaining)} de dia a dia médio.`}
+        </p>
+        {closing.estimate < 0 && (
+          <p className="text-xs font-semibold text-rose-300 mt-2">
+            Pela média, faltariam {money(-closing.estimate)} para completar a reserva.
+          </p>
+        )}
+      </section>
+
+      {/* 2. Ritmo de gastos */}
+      {pace && (
+        <section className={panelClass} aria-labelledby="dash-pace">
+          <PanelHeader
+            id="dash-pace"
+            icon={Activity}
+            title="Seu ritmo de gastos"
+            subtitle={pace.basedOn > 0 ? `Gasto acumulado no mês, comparado com a média dos últimos ${pace.basedOn === 1 ? 'mês' : `${pace.basedOn} meses`}` : 'Gasto acumulado no mês'}
+            action={
+              <button type="button" onClick={() => setShowTable(v => !v)} aria-pressed={showTable} className={smallButtonClass}>
+                {showTable ? <LineChartIcon className="w-4 h-4" aria-hidden="true" /> : <Table2 className="w-4 h-4" aria-hidden="true" />}
+                {showTable ? 'Ver gráfico' : 'Ver em tabela'}
+              </button>
+            }
+          />
+
+          <p className="text-sm text-gray-200">
+            {closing.time === 'current' ? `Até hoje (dia ${pace.untilDay})` : 'No mês todo'} você gastou <strong className="tabular-nums">{money(pace.current)}</strong>
+            {pace.basedOn > 0 && (
+              Math.abs(pace.difference) < 1
+                ? <>, o mesmo que o normal.</>
+                : <>
+                    {', '}
+                    <strong className={cn("tabular-nums", pace.difference > 0 ? 'text-rose-300' : 'text-emerald-300')}>
+                      {money(Math.abs(pace.difference))} {pace.difference > 0 ? 'a mais' : 'a menos'}
+                    </strong>
+                    {' que o normal até esse dia.'}
+                  </>
+            )}
+            {pace.basedOn === 0 && '.'}
+          </p>
+
+          {showTable ? (
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full text-sm">
+                <caption className="sr-only">Gasto acumulado por dia</caption>
+                <thead>
+                  <tr className="text-xs text-gray-400 text-left">
+                    <th scope="col" className="py-2 font-semibold">Dia</th>
+                    <th scope="col" className="py-2 font-semibold text-right">Este mês</th>
+                    {pace.basedOn > 0 && <th scope="col" className="py-2 font-semibold text-right">Normal</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {tableDays.map(p => (
+                    <tr key={p.day} className="border-t border-line">
+                      <th scope="row" className="py-2 font-semibold text-gray-300 text-left">{p.day}</th>
+                      <td className="py-2 text-right tabular-nums">{money(p.current ?? 0)}</td>
+                      {pace.basedOn > 0 && <td className="py-2 text-right tabular-nums text-gray-300">{money(p.usual ?? 0)}</td>}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           ) : (
-            <div className={panelClass}>
-              <PanelHeader
-                icon={categoryChart === 'bars' ? BarChart3 : PieIcon}
-                title="Gastos por categoria"
-                subtitle="Quanto cada categoria pesa no mês"
-                action={
-                  <div className="flex gap-1 bg-canvas border border-line rounded-xl p-1 shrink-0" role="group" aria-label="Formato do gráfico">
-                    {(['bars', 'pie'] as const).map(kind => (
-                      <button
-                        key={kind}
-                        type="button"
-                        aria-pressed={categoryChart === kind}
-                        onClick={() => setCategoryChart(kind)}
-                        className={cn(segmentClass, 'px-3 text-xs', categoryChart === kind ? segmentOn : segmentOff)}
-                      >
-                        {kind === 'bars' ? 'Barras' : 'Pizza'}
-                      </button>
-                    ))}
-                  </div>
-                }
-              />
-              {categoryChart === 'bars' ? (
-                <>
-                  <div className="h-[260px] w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={categoryData}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#262626" vertical={false} />
-                        <XAxis dataKey="name" axisLine={false} tickLine={false} tick={axisTick} />
-                        <YAxis
-                          axisLine={false}
-                          tickLine={false}
-                          width={72}
-                          tick={axisTick}
-                          tickFormatter={(val: number) => compactCurrency.format(val)}
-                        />
-                        <RechartsTooltip cursor={{ fill: 'rgba(255,255,255,0.05)' }} {...tooltipProps} />
-                        <Bar dataKey="value" name="Total" radius={[6, 6, 0, 0]}>
-                          {categoryData.map((entry, index) => (
-                            <Cell key={`cell-${index}`} fill={entry.color} />
-                          ))}
-                        </Bar>
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="h-[260px] w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <RePieChart>
-                        <Pie
-                          data={categoryData}
-                          cx="50%"
-                          cy="50%"
-                          innerRadius={60}
-                          outerRadius={100}
-                          paddingAngle={5}
-                          dataKey="value"
-                          stroke="none"
-                        >
-                          {categoryData.map((entry, index) => (
-                            <Cell key={`cell-${index}`} fill={entry.color} />
-                          ))}
-                        </Pie>
-                        <RechartsTooltip {...tooltipProps} />
-                      </RePieChart>
-                    </ResponsiveContainer>
-                  </div>
-                  <ul className="grid grid-cols-2 gap-2.5 mt-5">
-                    {categoryData.map((item) => (
-                      <li key={item.name} className="flex items-center gap-3 bg-canvas p-3 rounded-2xl border border-line min-w-0">
-                        <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: item.color }} aria-hidden="true" />
-                        <div className="min-w-0">
-                          <p className="text-xs text-gray-400 font-semibold truncate">{item.name}</p>
-                          <p className="text-sm font-bold tabular-nums">{totalExpenses > 0 ? ((item.value / totalExpenses) * 100).toFixed(1) : 0}%</p>
-                          <p className="text-xs text-gray-400 truncate tabular-nums">{formatCurrency(item.value)}</p>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )}
-              <div className="mt-5 bg-canvas border border-emerald-500/25 rounded-2xl p-4">
-                <div className="flex items-start gap-3">
-                  <TrendingUp className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
-                  <div>
-                    <p className="text-xs text-emerald-300 font-bold">Sugestão de economia</p>
-                    <p className="text-sm text-gray-300 mt-1">
-                      Seus gastos em "{topCategory.name}" são os mais altos ({formatCurrency(topCategory.value)}).
-                      Considere analisar itens desnecessários nesta categoria.
-                    </p>
-                  </div>
-                </div>
-              </div>
+            <div className="h-56 mt-4" role="img" aria-label={`Gasto acumulado até o dia ${pace.untilDay}: ${money(pace.current)}${pace.basedOn > 0 ? `; normal até esse dia: ${money(pace.usual)}` : ''}`}>
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={pace.points} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#262626" vertical={false} />
+                  <XAxis dataKey="day" tick={{ fill: '#9ca3af', fontSize: 12 }} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={16} />
+                  <YAxis
+                    tick={{ fill: '#9ca3af', fontSize: 12 }}
+                    tickLine={false}
+                    axisLine={false}
+                    width={hideValues ? 8 : 68}
+                    tickFormatter={(v: number) => (hideValues ? '' : new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', notation: 'compact' }).format(v))}
+                  />
+                  <RechartsTooltip
+                    {...tooltipProps}
+                    labelFormatter={(day: number) => `Dia ${day}`}
+                    formatter={(value: number) => money(value)}
+                  />
+                  <Legend formatter={(value: string) => <span className="text-xs text-gray-300">{value}</span>} />
+                  {pace.basedOn > 0 && (
+                    <Line type="monotone" dataKey="usual" name="Normal" stroke={PACE_COLORS.usual} strokeWidth={2} strokeDasharray="5 4" dot={false} isAnimationActive={false} />
+                  )}
+                  <Line type="monotone" dataKey="current" name="Este mês" stroke={PACE_COLORS.current} strokeWidth={2} dot={false} isAnimationActive={false} connectNulls={false} />
+                </LineChart>
+              </ResponsiveContainer>
             </div>
           )}
-
-          {/* Maiores gastos e gasto por tag */}
-          {insights && (insights.maioresGastos.length > 0 || insights.gastosPorTag.length > 0) && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {insights.maioresGastos.length > 0 && (
-                <div className={panelClass}>
-                  <PanelHeader icon={Trophy} title="Maiores gastos do mês" subtitle="Os cinco lançamentos de maior valor" />
-                  <ol className="space-y-1">
-                    {insights.maioresGastos.map((g, index) => (
-                      <li key={index} className="flex items-center gap-3 py-2.5 border-t border-line first:border-t-0">
-                        <span className="w-6 text-xs text-gray-400 font-bold tabular-nums shrink-0" aria-label={`${index + 1}º lugar`}>{index + 1}</span>
-                        <span
-                          className="w-2 h-2 rounded-full shrink-0"
-                          style={{ backgroundColor: g.categoria === 'income' ? '#9ca3af' : CATEGORY_META[g.categoria].color }}
-                          aria-hidden="true"
-                        />
-                        <span className="flex-1 min-w-0">
-                          <span className="block text-sm font-medium truncate">{g.descricao}</span>
-                          <span className="block text-xs text-gray-400">
-                            {g.categoria === 'income' ? 'Entrada' : CATEGORY_META[g.categoria].label} · {format(parseISO(g.data), 'dd/MM')}
-                          </span>
-                        </span>
-                        <span className="text-sm font-bold tabular-nums shrink-0">{formatCurrency(g.valor)}</span>
-                      </li>
-                    ))}
-                  </ol>
-                </div>
-              )}
-
-              {insights.gastosPorTag.length > 0 && (
-                <div className={panelClass}>
-                  <PanelHeader icon={TagIcon} title="Gasto por tag" subtitle="Quanto foi para cada tag no mês" />
-                  <ul className="space-y-4">
-                    {insights.gastosPorTag.slice(0, 8).map(g => (
-                      <li key={g.tagId ?? 'sem-tag'}>
-                        <div className="flex items-center justify-between gap-2 text-sm mb-1.5">
-                          <span className="font-medium truncate">{g.tagNome}</span>
-                          <span className="text-gray-300 shrink-0 tabular-nums text-xs">{formatCurrency(g.valor)} · {g.percentual.toFixed(1)}%</span>
-                        </div>
-                        <div className="h-2 bg-line rounded-full overflow-hidden" aria-hidden="true">
-                          <div className="h-full bg-accent rounded-full" style={{ width: `${Math.min(g.percentual, 100)}%` }} />
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Card limits */}
-          {cards.length > 0 && (
-            <div className={panelClass}>
-              <PanelHeader icon={CardIcon} title="Uso dos cartões no mês" subtitle="Quanto cada cartão já consumiu" />
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {cards.map(card => (
-                  <div key={card.id} className="bg-canvas border border-line rounded-2xl p-4 space-y-3">
-                    <div className="flex items-center gap-2">
-                      <CardThumb name={card.name} />
-                      <span className="font-bold text-sm">{card.name}</span>
-                    </div>
-                    <CardUsage card={card} used={cardUsage[card.id] ?? 0} />
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </>
+        </section>
       )}
 
-      {tab === 'next' && <ForecastPanel month={month} />}
-
-      {tab === 'history' && (
-        <>
-          {/* Monthly history */}
-          <div className={panelClass}>
-            <PanelHeader icon={BarChart3} title="Evolução dos últimos meses" subtitle="Entradas, gastos e saldo final de cada mês" />
-            {historyData.length === 0 ? (
-              <p className="text-sm text-gray-400 py-10 text-center">
-                Ainda não há movimentação suficiente para montar o histórico.
-              </p>
-            ) : (
-              <>
-                <div className="h-[300px] w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <ComposedChart data={historyData} barGap={2} barCategoryGap="25%">
-                      <CartesianGrid strokeDasharray="3 3" stroke="#262626" vertical={false} />
-                      <XAxis dataKey="label" axisLine={false} tickLine={false} tick={axisTick} />
-                      <YAxis
-                        axisLine={false}
-                        tickLine={false}
-                        width={72}
-                        tick={axisTick}
-                        tickFormatter={(val: number) => compactCurrency.format(val)}
-                      />
-                      <RechartsTooltip cursor={{ fill: 'rgba(255,255,255,0.05)' }} {...tooltipProps} />
-                      <Legend iconType="circle" iconSize={10} formatter={legendFormatter} />
-                      <Bar dataKey="income" name="Entradas" fill={HISTORY_COLORS.income} radius={[4, 4, 0, 0]} maxBarSize={28} />
-                      <Bar dataKey="expenses" name="Gastos" fill={HISTORY_COLORS.expenses} radius={[4, 4, 0, 0]} maxBarSize={28} />
-                      <Line
-                        dataKey="balance"
-                        name="Saldo final"
-                        type="monotone"
-                        stroke={HISTORY_COLORS.balance}
-                        strokeWidth={2}
-                        dot={{ r: 4, fill: '#141414', strokeWidth: 2 }}
-                        activeDot={{ r: 5 }}
-                      />
-                    </ComposedChart>
-                  </ResponsiveContainer>
-                </div>
-                <details className="mt-4 group">
-                  <summary className="flex items-center min-h-[44px] text-sm text-gray-300 hover:text-white cursor-pointer select-none w-fit rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70">
-                    Ver em tabela
-                  </summary>
-                  <div className="overflow-x-auto mt-2 rounded-2xl border border-line">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="text-xs text-gray-400 text-left bg-canvas">
-                          <th scope="col" className="py-2.5 px-3 font-semibold">Mês</th>
-                          <th scope="col" className="py-2.5 px-3 font-semibold text-right">Entradas</th>
-                          <th scope="col" className="py-2.5 px-3 font-semibold text-right">Gastos</th>
-                          <th scope="col" className="py-2.5 px-3 font-semibold text-right">Saldo final</th>
-                        </tr>
-                      </thead>
-                      <tbody className="tabular-nums">
-                        {historyData.map(p => (
-                          <tr key={p.monthKey} className="border-t border-line">
-                            <th scope="row" className="py-2.5 px-3 font-medium text-left capitalize">{p.label}</th>
-                            <td className="py-2.5 px-3 text-right">{formatCurrency(p.income)}</td>
-                            <td className="py-2.5 px-3 text-right">{formatCurrency(p.expenses)}</td>
-                            <td className={p.balance < 0 ? "py-2.5 px-3 text-right text-rose-400" : "py-2.5 px-3 text-right"}>{formatCurrency(p.balance)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+      {/* 3. De onde veio a diferença */}
+      {pace && deviations.length > 0 && (
+        <section className={panelClass} aria-labelledby="dash-diff">
+          <PanelHeader
+            id="dash-diff" icon={Target} title="De onde veio a diferença" subtitle="Tags que mais mudaram em relação ao normal, até o mesmo dia" />
+          <ul className="space-y-2">
+            {deviations.map(d => {
+              const up = d.difference > 0;
+              const Icon = up ? TrendingUp : TrendingDown;
+              return (
+                <li key={d.tagId ?? 'sem-tag'} className="bg-canvas border border-line rounded-2xl p-3.5 flex items-center gap-3">
+                  <span className={cn("w-9 h-9 rounded-xl flex items-center justify-center shrink-0", up ? 'bg-rose-500/10 text-rose-300' : 'bg-emerald-500/10 text-emerald-300')}>
+                    <Icon className="w-4 h-4" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <p className="text-sm font-bold truncate">{d.name}</p>
+                      <span className={cn("text-sm font-bold tabular-nums whitespace-nowrap", up ? 'text-rose-300' : 'text-emerald-300')}>
+                        {money(Math.abs(d.difference))} {up ? 'a mais' : 'a menos'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-gray-400 mt-0.5">{money(d.current)} este mês · {money(d.usual)} normalmente</p>
                   </div>
-                </details>
-              </>
-            )}
-          </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
-          <YearlyOverview />
-
-          {/* Evolução por categoria */}
-          {evolucaoData.length > 0 && evolucaoData.some(m => CATEGORY_ORDER.some(c => m[c] > 0)) && (
-            <div className={panelClass}>
-              <PanelHeader icon={Layers} title="Evolução por categoria" subtitle="Últimos 6 meses" />
-              <div className="h-[300px] w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={evolucaoData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#262626" vertical={false} />
-                    <XAxis dataKey="label" axisLine={false} tickLine={false} tick={axisTick} />
-                    <YAxis
-                      axisLine={false}
-                      tickLine={false}
-                      width={72}
-                      tick={axisTick}
-                      tickFormatter={(val: number) => compactCurrency.format(val)}
+      {/* 4. Quanto guardou por mês */}
+      {saved.length > 0 && (
+        <section className={panelClass} aria-labelledby="dash-saved">
+          <PanelHeader
+            id="dash-saved" icon={PiggyBank} title="Quanto você guardou por mês" subtitle="Disponível para guardar no fim de cada mês" />
+          <ul className="space-y-2.5">
+            {saved.map(s => {
+              const style = BAND_STYLE[s.band];
+              const Icon = style.icon;
+              return (
+                <li key={s.monthKey} className="grid grid-cols-[3rem_1fr_auto] items-center gap-3">
+                  <span className="text-xs font-semibold text-gray-300 capitalize">{monthName(s.monthKey, 'MMM')}</span>
+                  <span className="h-3 rounded-full bg-white/5 overflow-hidden" aria-hidden="true">
+                    <span
+                      className={cn("block h-full rounded-full", style.bar, s.estimate && "opacity-80")}
+                      style={{ width: `${Math.max(2, (s.value / savedMax) * 100)}%`, ...(s.estimate ? estimateStripes : {}) }}
                     />
-                    <RechartsTooltip {...tooltipProps} />
-                    <Legend iconType="circle" iconSize={10} formatter={legendFormatter} />
-                    {CATEGORY_ORDER.map(cat => (
-                      <Line
-                        key={cat}
-                        dataKey={cat}
-                        name={CATEGORY_META[cat].label}
-                        type="monotone"
-                        stroke={CATEGORY_META[cat].color}
-                        strokeWidth={2}
-                        dot={{ r: 3 }}
-                        activeDot={{ r: 5 }}
-                      />
-                    ))}
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
+                  </span>
+                  <span className={cn("flex items-center gap-1.5 text-sm font-bold tabular-nums whitespace-nowrap", style.text)}>
+                    <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span className="sr-only">{style.label}:</span>
+                    {money(s.value)}
+                    {s.estimate && <span className="text-xs font-semibold text-gray-400">estimado</span>}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          {closedMonths.length > 0 && (
+            <p className="text-xs text-gray-400 mt-4">
+              {closedMonths.length === 1
+                ? `No mês fechado, você guardou ${money(savedTotal)}.`
+                : `Nos ${closedMonths.length} meses fechados, você guardou ${money(savedTotal)} — em média ${money(savedTotal / closedMonths.length)} por mês.`}
+            </p>
           )}
-        </>
+        </section>
+      )}
+
+      {/* 5. O que vem por aí */}
+      <section className={panelClass} aria-labelledby="dash-next">
+        <PanelHeader
+            id="dash-next" icon={CalendarClock} title="O que vem por aí" subtitle="Disponível estimado nos próximos meses" />
+        <ul className="space-y-2">
+          {upcoming.months.map(m => (
+            <li key={m.monthKey} className="bg-canvas border border-line rounded-2xl p-3.5 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-sm font-bold capitalize">{monthName(m.monthKey, 'MMMM')}</p>
+                <p className="text-xs text-gray-400">{money(m.committed)} já comprometidos</p>
+              </div>
+              <div className="text-right">
+                <p className={cn("text-sm font-bold tabular-nums", BAND_STYLE[m.band].text)}>{money(Math.max(0, m.available))}</p>
+                <BandChip band={m.band} />
+              </div>
+            </li>
+          ))}
+        </ul>
+        {upcoming.freed && (
+          <p className="text-xs text-gray-300 mt-3">
+            {upcoming.freed.count === 1 ? 'Uma parcela termina' : `${upcoming.freed.count} parcelas terminam`} em{' '}
+            {monthName(upcoming.freed.monthKey, 'MMMM')}: a partir de{' '}
+            {monthName(shiftMonth(upcoming.freed.monthKey, 1), 'MMMM')} sobram{' '}
+            <strong className="text-emerald-300 tabular-nums">{money(upcoming.freed.value)}</strong> a mais por mês.
+          </p>
+        )}
+        <p className="text-xs text-gray-400 mt-2">
+          Estimativa com o salário de {money(upcoming.salary)}, a reserva, os compromissos de cada mês e {money(upcoming.everyday)} de dia a dia médio.
+        </p>
+        <details className="mt-4 group">
+          <summary className={cn("min-h-[44px] flex items-center cursor-pointer text-sm font-bold text-accent-soft rounded-xl px-1", focusClass)}>
+            Ver detalhes dos próximos meses
+          </summary>
+          <div className="mt-3">
+            <ForecastPanel month={month} />
+          </div>
+        </details>
+      </section>
+
+      {/* 6. Uso dos cartões */}
+      {cards.length > 0 && (
+        <section className={panelClass} aria-labelledby="dash-cards">
+          <PanelHeader
+            id="dash-cards" icon={CardIcon} title="Uso dos cartões no mês" subtitle="Quanto cada cartão já consumiu" />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {cards.map(card => (
+              <div key={card.id} className="bg-canvas border border-line rounded-2xl p-4 space-y-3">
+                <div className="flex items-center gap-2">
+                  <CardThumb name={card.name} />
+                  <span className="font-bold text-sm">{card.name}</span>
+                </div>
+                <CardUsage card={card} used={month.cardUsage[card.id] ?? 0} />
+              </div>
+            ))}
+          </div>
+        </section>
       )}
     </motion.div>
   );

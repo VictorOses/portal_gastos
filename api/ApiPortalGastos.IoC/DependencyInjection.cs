@@ -50,6 +50,7 @@ public static class DependencyInjection
         services.AddScoped<TagService>();
         services.AddScoped<MesService>();
         services.AddScoped<InsightsService>();
+        services.AddScoped<BuscaService>();
         services.AddScoped<BackupService>();
         services.AddScoped<FaturaService>();
         services.AddScoped<ApelidoService>();

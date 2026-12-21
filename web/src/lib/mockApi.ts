@@ -1,5 +1,5 @@
 import { format } from 'date-fns';
-import { AppState, Category, CategoriaGasto, CreditCard, HistoryPoint, Insights, MonthView, Session, Tag, Transaction, TransactionDraft, TransactionItem } from '../types';
+import { AppState, Category, CategoriaGasto, CreditCard, HistoryPoint, Insights, MonthView, SearchResult, Session, Tag, Transaction, TransactionDraft, TransactionItem } from '../types';
 import { ApiError, ImportResult } from './apiError';
 import type { PortalApi } from './api';
 
@@ -901,6 +901,47 @@ export function createMockApi(getToken: () => string | null, onUnauthorized: () 
       });
       const firstActive = points.findIndex(p => p.income !== 0 || p.expenses !== 0);
       return firstActive === -1 ? [] : points.slice(firstActive);
+    }),
+
+    // Mesma regra de BuscaService na API
+    searchExpenses: (term, from, to) => withUser(data => {
+      const text = term.trim();
+      if (text.length < 2 || text.length > 60) throw new ApiError(400, 'Digite de 2 a 60 caracteres para buscar.');
+      if (from > to) throw new ApiError(400, 'O mês inicial da busca deve vir antes do mês final.');
+      const keys: string[] = [];
+      for (let key = from; key <= to; key = shiftMonthKey(key, 1)) {
+        keys.push(key);
+        if (keys.length > 24) throw new ApiError(400, 'Busque em no máximo 24 meses de uma vez.');
+      }
+      const norm = (s: string) => s.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ');
+      const wanted = norm(text);
+      const tagNames = new Map(userTags(data).map(t => [t.id, norm(t.name)]));
+      const tagMatches = (id?: string) => !!id && tagNames.get(id) === wanted;
+      const textMatches = (s: string) => norm(s).includes(wanted);
+      const resolve = createResolver(data.months, data.hiddenCategories);
+      const hits: SearchResult['hits'] = [];
+      const byMonth = keys.map(monthKey => {
+        const view = toMonthView(resolve(monthKey), data.cards);
+        let total = 0;
+        for (const t of view.transactions) {
+          if (t.category === 'income' || view.hiddenCategories.includes(t.category)) continue;
+          let value: number;
+          let items: string[] = [];
+          if (textMatches(t.description) || tagMatches(t.tagId)) value = t.value;
+          else {
+            const found = (t.items ?? []).filter(i => textMatches(i.description) || tagMatches(i.tagId));
+            if (found.length === 0) continue;
+            value = found.reduce((sum, i) => sum + i.value, 0);
+            items = found.map(i => i.description);
+          }
+          if (t.category === 'shared') value = Math.round(value * view.sharedPercent) / 100;
+          total += value;
+          hits.push({ id: t.id, monthKey, date: t.date, description: t.description, category: t.category, value, cardId: t.cardId, tagId: t.tagId, items });
+        }
+        return { monthKey, total };
+      });
+      hits.sort((a, b) => b.date.localeCompare(a.date) || a.description.localeCompare(b.description));
+      return { term: text, from, to, total: byMonth.reduce((sum, m) => sum + m.total, 0), count: hits.length, byMonth, hits };
     }),
 
     exportBackup: () => withUser(data => {

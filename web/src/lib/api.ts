@@ -1,4 +1,4 @@
-import { AppState, CaptureKeyStatus, Category, CategoriaGasto, CreditCard, DetectedPurchase, DetectedStatus, Direcao, GastoPorTag, HistoryPoint, Insights, InvoiceAnalysis, InvoiceFile, InvoiceLink, InvoiceLinkInput, MaiorGasto, ManagedUser, MesCategoria, MonthChanges, MonthView, Session, Tag, Transaction, TransactionDraft, User } from '../types';
+import { AppState, CaptureKeyStatus, Category, CategoriaGasto, CreditCard, DetectedPurchase, DetectedStatus, Direcao, GastoPorTag, HistoryPoint, Insights, InvoiceAnalysis, InvoiceFile, InvoiceLink, InvoiceLinkInput, MaiorGasto, ManagedUser, MesCategoria, MonthChanges, MonthView, SearchResult, Session, Tag, Transaction, TransactionDraft, User } from '../types';
 import { ApiError, ImportResult } from './apiError';
 import { createMockApi } from './mockApi';
 
@@ -103,6 +103,14 @@ interface MesDto {
   nota: string | null;
 }
 interface HistoricoItemDto { competencia: string; entradas: number; gastos: number; saldoFinal: number }
+interface BuscaLancamentoDto {
+  id: string; competencia: string; data: string; descricao: string; categoria: string; valor: number;
+  cartaoId: string | null; tagId: string | null; itens: string[];
+}
+interface BuscaResultadoDto {
+  termo: string; de: string; ate: string; total: number; quantidade: number;
+  porMes: { competencia: string; total: number }[]; lancamentos: BuscaLancamentoDto[];
+}
 interface TendenciaDto { gastosAtual: number; mediaAnterior: number; percentualVariacao: number | null; direcao: string }
 interface CategoriaVariacaoDto { categoria: string; valorAtual: number; mediaAnterior: number; percentualVariacao: number | null }
 interface GastoPorTagDto { tagId: string | null; tagNome: string; valor: number; percentual: number }
@@ -494,6 +502,30 @@ const httpApi = {
       expenses: h.gastos,
       balance: h.saldoFinal,
     })),
+
+  /** Busca gastos de "from" até "to" (yyyy-MM, até 24 meses) pela descrição, item de grupo ou tag */
+  searchExpenses: async (term: string, from: string, to: string): Promise<SearchResult> => {
+    const r = await request<BuscaResultadoDto>('GET', `/busca?termo=${encodeURIComponent(term)}&de=${from}&ate=${to}`);
+    return {
+      term: r.termo,
+      from: r.de,
+      to: r.ate,
+      total: r.total,
+      count: r.quantidade,
+      byMonth: r.porMes.map(m => ({ monthKey: m.competencia, total: m.total })),
+      hits: r.lancamentos.map(l => ({
+        id: l.id,
+        monthKey: l.competencia,
+        date: l.data,
+        description: l.descricao,
+        category: CATEGORY_FROM_API[l.categoria] as CategoriaGasto,
+        value: l.valor,
+        cardId: l.cartaoId ?? undefined,
+        tagId: l.tagId ?? undefined,
+        items: l.itens,
+      })),
+    };
+  },
 
   /** Mesmo formato do backup .json do front */
   exportBackup: () => request<unknown>('GET', '/backup'),

@@ -1,6 +1,8 @@
-import { Bell } from 'lucide-react';
+import { useState } from 'react';
+import { Bell, Check, ChevronDown, ChevronRight, RefreshCw, X } from 'lucide-react';
 import { motion } from 'motion/react';
-import { formatCurrency } from '../lib/utils';
+import { format, subDays } from 'date-fns';
+import { cn, formatCurrency, friendlyStore } from '../lib/utils';
 import { useModal } from '../hooks/useModal';
 import { DetectedMatch } from '../lib/detectedMatch';
 import { DetectedPurchase } from '../types';
@@ -50,6 +52,13 @@ export function DetectedPurchasesModal({
   const pending = purchases.filter(p => p.status === 'pending');
   const handled = purchases.filter(p => p.status !== 'pending');
   const mask = (value: number) => (hideValues ? '••••••' : formatCurrency(value));
+  const [showHandled, setShowHandled] = useState(false);
+
+  const today = format(new Date(), 'yyyy-MM-dd');
+  const yesterday = format(subDays(new Date(), 1), 'yyyy-MM-dd');
+  const dayLabel = (date: string) => (date === today ? 'Hoje' : date === yesterday ? 'Ontem' : shortDate(date));
+  // A lista já vem da mais nova para a mais antiga: os dias saem na mesma ordem
+  const days = Array.from(new Set(pending.map(p => p.date)));
 
   // Ação principal do cartão: o que o botão grande (e o arrastar para a direita) faz
   const primaryLabel = (p: DetectedPurchase) => {
@@ -75,6 +84,101 @@ export function DetectedPurchasesModal({
   const pendingInMonth = sum(pendingInMonthList);
   const afterAll = Math.max(0, available - pendingEffect);
 
+  const renderPurchase = (p: DetectedPurchase) => {
+    const match = matches[p.id];
+    const changed = match?.kind === 'different';
+    const name = cardName(p);
+    const store = friendlyStore(p.store);
+    // Sem final não há o que mostrar do cartão: o aviso pede a escolha na inclusão
+    const card = name ?? (p.cardLast4 ? cardLabel(p) : 'escolha o cartão ao incluir');
+    const difference = match?.kind === 'different' ? p.value - match.transaction.value : 0;
+    const PrimaryIcon = changed ? RefreshCw : Check;
+
+    return (
+      <li key={p.id} className="relative overflow-hidden rounded-2xl">
+        {/* Fundo revelado ao arrastar: direita = incluir, esquerda = ignorar */}
+        <div aria-hidden="true" className="absolute inset-0 flex items-center justify-between px-5 text-sm font-bold">
+          <span className={changed ? 'text-blue-300' : 'text-green-300'}>✓ {primaryLabel(p)}</span>
+          <span className="text-gray-300">Ignorar ✕</span>
+        </div>
+        <motion.div
+          drag="x"
+          dragConstraints={{ left: 0, right: 0 }}
+          dragElastic={0.7}
+          dragSnapToOrigin
+          onDragEnd={(_, info) => {
+            if (info.offset.x > SWIPE_DISTANCE || info.velocity.x > SWIPE_SPEED) runPrimary(p);
+            else if (info.offset.x < -SWIPE_DISTANCE || info.velocity.x < -SWIPE_SPEED) onDiscard(p);
+          }}
+          className={cn(
+            'relative bg-raised border border-line rounded-2xl p-3.5 space-y-3',
+            changed ? 'shadow-[inset_4px_0_0_#60a5fa]' : 'shadow-[inset_4px_0_0_#4ade80]',
+          )}
+        >
+          <div className="flex items-start gap-3">
+            {name
+              ? <CardThumb name={name} />
+              : <span aria-hidden="true" className="shrink-0 w-11 h-7 rounded-md border border-dashed border-gray-500 text-gray-400 grid place-items-center text-xs font-bold">?</span>}
+            <div className="min-w-0 flex-1">
+              <p className="font-bold break-words">{store}</p>
+              <p className="text-xs text-gray-400">{p.time} · {card}</p>
+              <span className={cn(
+                'inline-block mt-1.5 rounded-full px-2 py-0.5 text-[11px] font-bold',
+                changed ? 'bg-blue-400/15 text-blue-300' : 'bg-green-400/15 text-green-300',
+              )}>
+                {changed ? 'Valor mudou' : match?.kind === 'same' ? 'Já lançada' : 'Nova'}
+              </span>
+            </div>
+            <p className="text-lg font-bold font-display tabular-nums whitespace-nowrap">{mask(p.value)}</p>
+          </div>
+
+          {match?.kind === 'same' && (
+            <p className="text-xs text-green-200 bg-green-400/10 rounded-lg px-2.5 py-2">
+              Já está em “{match.linkName}” com o mesmo valor.
+            </p>
+          )}
+          {match?.kind === 'different' && (
+            <p className="text-xs text-amber-200 bg-amber-400/10 rounded-lg px-2.5 py-2">
+              “{match.linkName}” está lançada em <strong>{mask(match.transaction.value)}</strong>.
+              O banco cobrou {mask(Math.abs(difference))} {difference > 0 ? 'a mais' : 'a menos'}.
+            </p>
+          )}
+
+          <div className="grid grid-cols-[44px_1fr_1.6fr] gap-2">
+            <button
+              type="button"
+              onClick={() => onDiscard(p)}
+              aria-label={`Ignorar compra em ${store}`}
+              title="Ignorar"
+              className="min-h-[44px] grid place-items-center rounded-xl border border-line text-gray-300 hover:text-white hover:border-zinc-600 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onLink(p)}
+              aria-label={`Vincular compra em ${store} a um lançamento existente`}
+              className="min-h-[44px] rounded-xl border border-line text-sm font-bold hover:border-zinc-600 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+            >
+              Vincular
+            </button>
+            <button
+              type="button"
+              onClick={() => runPrimary(p)}
+              className={cn(
+                'min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl text-sm font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70',
+                changed ? 'bg-blue-400 hover:bg-blue-300 text-blue-950' : 'bg-green-500 hover:bg-green-400 text-green-950',
+              )}
+            >
+              <PrimaryIcon className="w-4 h-4" strokeWidth={3} aria-hidden="true" />
+              {primaryLabel(p)}
+            </button>
+          </div>
+        </motion.div>
+      </li>
+    );
+  };
+
   return (
     <ModalShell
       isOpen={isOpen}
@@ -82,17 +186,27 @@ export function DetectedPurchasesModal({
       onClose={onClose}
       titleId="detected-title"
       title="Compras detectadas"
-      description="Avisos do atalho do iPhone. Só contam no mês depois que você incluir."
+      description={pending.length > 0
+        ? `${pending.length} para revisar. Só contam no mês depois que você incluir.`
+        : 'Só contam no mês depois que você incluir.'}
       icon={Bell}
     >
       <div className="p-6 space-y-5">
         {pending.length > 0 && (
-          <p className="text-sm text-indigo-100 bg-indigo-950/60 border border-accent/30 rounded-xl px-3 py-2">
-            Pendentes: <strong>{mask(sum(pending))}</strong>
+          <div className="rounded-2xl border border-[#1f7a48] bg-gradient-to-br from-[#0d3b24] to-[#121a15] p-4">
+            <p className="text-xs text-[#a7c9b5]">Total a revisar</p>
+            <p className="text-3xl font-bold font-display tabular-nums text-green-400">{mask(sum(pending))}</p>
             {pendingInMonth > 0 && (
-              <> · se incluir o que é deste mês, o disponível para guardar vai de {mask(available)} para <strong>{mask(afterAll)}</strong></>
+              <div className="mt-3 pt-3 border-t border-[#1f7a48]/40 flex items-center justify-between gap-3 text-xs text-[#a7c9b5]">
+                <p>Disponível hoje<br /><strong className="text-sm tabular-nums text-green-100">{mask(available)}</strong></p>
+                <span aria-hidden="true">→</span>
+                <p className="text-right">
+                  {pendingInMonthList.length < pending.length ? 'Se incluir o deste mês' : 'Se incluir tudo'}<br />
+                  <strong className="text-sm tabular-nums text-green-100">{mask(afterAll)}</strong>
+                </p>
+              </div>
             )}
-          </p>
+          </div>
         )}
 
         {pending.length === 0 && (
@@ -102,83 +216,37 @@ export function DetectedPurchasesModal({
           </div>
         )}
 
-        <ul className="space-y-2">
-          {pending.map(p => (
-            <li key={p.id} className="relative overflow-hidden rounded-2xl">
-              {/* Fundo revelado ao arrastar: direita = incluir, esquerda = ignorar */}
-              <div aria-hidden="true" className="absolute inset-0 flex items-center justify-between px-5 text-sm font-bold">
-                <span className="text-white">✓ {primaryLabel(p)}</span>
-                <span className="text-gray-300">Ignorar ✕</span>
-              </div>
-              <motion.div
-                drag="x"
-                dragConstraints={{ left: 0, right: 0 }}
-                dragElastic={0.7}
-                dragSnapToOrigin
-                onDragEnd={(_, info) => {
-                  if (info.offset.x > SWIPE_DISTANCE || info.velocity.x > SWIPE_SPEED) runPrimary(p);
-                  else if (info.offset.x < -SWIPE_DISTANCE || info.velocity.x < -SWIPE_SPEED) onDiscard(p);
-                }}
-                className="relative bg-canvas border border-line rounded-2xl p-3.5 space-y-3"
-              >
-              <div className="flex items-start gap-3">
-                {cardName(p) && <CardThumb name={cardName(p)!} />}
-                <div className="min-w-0 flex-1">
-                  <p className="font-bold break-words">{p.store}</p>
-                  <p className="text-xs text-gray-400">{cardLabel(p)} · {shortDate(p.date)} às {p.time}</p>
-                </div>
-                <p className="font-bold font-display tabular-nums whitespace-nowrap">{mask(p.value)}</p>
-              </div>
-              {matches[p.id]?.kind === 'same' && (
-                <p className="text-xs font-bold text-emerald-300 bg-emerald-400/10 rounded-lg px-2.5 py-1.5">
-                  Já lançado em “{matches[p.id].linkName}” com o mesmo valor.
-                </p>
-              )}
-              {matches[p.id]?.kind === 'different' && (
-                <p className="text-xs font-bold text-amber-200 bg-amber-400/10 rounded-lg px-2.5 py-1.5">
-                  “{matches[p.id].linkName}” está em {mask((matches[p.id] as Extract<DetectedMatch, { transaction: unknown }>).transaction.value)}, mas o banco cobrou {mask(p.value)}.
-                </p>
-              )}
-              <div className="flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => onDiscard(p)}
-                  aria-label={`Ignorar compra em ${p.store}`}
-                  className="min-h-[44px] px-2 -ml-2 rounded-lg text-sm font-bold text-gray-400 underline underline-offset-4 decoration-gray-600 hover:text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
-                >
-                  Ignorar
-                </button>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onLink(p)}
-                    aria-label={`Vincular compra em ${p.store} a um lançamento existente`}
-                    className="min-h-[44px] px-3.5 rounded-xl border border-accent/60 text-sm font-bold text-accent-soft hover:bg-accent/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
-                  >
-                    Vincular
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => runPrimary(p)}
-                    className="min-h-[44px] min-w-[110px] px-4 rounded-xl bg-accent-solid hover:bg-accent-solid-hover text-sm font-bold text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
-                  >
-                    {primaryLabel(p)}
-                  </button>
-                </div>
-              </div>
-              </motion.div>
-            </li>
-          ))}
-        </ul>
+        {days.map(day => {
+          const ofDay = pending.filter(p => p.date === day);
+          return (
+            <section key={day} aria-label={dayLabel(day)} className="space-y-2">
+              <h3 className="flex justify-between text-[11px] font-bold uppercase tracking-wider text-gray-400">
+                <span>{dayLabel(day)}</span>
+                <span className="tabular-nums">{mask(sum(ofDay))}</span>
+              </h3>
+              <ul className="space-y-2">{ofDay.map(renderPurchase)}</ul>
+            </section>
+          );
+        })}
 
         {handled.length > 0 && (
-          <section aria-labelledby="detected-handled" className="border-t border-line pt-3">
-            <h3 id="detected-handled" className="text-xs font-bold uppercase tracking-wider text-gray-400">Tratadas recentemente</h3>
-            <ul>
+          <section className="border-t border-line pt-1">
+            <h3>
+              <button
+                type="button"
+                onClick={() => setShowHandled(v => !v)}
+                aria-expanded={showHandled}
+                className="w-full min-h-[44px] flex items-center justify-between text-sm text-gray-400 hover:text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 rounded-lg"
+              >
+                <span>Tratadas recentemente ({handled.length})</span>
+                <ChevronDown className={cn('w-4 h-4 transition-transform', showHandled && 'rotate-180')} aria-hidden="true" />
+              </button>
+            </h3>
+            {showHandled && <ul>
               {handled.map(p => (
                 <li key={p.id} className="flex items-center gap-2 min-h-[44px] text-xs text-gray-400">
                   <span className="min-w-0 flex-1 break-words">
-                    <span className="text-gray-300">{p.store}</span> · {mask(p.value)} · {p.status === 'included' ? 'incluída' : 'ignorada'}
+                    <span className="text-gray-300">{friendlyStore(p.store)}</span> · {mask(p.value)} · {p.status === 'included' ? 'incluída' : 'ignorada'}
                   </span>
                   {/* Incluída já virou lançamento: para desfazer, exclua o lançamento na lista do mês */}
                   {p.status === 'discarded' && (
@@ -192,18 +260,18 @@ export function DetectedPurchasesModal({
                   )}
                 </li>
               ))}
-            </ul>
+            </ul>}
           </section>
         )}
 
-        <div className="border-t border-line pt-3 flex items-center gap-2">
-          <p className="flex-1 text-xs text-gray-400">A chave e o passo a passo do atalho do iPhone ficam em Configurações.</p>
+        <div className="border-t border-line pt-1 flex items-center justify-between gap-2 text-sm text-gray-400">
+          <p>Atalho do iPhone</p>
           <button
             type="button"
             onClick={onOpenSettings}
-            className="min-h-[44px] px-3 rounded-xl border border-line bg-raised text-sm font-bold hover:border-zinc-600 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+            className="min-h-[44px] flex items-center gap-1 font-bold hover:text-white transition-colors rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
           >
-            Configurar atalho
+            Configurar <ChevronRight className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
       </div>
