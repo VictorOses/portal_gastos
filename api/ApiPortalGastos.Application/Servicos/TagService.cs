@@ -9,11 +9,48 @@ namespace ApiPortalGastos.Application.Servicos;
 /// <summary>Tags do usuário. Excluir só inativa: os lançamentos antigos continuam mostrando o nome.</summary>
 public class TagService(IAppDbContext db)
 {
+    private const int MesesDoHistorico = 12;
+
     /// <summary>Todas as tags (inclusive excluídas, para exibir lançamentos antigos), em ordem alfabética.</summary>
     public async Task<IReadOnlyList<TagDto>> ListarAsync(Guid usuarioId, CancellationToken ct)
     {
         var tags = await db.Tags.AsNoTracking().Where(t => t.UsuarioId == usuarioId).ToListAsync(ct);
         return tags.OrderBy(t => t.Nome, StringComparer.CurrentCultureIgnoreCase).Select(TagDto.De).ToList();
+    }
+
+    /// <summary>
+    /// Descrições dos últimos meses salvos com a tag (ativa) de cada uma, uma por descrição: vale o uso mais recente.
+    /// Vem da mais antiga para a mais recente. Itens sem tag própria herdam a do grupo.
+    /// </summary>
+    public async Task<IReadOnlyList<TagUsadaDto>> HistoricoAsync(Guid usuarioId, CancellationToken ct)
+    {
+        var ativas = (await db.Tags.AsNoTracking()
+            .Where(t => t.UsuarioId == usuarioId && t.Ativa)
+            .Select(t => t.Id)
+            .ToListAsync(ct)).ToHashSet();
+
+        var meses = await db.Meses.AsNoTracking()
+            .Include(m => m.Lancamentos).ThenInclude(l => l.Itens)
+            .Where(m => m.UsuarioId == usuarioId)
+            .OrderByDescending(m => m.Competencia)
+            .Take(MesesDoHistorico)
+            .ToListAsync(ct);
+
+        var usos = meses
+            .OrderBy(m => m.Competencia, StringComparer.Ordinal)
+            .SelectMany(m => m.Lancamentos.OrderBy(l => l.Data).ThenBy(l => l.CriadoEm))
+            .SelectMany(l => l.Itens
+                .Select(i => (i.Descricao, TagId: i.TagId ?? l.TagId))
+                .Prepend((l.Descricao, l.TagId)));
+
+        var porDescricao = new Dictionary<string, TagUsadaDto>(StringComparer.CurrentCultureIgnoreCase);
+        foreach (var (descricao, tagId) in usos)
+        {
+            if (tagId is not { } id || !ativas.Contains(id)) continue;
+            porDescricao.Remove(descricao); // reinserir mantém a ordem do uso mais recente
+            porDescricao[descricao] = new TagUsadaDto(descricao, id);
+        }
+        return porDescricao.Values.ToList();
     }
 
     public async Task<TagDto> CriarAsync(Guid usuarioId, TagRequest request, CancellationToken ct)

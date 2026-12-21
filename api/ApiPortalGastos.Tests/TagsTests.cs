@@ -31,6 +31,24 @@ public class TagsTests
     }
 
     [Fact]
+    public async Task Historico_traz_o_uso_mais_recente_so_de_tags_ativas_do_proprio_usuario()
+    {
+        var mercado = await Tags().CriarAsync(_amb.UsuarioId, new TagRequest("Mercado"), _ct);
+        var lazer = await Tags().CriarAsync(_amb.UsuarioId, new TagRequest("Lazer"), _ct);
+        var antiga = await Tags().CriarAsync(_amb.UsuarioId, new TagRequest("Antiga"), _ct);
+        await Meses().AdicionarLancamentoAsync(_amb.UsuarioId, "2026-10", Fixo("Padaria", mercado.Id), _ct);
+        await Meses().AdicionarLancamentoAsync(_amb.UsuarioId, "2026-10", Fixo("Cinema", antiga.Id), _ct);
+        await Meses().AdicionarLancamentoAsync(_amb.UsuarioId, "2026-10", Fixo("Sem tag", null), _ct);
+        await Meses().AdicionarLancamentoAsync(_amb.UsuarioId, "2026-11", Fixo("PADARIA", lazer.Id) with { Data = new DateOnly(2026, 11, 20) }, _ct);
+        await Tags().RemoverAsync(_amb.UsuarioId, antiga.Id, _ct);
+
+        var uso = Assert.Single(await Tags().HistoricoAsync(_amb.UsuarioId, _ct));
+
+        Assert.Equal(new TagUsadaDto("PADARIA", lazer.Id), uso);
+        Assert.Empty(await Tags().HistoricoAsync(Guid.NewGuid(), _ct));
+    }
+
+    [Fact]
     public async Task Criar_renomear_excluir_e_restaurar()
     {
         var tag = await Tags().CriarAsync(_amb.UsuarioId, new TagRequest("  Viagem "), _ct);

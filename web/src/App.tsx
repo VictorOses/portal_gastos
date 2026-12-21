@@ -926,6 +926,7 @@ function Portal({ session, onLogout }: PortalProps) {
         available={month ? Math.max(0, month.totals.balance - month.targetReserve) : 0}
         hideValues={hideValues}
         cardLabel={p => cardOfDetected(p)?.name ?? `Cartão final ${p.cardLast4}`}
+        cardName={p => cardOfDetected(p)?.name}
         onInclude={p => void startInclude(p)}
         onDiscard={p => void discardDetected(p)}
         onRestore={p => void detected.setStatus(p.id, 'pending')}

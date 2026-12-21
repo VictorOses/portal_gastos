@@ -26,6 +26,11 @@ public static partial class LeitorDeNotificacaoBancaria
     [GeneratedRegex(@"\bcompra\b.*?\baprovad", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant)]
     private static partial Regex IndicaCompraAprovada();
 
+    // Compra recusada também tem "compra" e "aprovada". Só com as palavras coladas, para não descartar avisos
+    // aprovados que tenham "não" em outra frase (ex.: "Caso não reconheça, ligue para o banco").
+    [GeneratedRegex(@"\bn[ãa]o\s+(?:foi\s+)?aprovad", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex IndicaCompraRecusada();
+
     [GeneratedRegex(@"cart[ãa]o\s+final\s+(?<final>\d{4})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex FinalDoCartaoRegex();
 
@@ -58,7 +63,7 @@ public static partial class LeitorDeNotificacaoBancaria
     public static CompraLida? Ler(string? texto)
     {
         if (string.IsNullOrWhiteSpace(texto) || texto.Length > TextoMaximo) return null;
-        if (!IndicaCompraAprovada().IsMatch(texto)) return null;
+        if (!IndicaCompraAprovada().IsMatch(texto) || IndicaCompraRecusada().IsMatch(texto)) return null;
 
         var mFinal = FinalDoCartaoRegex().Match(texto);
         if (!mFinal.Success) return null;

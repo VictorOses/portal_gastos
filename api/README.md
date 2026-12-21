@@ -117,6 +117,7 @@ por IP, 429 ao estourar).
 | PUT/DELETE | `/api/cartoes/{id}` | Edita / exclui (exclusão lógica) |
 | POST | `/api/cartoes/{id}/restaurar` | Desfaz a exclusão |
 | GET/POST | `/api/tags` | Lista (inclusive excluídas, `ativa: false`) / cria tag |
+| GET | `/api/tags/historico` | Descrições usadas nos últimos 12 meses salvos, com a tag (base da sugestão no formulário) |
 | PUT/DELETE | `/api/tags/{id}` | Renomeia / exclui (exclusão lógica) |
 | POST | `/api/tags/{id}/restaurar` | Desfaz a exclusão |
 | GET/PATCH | `/api/meses/{yyyy-MM}` | Mês calculado / altera salário, reserva, % compartilhado, saldo anterior informado e anotação |

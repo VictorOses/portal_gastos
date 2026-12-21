@@ -5,6 +5,7 @@ import { useModal } from '../hooks/useModal';
 import { DetectedMatch } from '../lib/detectedMatch';
 import { DetectedPurchase } from '../types';
 import { ModalShell } from './ModalShell';
+import { CardThumb } from './CardThumb';
 
 interface DetectedPurchasesModalProps {
   isOpen: boolean;
@@ -16,6 +17,8 @@ interface DetectedPurchasesModalProps {
   hideValues: boolean;
   /** Nome do cartão, se o usuário já ligou aquele final a um cartão */
   cardLabel: (purchase: DetectedPurchase) => string;
+  /** Nome do cartão já ligado ao final (ausente = ainda não ligado, sem miniatura) */
+  cardName: (purchase: DetectedPurchase) => string | undefined;
   /** Lançamento existente que o vínculo da loja aponta, por id do aviso (ausente = sem relação) */
   matches: Record<string, DetectedMatch>;
   onInclude: (purchase: DetectedPurchase) => void;
@@ -40,7 +43,7 @@ const sum = (list: DetectedPurchase[]) => Math.round(list.reduce((t, p) => t + p
 
 /** Compras avisadas pelo atalho do iPhone, aguardando revisão. Só contam no mês depois de incluídas. */
 export function DetectedPurchasesModal({
-  isOpen, onClose, purchases, monthKey, available, hideValues, cardLabel, matches,
+  isOpen, onClose, purchases, monthKey, available, hideValues, cardLabel, cardName, matches,
   onInclude, onConfirmMatch, onUpdateMatch, onLink, onDiscard, onRestore, onOpenSettings,
 }: DetectedPurchasesModalProps) {
   const dialogRef = useModal<HTMLDivElement>(isOpen, onClose);
@@ -119,6 +122,7 @@ export function DetectedPurchasesModal({
                 className="relative bg-canvas border border-line rounded-2xl p-3.5 space-y-3"
               >
               <div className="flex items-start gap-3">
+                {cardName(p) && <CardThumb name={cardName(p)!} />}
                 <div className="min-w-0 flex-1">
                   <p className="font-bold break-words">{p.store}</p>
                   <p className="text-xs text-gray-400">{cardLabel(p)} · {shortDate(p.date)} às {p.time}</p>

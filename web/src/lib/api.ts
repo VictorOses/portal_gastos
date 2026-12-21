@@ -440,6 +440,11 @@ const httpApi = {
   /** Todas as tags, inclusive as excluídas (active = false), em ordem alfabética */
   getTags: async () => (await request<TagDto[]>('GET', '/tags')).map(toTag),
 
+  /** Descrições já usadas com a tag de cada uma (da mais antiga para a mais recente) */
+  getTagHistory: async () =>
+    (await request<{ descricao: string; tagId: string }[]>('GET', '/tags/historico'))
+      .map(u => ({ description: u.descricao, tagId: u.tagId })),
+
   createTag: async (name: string) => toTag(await request<TagDto>('POST', '/tags', { nome: name })),
 
   renameTag: async (id: string, name: string) => toTag(await request<TagDto>('PUT', `/tags/${id}`, { nome: name })),

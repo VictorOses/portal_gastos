@@ -44,6 +44,7 @@ import { api } from '../lib/api';
 import { CategoriaGasto, CreditCard, Insights, MonthView } from '../types';
 import { CardUsage } from './CardUsage';
 import { ForecastPanel } from './ForecastPanel';
+import { CardThumb } from './CardThumb';
 
 type DashboardTab = 'month' | 'next' | 'history';
 const TABS: { id: DashboardTab; label: string }[] = [
@@ -561,7 +562,7 @@ export default function DashboardView({ month, totals, history, insights, cards,
                 {cards.map(card => (
                   <div key={card.id} className="bg-canvas border border-line rounded-2xl p-4 space-y-3">
                     <div className="flex items-center gap-2">
-                      <CardIcon className="w-4 h-4 text-purple-300" aria-hidden="true" />
+                      <CardThumb name={card.name} />
                       <span className="font-bold text-sm">{card.name}</span>
                     </div>
                     <CardUsage card={card} used={cardUsage[card.id] ?? 0} />

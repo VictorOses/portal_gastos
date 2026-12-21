@@ -776,6 +776,24 @@ export function createMockApi(getToken: () => string | null, onUnauthorized: () 
 
     getTags: () => withUser(data => sortedTags(data)),
 
+    // Mesma regra da API: uma por descrição (vale o uso mais recente), só tags ativas, últimos 12 meses salvos
+    getTagHistory: () => withUser(data => {
+      const active = new Set(userTags(data).filter(t => t.active).map(t => t.id));
+      const uses = new Map<string, { description: string; tagId: string }>();
+      for (const key of Object.keys(data.months).sort().slice(-12)) {
+        for (const t of [...data.months[key].transactions].sort((a, b) => a.date.localeCompare(b.date))) {
+          const entries = [t, ...(t.items ?? []).map(i => ({ description: i.description, tagId: i.tagId ?? t.tagId }))];
+          for (const { description, tagId } of entries) {
+            if (!tagId || !active.has(tagId)) continue;
+            const id = description.toLocaleLowerCase('pt-BR');
+            uses.delete(id);
+            uses.set(id, { description, tagId });
+          }
+        }
+      }
+      return [...uses.values()];
+    }),
+
     createTag: name => withUser(data => {
       const tag: Tag = { id: newId(), name: validateTagName(name), active: true };
       ensureTagNameFree(data, tag.name);

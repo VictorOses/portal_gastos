@@ -8,6 +8,7 @@ import { ReconcileReviewModal } from './ReconcileReviewModal';
 import type { ReconcileViewProps } from './ReconcileView';
 import { ReconcileLinkModal } from './ReconcileLinkModal';
 import { answerEntry, ignoreEntry, restoreEntry, saveActions } from './reconcileActions';
+import { CardThumb } from './CardThumb';
 
 interface ReconcileOverviewProps extends ReconcileViewProps {
   invoices: Invoice[];
@@ -102,6 +103,7 @@ export function ReconcileOverview({ state, cards, monthKey, monthLabel, month, t
           const mismatch = Math.abs(analysis.summary.difference ?? 0) >= 0.005;
           return (
             <li key={invoice.key} className="flex flex-col p-4 bg-surface border border-line rounded-2xl">
+              <CardThumb name={nameOf(invoice.cardId)} className="mb-2" />
               <p className="font-bold break-words">{nameOf(invoice.cardId)}</p>
               <p className="text-xs text-gray-400">{analysis.bank}</p>
               <p className="mt-2 text-xl font-bold font-display tabular-nums">{formatCurrency(summary.total)}</p>

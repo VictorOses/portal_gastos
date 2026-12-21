@@ -6,6 +6,7 @@ import { CreditCard } from '../types';
 import { CardUsage } from './CardUsage';
 import { ModalShell } from './ModalShell';
 import { CurrencyInput } from './CurrencyInput';
+import { CardThumb } from './CardThumb';
 
 interface CardsModalProps {
   isOpen: boolean;
@@ -122,9 +123,7 @@ export function CardsModal({ isOpen, onClose, cards, usage, onAddCard, onRemoveC
             {cards.map(card => (
               <li key={card.id} className="flex items-start justify-between gap-3 p-4 bg-raised border border-line rounded-2xl">
                 <div className="flex items-start gap-3 min-w-0 flex-1">
-                  <div className="w-10 h-10 bg-purple-500/15 rounded-xl flex items-center justify-center shrink-0">
-                    <CardIcon className="w-5 h-5 text-purple-300" aria-hidden="true" />
-                  </div>
+                  <CardThumb name={card.name} className="mt-0.5" />
                   <div className="min-w-0 flex-1 space-y-2">
                     <div>
                       <h4 className="font-bold text-sm truncate">{card.name}</h4>

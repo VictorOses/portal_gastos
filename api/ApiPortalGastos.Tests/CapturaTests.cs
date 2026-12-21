@@ -125,6 +125,23 @@ public class LeitorDeNotificacaoBancariaTests
         Assert.Equal("9999", compra.FinalDoCartao);
     }
 
+    [Theory]
+    [InlineData("Sua compra no cartão final 1234 no valor de R$ 9,99, dia 15/12/2026 às 13:24, em LOJA EXEMPLO, não foi aprovada.")]
+    [InlineData("Compra não aprovada no cartão final 1234, de R$ 9,99, em LOJA EXEMPLO, em 15/12/2026, às 13:24.")]
+    [InlineData("COMPRA NAO APROVADA no cartão final 1234, de R$ 9,99, em LOJA EXEMPLO, em 15/12/2026, às 13:24.")]
+    [InlineData("Compra não autorizada no cartão final 1234, de R$ 9,99, em LOJA EXEMPLO, em 15/12/2026, às 13:24.")]
+    public void Compra_recusada_nao_e_lida(string texto) =>
+        Assert.Null(LeitorDeNotificacaoBancaria.Ler(texto));
+
+    [Fact]
+    public void Nao_em_outra_frase_nao_descarta_compra_aprovada()
+    {
+        var compra = LeitorDeNotificacaoBancaria.Ler(
+            "Compra aprovada no cartão final 1234, de R$ 9,99, em LOJA EXEMPLO    SAO PAULO    BRA, em 15/12/2026, às 13:24. Caso não reconheça, ligue para o banco.");
+
+        Assert.Equal("LOJA EXEMPLO", compra?.Loja);
+    }
+
     [Fact]
     public void Texto_maior_que_o_limite_nao_e_lido()
     {

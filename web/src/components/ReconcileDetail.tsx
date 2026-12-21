@@ -11,6 +11,7 @@ import { ReconcileReviewModal } from './ReconcileReviewModal';
 import type { ReconcileViewProps } from './ReconcileView';
 import { ReconcileLinkModal } from './ReconcileLinkModal';
 import { answerEntry, ignoreEntry, restoreEntry, saveActions } from './reconcileActions';
+import { CardThumb } from './CardThumb';
 
 const VIEW_KEY = 'portal_gastos_conciliacao_exibicao';
 
@@ -88,6 +89,7 @@ export const ReconcileDetail: React.FC<ReconcileDetailProps> = ({ state, cards, 
       )}
 
       <div className="flex items-center gap-3">
+        <CardThumb name={cardName} />
         <div className="min-w-0 mr-auto">
           <h2 className="font-bold font-display text-lg capitalize">Fatura de {monthLabel}</h2>
           <p className="text-sm text-gray-400 truncate">{cardName} · {result.bank}</p>

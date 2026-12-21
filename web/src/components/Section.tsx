@@ -9,6 +9,7 @@ import { CATEGORIES } from '../lib/categories';
 import { monthKeyToDate } from '../lib/finance';
 import { Category, Transaction, TransactionDraft, CreditCard, Tag } from '../types';
 import { EditTransactionModal } from './EditTransactionModal';
+import { CardThumb } from './CardThumb';
 
 interface SectionProps {
   category: Category;
@@ -185,7 +186,9 @@ export function Section({
               {item.cardId && (
                 <>
                   <span aria-hidden="true">•</span>
-                  <CardIcon className="w-3 h-3" aria-hidden="true" />
+                  {cards.some(c => c.id === item.cardId)
+                    ? <CardThumb name={cards.find(c => c.id === item.cardId)!.name} size="sm" />
+                    : <CardIcon className="w-3 h-3" aria-hidden="true" />}
                   {cards.find(c => c.id === item.cardId)?.name ?? 'Cartão removido'}
                 </>
               )}

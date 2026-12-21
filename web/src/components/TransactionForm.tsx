@@ -1,9 +1,11 @@
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { Plus, Loader2, Layers, Repeat, X } from 'lucide-react';
 import { format } from 'date-fns';
 import { cn, formatCurrency, parseAmount } from '../lib/utils';
 import { lastDayOfMonth } from '../lib/finance';
 import { CATEGORIES } from '../lib/categories';
+import { api } from '../lib/api';
+import { suggestTag, TagUse } from '../lib/tagSuggestion';
 import { Category, Transaction, TransactionDraft, CreditCard, Tag } from '../types';
 import { TagPicker } from './TagPicker';
 import { CurrencyInput } from './CurrencyInput';
@@ -103,6 +105,21 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
   // Item recém-adicionado no formulário recebe o foco
   const [focusRowKey, setFocusRowKey] = useState<string | null>(null);
 
+  // Sugestão de tag: só em registro novo e enquanto o usuário não escolher (a tag de um vínculo já conta como escolha)
+  const [tagChosen, setTagChosen] = useState(!isNew || !!initial?.tagId);
+  const [tagHistory, setTagHistory] = useState<TagUse[]>([]);
+  useEffect(() => {
+    if (!isNew) return;
+    let cancelled = false;
+    // Sem o histórico, a sugestão segue só pelas palavras conhecidas
+    api.getTagHistory().then(h => !cancelled && setTagHistory(h)).catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isNew]);
+  const suggestion = tagChosen ? null : suggestTag(form.description, tagHistory, tags);
+  const tagId = tagChosen ? form.tagId : suggestion?.tagId ?? '';
+
   // Se o cartão escolhido não existe (excluído ou categoria trocada), vale o padrão
   const selectedCard = cards.some(c => c.id === form.cardId) ? form.cardId : defaultCard;
 
@@ -195,7 +212,7 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
       currentInstallment: current,
       items: draftItems,
       recurring: config.recurring ? form.recurring : undefined,
-      tagId: form.tagId || undefined,
+      tagId: tagId || undefined,
     };
 
     setIsSaving(true);
@@ -358,12 +375,25 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
         </div>
       )}
 
-      <TagPicker
-        tags={tags}
-        value={form.tagId}
-        onChange={tagId => setForm(prev => ({ ...prev, tagId }))}
-        onCreate={onCreateTag}
-      />
+      <div>
+        <TagPicker
+          tags={tags}
+          value={tagId}
+          onChange={chosen => {
+            setTagChosen(true);
+            setForm(prev => ({ ...prev, tagId: chosen }));
+          }}
+          onCreate={onCreateTag}
+        />
+        <p role="status" className="text-xs text-gray-400 mt-1.5 empty:mt-0">
+          {suggestion && (
+            <>
+              <span className="mr-1.5 rounded px-1.5 py-0.5 font-bold bg-amber-400/15 text-amber-300">sugerida</span>
+              {suggestion.reason}
+            </>
+          )}
+        </p>
+      </div>
 
       {form.grouped && renderItemsEditor()}
 
