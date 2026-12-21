@@ -279,7 +279,9 @@ function Portal({ session, onLogout }: PortalProps) {
   // Seção escondida some da tela e para de contar no saldo a partir do mês exibido
   const visibleCategories = sectionOrder.filter(c => !month?.hiddenCategories.includes(c));
 
-  const cardOfDetected = (purchase: DetectedPurchase) => cards.find(c => c.id === cardByLast4[purchase.cardLast4]);
+  // Sem final (ex.: Itaú) não há como reconhecer o cartão: o usuário escolhe a cada compra
+  const cardOfDetected = (purchase: DetectedPurchase) =>
+    purchase.cardLast4 ? cards.find(c => c.id === cardByLast4[purchase.cardLast4]) : undefined;
 
   const openDetected = () => {
     setIsDetectedOpen(true);
@@ -352,7 +354,7 @@ function Portal({ session, onLogout }: PortalProps) {
     toast.success('Compra incluída!', purchaseMonth === monthKey ? undefined : {
       description: `Lançada em ${format(new Date(`${purchaseMonth}-01T12:00:00`), 'MMMM yyyy', { locale: ptBR })}.`,
     });
-    if (draft.cardId) setCardByLast4(prev => ({ ...prev, [purchase.cardLast4]: draft.cardId as string }));
+    if (draft.cardId && purchase.cardLast4) setCardByLast4(prev => ({ ...prev, [purchase.cardLast4]: draft.cardId as string }));
     await detected.setStatus(purchase.id, 'included');
     return true;
   };
@@ -925,7 +927,7 @@ function Portal({ session, onLogout }: PortalProps) {
         monthKey={monthKey}
         available={month ? Math.max(0, month.totals.balance - month.targetReserve) : 0}
         hideValues={hideValues}
-        cardLabel={p => cardOfDetected(p)?.name ?? `Cartão final ${p.cardLast4}`}
+        cardLabel={p => cardOfDetected(p)?.name ?? (p.cardLast4 ? `Cartão final ${p.cardLast4}` : 'Cartão não identificado')}
         cardName={p => cardOfDetected(p)?.name}
         onInclude={p => void startInclude(p)}
         onDiscard={p => void discardDetected(p)}

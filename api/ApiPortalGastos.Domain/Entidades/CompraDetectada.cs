@@ -14,7 +14,7 @@ public partial class CompraDetectada : EntityBase
     public const int LojaTamanhoMaximo = 120;
     public const int ChaveDeDuplicidadeTamanhoMaximo = 200;
 
-    [GeneratedRegex(@"^\d{4}$")]
+    [GeneratedRegex(@"^(\d{4})?$")]
     private static partial Regex QuatroDigitos();
 
     // EF Core
@@ -26,14 +26,14 @@ public partial class CompraDetectada : EntityBase
         if (lojaLimpa.Length == 0) throw new RegraDeNegocioException("Informe a loja da compra.");
         if (lojaLimpa.Length > LojaTamanhoMaximo) lojaLimpa = lojaLimpa[..LojaTamanhoMaximo].TrimEnd();
         if (valor <= 0) throw new RegraDeNegocioException("O valor da compra deve ser maior que zero.");
-        if (!QuatroDigitos().IsMatch(finalDoCartao ?? string.Empty)) throw new RegraDeNegocioException("O final do cartão deve ter 4 dígitos.");
+        if (!QuatroDigitos().IsMatch(finalDoCartao ?? string.Empty)) throw new RegraDeNegocioException("O final do cartão deve ter 4 dígitos ou ficar vazio.");
 
         UsuarioId = usuarioId;
         Loja = lojaLimpa;
         Valor = decimal.Round(valor, 2, MidpointRounding.AwayFromZero);
         Data = data;
         Hora = hora;
-        FinalDoCartao = finalDoCartao!;
+        FinalDoCartao = finalDoCartao ?? string.Empty;
         ChaveDeDuplicidade = GerarChaveDeDuplicidade(Loja, Valor, data, hora, FinalDoCartao);
     }
 
@@ -43,7 +43,7 @@ public partial class CompraDetectada : EntityBase
     /// <summary>Data e hora da compra, no horário de Brasília, como o banco informa.</summary>
     public DateOnly Data { get; private set; }
     public TimeOnly Hora { get; private set; }
-    /// <summary>Só os 4 últimos dígitos, para o usuário reconhecer o cartão.</summary>
+    /// <summary>Só os 4 últimos dígitos, para o usuário reconhecer o cartão. Vazio se o banco não informar.</summary>
     public string FinalDoCartao { get; private set; } = null!;
     public StatusCompraDetectada Status { get; private set; } = StatusCompraDetectada.Pendente;
     /// <summary>O iOS pode avisar duas vezes a mesma compra; a mesma chave não é gravada de novo.</summary>

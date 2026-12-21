@@ -8,12 +8,14 @@ public sealed record CompraLida(string Loja, decimal Valor, DateOnly Data, TimeO
 
 /// <summary>
 /// Lê a frase que o banco envia ao aprovar uma compra. Em vez de um regex por banco (frase inteira),
-/// extrai cada elemento essencial (final do cartão, valor, data, hora, loja) de forma independente, com
+/// extrai cada elemento essencial (valor, data, hora, loja e, se houver, o final do cartão) de forma independente, com
 /// uma regex pequena e focada por elemento — assim reconhece notificações de bancos novos sem mudar código,
 /// desde que contenham os mesmos elementos e indiquem que é uma compra aprovada.
 /// Exemplos reconhecidos:
 /// Nubank: "Sua compra no cartão final 1234 no valor de R$ 9,99, dia 15/12/2026 às 13:24, em LOJA EXEMPLO   SAO PAULO   BRA, foi aprovada."
 /// C6 Bank: "Compra aprovada no cartão final 1234, de R$ 9,99, em LOJA EXEMPLO   SAO PAULO   BRA, em 15/12/2026, às 13:24."
+/// Itaú: "Compra aprovada de R$ 9,99 em LOJA EXEMPLO no dia 15/12 às 13:24 no seu cartão NOME." (sem final do
+/// cartão, que fica vazio, e sem ano)
 /// Qualquer outro texto (saldo, código, alerta, propaganda) não é reconhecido e é descartado sem ser guardado.
 /// </summary>
 public static partial class LeitorDeNotificacaoBancaria
@@ -40,15 +42,19 @@ public static partial class LeitorDeNotificacaoBancaria
     [GeneratedRegex(@"\d{2}/\d{2}/\d{4}", RegexOptions.CultureInvariant)]
     private static partial Regex DataRegex();
 
+    // Data sem ano só vale logo depois de "dia" ou "em", para não confundir com outros números com barra
+    [GeneratedRegex(@"\b(?:dia|em)\s+(?<data>\d{2}/\d{2})(?![/\d])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex DataSemAnoRegex();
+
     [GeneratedRegex(@"\d{1,2}:\d{2}", RegexOptions.CultureInvariant)]
     private static partial Regex HoraRegex();
 
-    // Candidatos a loja: tudo que vem depois de "em " até a próxima vírgula, ponto ou fim de string.
-    [GeneratedRegex(@"\bem\s+(?<loja>.+?)(?=,|\.|$)", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant)]
+    // Candidatos a loja: tudo que vem depois de "em " até a próxima vírgula, ponto, "no dia dd/MM" ou fim.
+    [GeneratedRegex(@"\bem\s+(?<loja>.+?)(?=,|\.|$|\s+no\s+dia\s+\d{2}/\d{2})", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant)]
     private static partial Regex CandidatoLojaRegex();
 
     // Um candidato que começa com data (ex.: "em 19/12/2026") não é loja.
-    [GeneratedRegex(@"^\s*\d{2}/\d{2}/\d{4}", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^\s*\d{2}/\d{2}", RegexOptions.CultureInvariant)]
     private static partial Regex ComecaComDataRegex();
 
     [GeneratedRegex(@"\s{2,}")]
@@ -60,19 +66,17 @@ public static partial class LeitorDeNotificacaoBancaria
     [GeneratedRegex(@"\s+[A-Z]{3}$")]
     private static partial Regex PaisNoFim();
 
-    public static CompraLida? Ler(string? texto)
+    /// <param name="hoje">Data em Brasília, usada quando o banco não informa o ano.</param>
+    public static CompraLida? Ler(string? texto, DateOnly? hoje = null)
     {
         if (string.IsNullOrWhiteSpace(texto) || texto.Length > TextoMaximo) return null;
         if (!IndicaCompraAprovada().IsMatch(texto) || IndicaCompraRecusada().IsMatch(texto)) return null;
 
+        // Nem todo banco informa o final (o Itaú manda o nome do cartão): nesse caso fica vazio
         var mFinal = FinalDoCartaoRegex().Match(texto);
-        if (!mFinal.Success) return null;
 
         var mValor = ValorRegex().Match(texto);
         if (!mValor.Success) return null;
-
-        var mData = DataRegex().Match(texto);
-        if (!mData.Success) return null;
 
         var mHora = HoraRegex().Match(texto);
         if (!mHora.Success) return null;
@@ -82,11 +86,28 @@ public static partial class LeitorDeNotificacaoBancaria
 
         var valorTexto = mValor.Groups["valor"].Value.Replace(".", "").Replace(",", ".");
         if (!decimal.TryParse(valorTexto, NumberStyles.Number, CultureInfo.InvariantCulture, out var valor) || valor <= 0 || valor > ValorMaximo) return null;
-        if (!DateOnly.TryParseExact(mData.Value, "dd/MM/yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var data)) return null;
+        if (LerData(texto, hoje ?? DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-3))) is not { } data) return null;
         if (!TimeOnly.TryParseExact(mHora.Value, ["H:mm", "HH:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var hora)) return null;
 
         var loja = ExtrairLoja(lojaBruta);
         return loja.Length == 0 ? null : new CompraLida(loja, valor, data, hora, mFinal.Groups["final"].Value);
+    }
+
+    private static DateOnly? LerData(string texto, DateOnly hoje)
+    {
+        var completa = DataRegex().Match(texto);
+        if (completa.Success) return Converter(completa.Value);
+
+        var semAno = DataSemAnoRegex().Match(texto);
+        if (!semAno.Success) return null;
+
+        // Sem ano: é o atual, salvo se cair no futuro (compra de 31/12 avisada em 01/01)
+        var diaEMes = semAno.Groups["data"].Value;
+        var noAnoAtual = Converter($"{diaEMes}/{hoje.Year}");
+        return noAnoAtual <= hoje.AddDays(2) ? noAnoAtual : Converter($"{diaEMes}/{hoje.Year - 1}");
+
+        static DateOnly? Converter(string valor) =>
+            DateOnly.TryParseExact(valor, "dd/MM/yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var data) ? data : null;
     }
 
     /// <summary>

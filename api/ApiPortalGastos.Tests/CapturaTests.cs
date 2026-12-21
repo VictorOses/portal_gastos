@@ -125,6 +125,27 @@ public class LeitorDeNotificacaoBancariaTests
         Assert.Equal("9999", compra.FinalDoCartao);
     }
 
+    private const string FraseSemFinalNemAno =
+        "Sua compra foi aprovada\nOlá! Compra aprovada de R$ 19,90 em LOJA EXEMPLO BAIRRO no dia 21/12 às 12:31 no seu cartão Exemplo. Boas compras.";
+
+    [Fact]
+    public void Le_compra_do_itau_sem_final_do_cartao_e_sem_ano()
+    {
+        var compra = LeitorDeNotificacaoBancaria.Ler(FraseSemFinalNemAno, new DateOnly(2026, 12, 21));
+
+        Assert.Equal(new CompraLida("LOJA EXEMPLO BAIRRO", 19.90m, new DateOnly(2026, 12, 21), new TimeOnly(12, 31), ""), compra);
+    }
+
+    [Theory]
+    [InlineData("31/12", "2027-01-01", "2026-12-31")]
+    [InlineData("22/12", "2026-12-21", "2026-12-22")]
+    public void Data_sem_ano_usa_o_ano_mais_provavel(string diaEMes, string hoje, string esperada)
+    {
+        var compra = LeitorDeNotificacaoBancaria.Ler(FraseSemFinalNemAno.Replace("21/12", diaEMes), DateOnly.Parse(hoje));
+
+        Assert.Equal(DateOnly.Parse(esperada), compra?.Data);
+    }
+
     [Theory]
     [InlineData("Sua compra no cartão final 1234 no valor de R$ 9,99, dia 15/12/2026 às 13:24, em LOJA EXEMPLO, não foi aprovada.")]
     [InlineData("Compra não aprovada no cartão final 1234, de R$ 9,99, em LOJA EXEMPLO, em 15/12/2026, às 13:24.")]
@@ -214,6 +235,18 @@ public class CapturaServiceTests
         Assert.Equal(EstadoDaCaptura.Ignorada, resultado.Estado);
         Assert.Empty(await Capturas().ListarAsync(_amb.UsuarioId, _ct));
         Assert.Equal(0, await _amb.NovoContexto().ComprasDetectadas.CountAsync(_ct));
+    }
+
+    [Fact]
+    public async Task Compra_sem_final_do_cartao_vira_aviso_com_final_vazio()
+    {
+        var chave = await NovaChaveAsync();
+
+        var resultado = await Capturas().ReceberAsync(chave,
+            "Compra aprovada de R$ 19,90 em LOJA EXEMPLO no dia 15/12 às 13:24 no seu cartão Exemplo.", _ct);
+
+        Assert.Equal(EstadoDaCaptura.Registrada, resultado.Estado);
+        Assert.Equal("", Assert.Single(await Capturas().ListarAsync(_amb.UsuarioId, _ct)).FinalDoCartao);
     }
 
     [Theory]
