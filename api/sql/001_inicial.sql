@@ -401,3 +401,36 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261222124734_CartaoPorItem') THEN
+    ALTER TABLE itens_lancamento ADD "CartaoId" uuid;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261222124734_CartaoPorItem') THEN
+    CREATE INDEX "IX_itens_lancamento_CartaoId" ON itens_lancamento ("CartaoId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261222124734_CartaoPorItem') THEN
+    ALTER TABLE itens_lancamento ADD CONSTRAINT "FK_itens_lancamento_cartoes_CartaoId" FOREIGN KEY ("CartaoId") REFERENCES cartoes ("Id") ON DELETE RESTRICT;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261222124734_CartaoPorItem') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261222124734_CartaoPorItem', '8.0.32');
+    END IF;
+END $EF$;
+COMMIT;
+

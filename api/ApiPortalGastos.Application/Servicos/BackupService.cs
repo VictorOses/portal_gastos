@@ -110,6 +110,7 @@ public class BackupService(IAppDbContext db)
                                 Value = i.Valor,
                                 Date = FormatarData(i.Data),
                                 TagId = i.TagId?.ToString(),
+                                CardId = i.CartaoId?.ToString(),
                             }).ToList(),
                             Recurring = l.Recorrente ? true : null,
                             TagId = l.TagId?.ToString(),
@@ -295,15 +296,15 @@ public class BackupService(IAppDbContext db)
                 try
                 {
                     var categoria = LerCategoria(t.Category);
-                    var cartaoId = ResolverCartao(usuarioId, t.CardId, idsDosCartoes, cartoes);
                     // Entradas nunca têm cartão no app; descarta vínculos inconsistentes
-                    if (categoria == CategoriaLancamento.Receita) cartaoId = null;
+                    Guid? Cartao(string? cardId) =>
+                        categoria == CategoriaLancamento.Receita ? null : ResolverCartao(usuarioId, cardId, idsDosCartoes, cartoes);
 
                     var data = LerData(t.Date, competencia);
                     var itens = t.Items?.Select(i => new DadosItem(i.Description, i.Value, LerData(i.Date, competencia),
-                        TagId: ResolverTag(i.TagId, idsDasTags))).ToList();
+                        TagId: ResolverTag(i.TagId, idsDasTags), CartaoId: Cartao(i.CardId))).ToList();
                     mes.AdicionarLancamento(categoria, new DadosLancamento(
-                        t.Description, t.Value, data, cartaoId, t.CurrentInstallment, t.TotalInstallments, itens,
+                        t.Description, t.Value, data, Cartao(t.CardId), t.CurrentInstallment, t.TotalInstallments, itens,
                         Recorrente: categoria is CategoriaLancamento.GastoFixo or CategoriaLancamento.Compartilhado && t.Recurring == true,
                         TagId: ResolverTag(t.TagId, idsDasTags)));
                 }

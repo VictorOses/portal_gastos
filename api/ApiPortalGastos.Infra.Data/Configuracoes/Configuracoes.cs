@@ -81,6 +81,7 @@ public class ItemLancamentoConfiguracao : IEntityTypeConfiguration<ItemLancament
         builder.Property(i => i.Id).ValueGeneratedNever();
         builder.Property(i => i.Descricao).HasMaxLength(Lancamento.DescricaoTamanhoMaximo).IsRequired();
         builder.HasOne<Tag>().WithMany().HasForeignKey(i => i.TagId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Cartao>().WithMany().HasForeignKey(i => i.CartaoId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 

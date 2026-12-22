@@ -15,7 +15,8 @@ public sealed record AtualizarMesRequest(
     string? Nota = null);
 
 /// <param name="TagId">Tag própria do item (vazio = vale a tag do grupo).</param>
-public sealed record ItemLancamentoRequest(string Descricao, decimal Valor, DateOnly Data, Guid? TagId = null);
+/// <param name="CartaoId">Cartão próprio do item (vazio = vale o cartão do grupo).</param>
+public sealed record ItemLancamentoRequest(string Descricao, decimal Valor, DateOnly Data, Guid? TagId = null, Guid? CartaoId = null);
 
 /// <param name="Itens">Preenchido = lançamento agrupado; o Valor é ignorado e vira a soma dos itens.</param>
 /// <param name="Recorrente">Só para gastos fixos ou compartilhados: copiar para os próximos meses.</param>
@@ -44,9 +45,10 @@ public sealed record AtualizarLancamentoRequest(
     bool Recorrente = false,
     Guid? TagId = null);
 
-public sealed record ItemLancamentoDto(Guid Id, string Descricao, decimal Valor, DateOnly Data, Guid? TagId)
+/// <param name="CartaoId">Cartão próprio do item (vazio = vale o cartão do grupo).</param>
+public sealed record ItemLancamentoDto(Guid Id, string Descricao, decimal Valor, DateOnly Data, Guid? TagId, Guid? CartaoId)
 {
-    public static ItemLancamentoDto De(ItemResolvido i) => new(i.Id, i.Descricao, i.Valor, i.Data, i.TagId);
+    public static ItemLancamentoDto De(ItemResolvido i) => new(i.Id, i.Descricao, i.Valor, i.Data, i.TagId, i.CartaoId);
 }
 
 /// <param name="Itens">Vazio = lançamento simples; preenchido = agrupado (Valor é a soma).</param>

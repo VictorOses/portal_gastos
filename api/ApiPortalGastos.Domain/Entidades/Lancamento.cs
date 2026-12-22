@@ -28,6 +28,7 @@ public class Lancamento : EntityBase
     /// <summary>Em lançamentos agrupados, é sempre a soma dos itens.</summary>
     public decimal Valor { get; private set; }
     public DateOnly Data { get; private set; }
+    /// <summary>Num agrupado, vale para os itens que não têm cartão próprio.</summary>
     public Guid? CartaoId { get; private set; }
     public int? ParcelaAtual { get; private set; }
     public int? TotalParcelas { get; private set; }
@@ -61,7 +62,7 @@ public class Lancamento : EntityBase
         {
             throw new RegraDeNegocioException("Escolha um cartão para lançar gastos no crédito.");
         }
-        if (Categoria == CategoriaLancamento.Receita && dados.CartaoId is not null)
+        if (Categoria == CategoriaLancamento.Receita && (dados.CartaoId is not null || dados.Itens?.Any(i => i.CartaoId is not null) == true))
         {
             throw new RegraDeNegocioException("Entradas não podem ser vinculadas a um cartão.");
         }

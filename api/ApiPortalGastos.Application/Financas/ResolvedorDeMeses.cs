@@ -6,9 +6,9 @@ using ApiPortalGastos.Domain.Entidades.Enum;
 
 namespace ApiPortalGastos.Application.Financas;
 
-public sealed record ItemResolvido(Guid Id, string Descricao, decimal Valor, DateOnly Data, Guid? TagId = null)
+public sealed record ItemResolvido(Guid Id, string Descricao, decimal Valor, DateOnly Data, Guid? TagId = null, Guid? CartaoId = null)
 {
-    public static ItemResolvido De(ItemLancamento i) => new(i.Id, i.Descricao, i.Valor, i.Data, i.TagId);
+    public static ItemResolvido De(ItemLancamento i) => new(i.Id, i.Descricao, i.Valor, i.Data, i.TagId, i.CartaoId);
 }
 
 public sealed record LancamentoResolvido(
@@ -29,6 +29,17 @@ public sealed record LancamentoResolvido(
     public bool TemParcelaSeguinte =>
         Categoria is CategoriaLancamento.CartaoCredito or CategoriaLancamento.Compartilhado
         && ParcelaAtual.HasValue && TotalParcelas.HasValue && ParcelaAtual < TotalParcelas;
+
+    /// <summary>
+    /// O que deste lançamento está em um cartão: num agrupado, só os itens dele (item sem cartão próprio usa o do grupo).
+    /// Nulo = nada deste lançamento está nesse cartão.
+    /// </summary>
+    public LancamentoResolvido? ParteNoCartao(Guid cartaoId)
+    {
+        if (Itens.Count == 0) return CartaoId == cartaoId ? this : null;
+        var itens = Itens.Where(i => (i.CartaoId ?? CartaoId) == cartaoId).ToList();
+        return itens.Count == 0 ? null : this with { CartaoId = cartaoId, Itens = itens, Valor = itens.Sum(i => i.Valor) };
+    }
 
     public static LancamentoResolvido De(Lancamento l) =>
         new(l.Id, l.Categoria, l.Descricao, l.Valor, l.Data, l.CartaoId, l.ParcelaAtual, l.TotalParcelas,

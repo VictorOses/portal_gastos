@@ -86,6 +86,8 @@ public sealed class ItemBackup
     public decimal Value { get; set; }
     public string Date { get; set; } = "";
     public string? TagId { get; set; }
+    /// <summary>Cartão próprio do item (ausente = vale o do grupo).</summary>
+    public string? CardId { get; set; }
 }
 
 public sealed class LancamentoBackup

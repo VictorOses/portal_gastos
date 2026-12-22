@@ -243,6 +243,9 @@ namespace ApiPortalGastos.Infra.Data.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("CartaoId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime>("CriadoEm")
                         .HasColumnType("timestamp with time zone");
 
@@ -265,6 +268,8 @@ namespace ApiPortalGastos.Infra.Data.Migrations
                         .HasColumnType("numeric(12,2)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CartaoId");
 
                     b.HasIndex("LancamentoId");
 
@@ -489,6 +494,11 @@ namespace ApiPortalGastos.Infra.Data.Migrations
 
             modelBuilder.Entity("ApiPortalGastos.Domain.Entidades.ItemLancamento", b =>
                 {
+                    b.HasOne("ApiPortalGastos.Domain.Entidades.Cartao", null)
+                        .WithMany()
+                        .HasForeignKey("CartaoId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ApiPortalGastos.Domain.Entidades.Lancamento", null)
                         .WithMany("Itens")
                         .HasForeignKey("LancamentoId")

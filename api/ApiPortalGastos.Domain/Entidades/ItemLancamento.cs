@@ -28,6 +28,7 @@ public class ItemLancamento : EntityBase
         Valor = dados.Valor;
         Data = dados.Data;
         TagId = dados.TagId;
+        CartaoId = dados.CartaoId;
     }
 
     public Guid LancamentoId { get; private set; }
@@ -36,8 +37,11 @@ public class ItemLancamento : EntityBase
     public DateOnly Data { get; private set; }
     /// <summary>Tag própria do item (vazio = vale a tag do grupo).</summary>
     public Guid? TagId { get; private set; }
+    /// <summary>Cartão próprio do item (vazio = vale o cartão do grupo, se houver).</summary>
+    public Guid? CartaoId { get; private set; }
 }
 
 /// <param name="Id">Informado ao materializar um mês derivado, para manter os IDs que o front já recebeu.</param>
 /// <param name="TagId">Tag própria do item (vazio = vale a tag do grupo).</param>
-public sealed record DadosItem(string Descricao, decimal Valor, DateOnly Data, Guid? Id = null, Guid? TagId = null);
+/// <param name="CartaoId">Cartão próprio do item (vazio = vale o cartão do grupo).</param>
+public sealed record DadosItem(string Descricao, decimal Valor, DateOnly Data, Guid? Id = null, Guid? TagId = null, Guid? CartaoId = null);

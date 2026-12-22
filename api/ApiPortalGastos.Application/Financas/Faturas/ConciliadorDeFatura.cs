@@ -73,7 +73,8 @@ public static partial class ConciliadorDeFatura
         var usadas = new HashSet<Unidade>(ReferenceEqualityComparer.Instance);
         var resultado = new LinhaConciliada?[compras.Count];
         var grupos = new List<GrupoConciliado>();
-        var lancamentos = doMes.ToDictionary(l => l.Id);
+        // De um grupo com itens em vários cartões, só a parte deste cartão é comparada com a fatura
+        var lancamentos = doMes.Select(l => l.ParteNoCartao(cartaoId)).OfType<LancamentoResolvido>().ToDictionary(l => l.Id);
 
         // 1. Parcelas: número, total e valor. A data é ignorada (o C6 informa a data da compra original)
         Casar(doCartao,
@@ -185,7 +186,6 @@ public static partial class ConciliadorDeFatura
             foreach (var reconhecido in reconhecidos)
             {
                 var lancamento = lancamentos[reconhecido.Key];
-                if (lancamento.CartaoId != cartaoId) continue;
 
                 var lojas = reconhecido.Where(i => resultado[i]!.Situacao == SituacaoConciliacao.Encontrada).Select(i => Loja(compras[i])).Where(l => l.Length > 0).ToHashSet();
                 var sobras = SemCandidato().Where(i => lojas.Contains(Loja(compras[i]))).ToList();
@@ -291,7 +291,7 @@ public static partial class ConciliadorDeFatura
             foreach (var item in l.Itens)
             {
                 yield return new Unidade(new ReferenciaApp(l.Id, item.Id, item.Descricao, item.Valor, item.Data, mesAnterior),
-                    l.CartaoId, null, null, $"{item.Descricao} {l.Descricao}", DataDaCompra(item.Descricao, item.Data));
+                    item.CartaoId ?? l.CartaoId, null, null, $"{item.Descricao} {l.Descricao}", DataDaCompra(item.Descricao, item.Data));
             }
         }
     }

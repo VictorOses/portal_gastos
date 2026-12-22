@@ -65,6 +65,7 @@ public partial class BuscaService(IAppDbContext db)
                 var descricao = Normalizar(l.Descricao);
                 var valor = l.Valor;
                 IReadOnlyList<string> itens = [];
+                var encontrado = l;
                 var bateInteiro = palavras.All(descricao.Contains) || valorBate(l.Valor) || valorBate(MinhaParte(l.Valor));
                 if (!bateInteiro && l.Itens.Count == 0)
                 {
@@ -80,6 +81,7 @@ public partial class BuscaService(IAppDbContext db)
                         .ToList();
                     if (batem.Count == 0) continue;
                     valor = batem.Sum(i => i.Item.Valor);
+                    encontrado = l with { Valor = valor, Itens = batem.Select(i => i.Item).ToList() };
                     // Todos os itens entraram só pela tag: é o grupo inteiro, não há item a destacar
                     var grupoInteiro = batem.Count == l.Itens.Count
                         && !batem.Any(i => valorBate(i.Item.Valor) || palavras.Any(i.Texto.Contains));
@@ -88,7 +90,8 @@ public partial class BuscaService(IAppDbContext db)
 
                 valor = MinhaParte(valor);
                 totalDoMes += valor;
-                encontrados.Add(new BuscaLancamentoDto(l.Id, competencia, l.Data, l.Descricao, l.Categoria, valor, l.CartaoId, l.TagId, itens));
+                encontrados.Add(new BuscaLancamentoDto(l.Id, competencia, l.Data, l.Descricao, l.Categoria, valor, l.CartaoId, l.TagId, itens,
+                    PorCartao(encontrado, itens, MinhaParte)));
             }
             porMes.Add(new BuscaMesDto(competencia, totalDoMes));
         }
@@ -102,6 +105,17 @@ public partial class BuscaService(IAppDbContext db)
             porMes,
             encontrados.OrderByDescending(e => e.Data).ThenBy(e => e.Descricao, StringComparer.CurrentCulture).ToList());
     }
+
+    /// <summary>Separa o que foi encontrado por cartão (item sem cartão próprio usa o do grupo; sem cartão fica de fora).</summary>
+    private static List<BuscaCartaoDto> PorCartao(LancamentoResolvido encontrado, IReadOnlyList<string> itens, Func<decimal, decimal> minhaParte) =>
+        encontrado.Itens.Select(i => i.CartaoId ?? encontrado.CartaoId)
+            .DefaultIfEmpty(encontrado.CartaoId)
+            .OfType<Guid>()
+            .Distinct()
+            .Select(id => encontrado.ParteNoCartao(id)!)
+            .Select(parte => new BuscaCartaoDto(parte.CartaoId!.Value, minhaParte(parte.Valor),
+                parte.Itens.Count == encontrado.Itens.Count ? itens : parte.Itens.Select(i => i.Descricao).ToList()))
+            .ToList();
 
     /// <summary>Meses de "de" até "ate" (inclusive), no máximo <see cref="MesService.HistoricoMaximo"/>.</summary>
     private static List<string> Periodo(string de, string ate)

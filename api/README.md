@@ -157,6 +157,8 @@ Ver `ApiPortalGastos.Application/Financas/ResolvedorDeMeses.cs`:
   (`percentualCompartilhado` do mês, padrão 60%, herdado pelos meses seguintes). No uso do cartão conta o valor cheio.
   Compartilhados marcados como `recorrente` são copiados para o mês seguinte (até serem desmarcados).
 - **Lançamento agrupado**: envie `itens` (descrição, valor, data) e o valor do lançamento vira a soma deles.
+  Cada item pode ter `tagId` e `cartaoId` próprios; vazio = vale o do grupo. O uso do cartão, a conferência de fatura
+  e o filtro da busca consideram o cartão de cada item. O cartão nunca muda totais nem saldo.
   Funciona em qualquer categoria; grupos não podem ser parcelados.
 - Crédito exige cartão; só crédito pode ser parcelado; data do lançamento precisa estar no mês.
 - Cartão excluído vira inativo (os lançamentos antigos continuam apontando para ele).

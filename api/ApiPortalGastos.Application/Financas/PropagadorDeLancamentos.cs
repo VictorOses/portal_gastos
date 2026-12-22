@@ -84,11 +84,11 @@ public static class PropagadorDeLancamentos
     private static bool MesmoConteudo(LancamentoResolvido a, LancamentoResolvido b) =>
         a with { Id = b.Id, Itens = b.Itens } == b && ConteudoDosItens(a).SequenceEqual(ConteudoDosItens(b));
 
-    private static IEnumerable<(DateOnly, string, decimal, Guid?)> ConteudoDosItens(LancamentoResolvido l) =>
-        l.Itens.Select(i => (i.Data, i.Descricao, i.Valor, i.TagId)).Order();
+    private static IEnumerable<(DateOnly, string, decimal, Guid?, Guid?)> ConteudoDosItens(LancamentoResolvido l) =>
+        l.Itens.Select(i => (i.Data, i.Descricao, i.Valor, i.TagId, i.CartaoId)).Order();
 
     private static DadosLancamento ParaDados(LancamentoResolvido l, bool manterIdsDosItens) => new(
         l.Descricao, l.Valor, l.Data, l.CartaoId, l.ParcelaAtual, l.TotalParcelas,
-        l.Itens.Select(i => new DadosItem(i.Descricao, i.Valor, i.Data, manterIdsDosItens ? i.Id : null, i.TagId)).ToList(),
+        l.Itens.Select(i => new DadosItem(i.Descricao, i.Valor, i.Data, manterIdsDosItens ? i.Id : null, i.TagId, i.CartaoId)).ToList(),
         l.Recorrente, l.TagId);
 }

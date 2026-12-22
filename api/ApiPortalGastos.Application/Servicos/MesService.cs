@@ -57,7 +57,7 @@ public class MesService(IAppDbContext db)
         AlterarAsync(usuarioId, competencia, ct, async mes =>
         {
             var categoria = request.Categoria ?? throw new RegraDeNegocioException("Informe a categoria.");
-            await ValidarCartaoAsync(usuarioId, request.CartaoId, cartaoAtual: null, ct);
+            await ValidarCartoesAsync(usuarioId, CartoesDe(request.CartaoId, request.Itens), cartoesAtuais: [], ct);
             await ValidarTagsAsync(usuarioId, TagsDe(request.TagId, request.Itens), tagsAtuais: [], ct);
             var novo = mes.AdicionarLancamento(categoria, new DadosLancamento(
                 request.Descricao, request.Valor, request.Data, request.CartaoId, request.ParcelaAtual, request.TotalParcelas,
@@ -66,17 +66,20 @@ public class MesService(IAppDbContext db)
         });
 
     private static List<DadosItem>? ParaItens(IReadOnlyList<ItemLancamentoRequest>? itens) =>
-        itens?.Select(i => new DadosItem(i.Descricao, i.Valor, i.Data, TagId: i.TagId)).ToList();
+        itens?.Select(i => new DadosItem(i.Descricao, i.Valor, i.Data, TagId: i.TagId, CartaoId: i.CartaoId)).ToList();
 
     private static IEnumerable<Guid?> TagsDe(Guid? tagId, IReadOnlyList<ItemLancamentoRequest>? itens) =>
         [tagId, .. (itens ?? []).Select(i => i.TagId)];
+
+    private static IEnumerable<Guid?> CartoesDe(Guid? cartaoId, IReadOnlyList<ItemLancamentoRequest>? itens) =>
+        [cartaoId, .. (itens ?? []).Select(i => i.CartaoId)];
 
     public Task<MesDto> AtualizarLancamentoAsync(Guid usuarioId, string competencia, Guid lancamentoId, AtualizarLancamentoRequest request, CancellationToken ct) =>
         AlterarAsync(usuarioId, competencia, ct, async mes =>
         {
             var atual = mes.Lancamentos.FirstOrDefault(l => l.Id == lancamentoId)
                 ?? throw new NaoEncontradoException("Lançamento não encontrado neste mês.");
-            await ValidarCartaoAsync(usuarioId, request.CartaoId, atual.CartaoId, ct);
+            await ValidarCartoesAsync(usuarioId, CartoesDe(request.CartaoId, request.Itens), [atual.CartaoId, .. atual.Itens.Select(i => i.CartaoId)], ct);
             await ValidarTagsAsync(usuarioId, TagsDe(request.TagId, request.Itens), [atual.TagId, .. atual.Itens.Select(i => i.TagId)], ct);
             var antes = LancamentoResolvido.De(atual);
             var depois = mes.AtualizarLancamento(lancamentoId, new DadosLancamento(
@@ -169,7 +172,7 @@ public class MesService(IAppDbContext db)
         var mes = new MesFinanceiro(usuarioId, competencia, derivado.Salario, derivado.ReservaDesejada, derivado.PercentualCompartilhado);
         foreach (var l in derivado.Lancamentos)
         {
-            var itens = l.Itens.Select(i => new DadosItem(i.Descricao, i.Valor, i.Data, i.Id, i.TagId)).ToList();
+            var itens = l.Itens.Select(i => new DadosItem(i.Descricao, i.Valor, i.Data, i.Id, i.TagId, i.CartaoId)).ToList();
             mes.AdicionarLancamento(l.Categoria,
                 new DadosLancamento(l.Descricao, l.Valor, l.Data, l.CartaoId, l.ParcelaAtual, l.TotalParcelas, itens, l.Recorrente, l.TagId), l.Id);
         }
@@ -177,12 +180,13 @@ public class MesService(IAppDbContext db)
         return mes;
     }
 
-    /// <summary>Novo vínculo precisa ser com um cartão ativo do próprio usuário; manter o vínculo atual sempre é permitido.</summary>
-    private async Task ValidarCartaoAsync(Guid usuarioId, Guid? cartaoId, Guid? cartaoAtual, CancellationToken ct)
+    /// <summary>Novo vínculo precisa ser com um cartão ativo do próprio usuário; manter os que o lançamento já tinha sempre é permitido.</summary>
+    private async Task ValidarCartoesAsync(Guid usuarioId, IEnumerable<Guid?> cartoes, IEnumerable<Guid?> cartoesAtuais, CancellationToken ct)
     {
-        if (cartaoId is null || cartaoId == cartaoAtual) return;
-        var valido = await db.Cartoes.AnyAsync(c => c.Id == cartaoId && c.UsuarioId == usuarioId && c.Ativo, ct);
-        if (!valido) throw new RegraDeNegocioException("Cartão não encontrado.");
+        var novos = cartoes.OfType<Guid>().Except(cartoesAtuais.OfType<Guid>()).Distinct().ToList();
+        if (novos.Count == 0) return;
+        var validos = await db.Cartoes.CountAsync(c => novos.Contains(c.Id) && c.UsuarioId == usuarioId && c.Ativo, ct);
+        if (validos != novos.Count) throw new RegraDeNegocioException("Cartão não encontrado.");
     }
 
     /// <summary>Tags novas precisam ser tags ativas do próprio usuário; manter as que o lançamento já tinha sempre é permitido.</summary>
@@ -215,7 +219,7 @@ public class MesService(IAppDbContext db)
 
         var usoCartoes = cartoesAtivos.ToDictionary(
             id => id,
-            id => mes.Lancamentos.Where(l => l.EhGasto && l.CartaoId == id && mes.Contabiliza(l.Categoria)).Sum(l => l.Valor));
+            id => mes.Lancamentos.Where(l => l.EhGasto && mes.Contabiliza(l.Categoria)).Sum(l => l.ParteNoCartao(id)?.Valor ?? 0m));
 
         var lancamentos = mes.Lancamentos
             .OrderByDescending(l => l.Data)
