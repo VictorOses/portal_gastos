@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { ArrowDownWideNarrow, Search, X } from 'lucide-react';
+import { ArrowDownWideNarrow, ChevronRight, MessageCircleQuestion, Search, X } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { useModal } from '../hooks/useModal';
@@ -21,6 +21,8 @@ interface SearchModalProps {
   hideValues: boolean;
   /** Leva ao mês do lançamento e abre a edição dele */
   onOpenHit: (hit: SearchHit) => void;
+  /** Abre a conversa "Pergunte ao app"; sem ela (servidor sem IA), o botão não aparece */
+  onAsk?: () => void;
 }
 
 /** Lembra o período enquanto o app está aberto */
@@ -53,7 +55,7 @@ function Highlight({ text, term }: { text: string; term: string }) {
 }
 
 /** Busca de gastos em vários meses (lupa do cabeçalho). Só lê. */
-export function SearchModal({ isOpen, onClose, cards, tags, hideValues, onOpenHit }: SearchModalProps) {
+export function SearchModal({ isOpen, onClose, cards, tags, hideValues, onOpenHit, onAsk }: SearchModalProps) {
   const dialogRef = useModal<HTMLDivElement>(isOpen, onClose);
   const inputRef = useRef<HTMLInputElement>(null);
   const periodsRef = useRef<HTMLDivElement>(null);
@@ -342,6 +344,21 @@ export function SearchModal({ isOpen, onClose, cards, tags, hideValues, onOpenHi
             </button>
           ))}
         </div>
+
+        {onAsk && !trimmed && (
+          <button
+            type="button"
+            onClick={onAsk}
+            className="w-full min-h-[64px] flex items-center gap-3 px-4 py-3 rounded-2xl border border-accent/30 bg-accent/10 text-left hover:border-accent/60 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+          >
+            <MessageCircleQuestion className="w-6 h-6 text-accent shrink-0" aria-hidden="true" />
+            <span className="flex-1 min-w-0">
+              <span className="block text-sm font-bold">Pergunte com suas palavras</span>
+              <span className="block text-xs text-soft mt-0.5">“Qual mês gastei mais com mercado?”</span>
+            </span>
+            <ChevronRight className="w-4 h-4 text-muted shrink-0" aria-hidden="true" />
+          </button>
+        )}
 
         <div aria-live="polite">{renderBody()}</div>
       </div>

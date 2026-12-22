@@ -68,6 +68,9 @@ dotnet test
 | `Cors:Origens` | `appsettings.json` | Origens do front que podem chamar a API diretamente |
 | `Push:ChavePublica` / `Push:ChavePrivada` | user-secrets / variável de ambiente (dev: `appsettings.Development.json`) | Par VAPID para notificação Web Push (ex.: aviso de compra detectada). Gere com `WebPush.VapidHelper.GenerateVapidKeys()`; nunca reaproveite a chave de dev em produção. Sem configurar, o envio é desligado (best-effort, não quebra a captura) |
 | `Push:Assunto` | user-secrets / variável de ambiente (opcional) | Identifica o remetente perante o serviço de push do navegador (protocolo VAPID, ex.: `mailto:contato@seudominio.com`); não envia e-mail. Opcional — sem configurar, usa um valor padrão |
+| `Gemini:Chave` | user-secrets / variável de ambiente (`Gemini__Chave`) | Chave do Gemini (https://aistudio.google.com/apikey) para o "Pergunte ao app". Opcional: sem ela, o recurso fica escondido. No plano gratuito, o Google pode usar o que recebe para melhorar os produtos dele |
+| `Gemini:Modelo` | user-secrets / variável de ambiente (opcional) | Padrão: `gemini-3.5-flash-lite` |
+| `Gemini:LimiteDiario` | user-secrets / variável de ambiente (opcional) | Perguntas por dia somando todas as contas (padrão: 500, a cota gratuita). Ao chegar nele, a API nem chama a IA |
 
 ## Deploy (Render)
 
@@ -128,6 +131,8 @@ por IP, 429 ao estourar).
 | GET | `/api/meses/{yyyy-MM}/insights` | Tendência, categoria que mais mudou, gasto por tag, maiores lançamentos, projeção e evolução por categoria |
 | GET | `/api/historico?ate=yyyy-MM&quantidade=6` | Entradas, gastos e saldo dos últimos meses |
 | GET | `/api/busca?termo=uber&de=yyyy-MM&ate=yyyy-MM` | Busca gastos em até 24 meses pela descrição, item de grupo, tag ou valor (palavras em qualquer ordem, sem acento/maiúscula; `89,90` = valor exato, `89` = de 89,00 a 89,99); num grupo, conta só os itens que bateram, a menos que a descrição do grupo já baste; devolve total, total por mês e lançamentos. Nos compartilhados conta só a sua parte; entradas e categorias escondidas ficam de fora |
+| GET | `/api/perguntas` | `{ disponivel, uso: { usadas, limite } }`: se o servidor tem a IA configurada (sem ela, o front esconde o "Pergunte ao app") e quantas perguntas já foram feitas hoje |
+| POST | `/api/perguntas` | Pergunta sobre gastos em linguagem comum (`{ pergunta, anterior? }`, até 200 caracteres). A IA só transforma a pergunta em filtros; a busca e as somas são da API. Responde `{ entendida, filtros, resultado }` (`resultado` igual ao da busca). `anterior` = `filtros` da resposta passada, para continuar o assunto. Nada é gravado. Até 10 por minuto por usuário (429); IA fora do ar ou sem cota: 503 |
 | POST | `/api/faturas/analisar` | Confere a fatura (CSV do Nubank ou do C6; PDF do Santander; outros PDFs por leitura genérica. No Nubank e no C6 o total é lido do próprio PDF; nos demais, ou quando a soma não bate, exige `totalInformado` e responde `leituraGenerica: true`) com os lançamentos do cartão no mês escolhido e no anterior; não grava nada. Reconhece compras somadas em um lançamento ou grupo (`grupos`: consolidado ou parcial, com a diferença). Corpo: `cartaoId`, `competencia`, `conteudo` (CSV) ou `pdf` (Base64) e `totalInformado` (opcional). Os vínculos salvos e os de `vinculosDaConferencia` fazem a descrição da fatura ser comparada pelo nome usado no app; o valor continua precisando conferir |
 | GET / PUT | `/api/apelidos` | Vínculos entre uma descrição de fatura e o nome no app (`descricao`, `nomeNoApp`, `categoria`, `tagId`, `ignorar`). Um por loja (ignora acentos, números, `*` e `#`), para todos os cartões; entram no backup |
 | DELETE | `/api/apelidos/{id}` | Apaga um vínculo; não altera lançamentos |

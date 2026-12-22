@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using ApiPortalGastos.Application.Abstracoes;
 using ApiPortalGastos.Application.Dtos;
 using ApiPortalGastos.Application.Servicos;
 using ApiPortalGastos.Infra.Data.Contexto;
@@ -27,6 +28,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             services.AddDbContext<AppDbContext>(o => o
                 .UseInMemoryDatabase(_banco)
                 .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning)));
+            // Mesmo com a chave do Gemini nos user-secrets, os testes nunca chamam a IA
+            services.AddSingleton<IInterpretadorDePergunta>(new InterpretadorFalso());
         });
     }
 }

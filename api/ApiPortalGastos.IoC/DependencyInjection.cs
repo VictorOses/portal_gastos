@@ -3,9 +3,11 @@ using ApiPortalGastos.Application.Servicos;
 using ApiPortalGastos.Infra.Data.Arquivos;
 using ApiPortalGastos.Infra.Data.Contexto;
 using ApiPortalGastos.Infra.Data.Demo;
+using ApiPortalGastos.Infra.Data.Ia;
 using ApiPortalGastos.Infra.Data.Seguranca;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace ApiPortalGastos.IoC;
 
@@ -37,6 +39,15 @@ public static class DependencyInjection
         services.AddSingleton(new PushConfig(
             configuration["Push:ChavePublica"], configuration["Push:ChavePrivada"], configuration["Push:Assunto"]));
 
+        // "Pergunte ao app" (Gemini__Chave no ambiente). Sem chave, o recurso fica escondido.
+        services.AddSingleton(new GeminiConfig(configuration["Gemini:Chave"], configuration["Gemini:Modelo"], int.TryParse(configuration["Gemini:LimiteDiario"], out var limite) ? limite : null));
+        services.AddSingleton(sp => new MedidorDePerguntas(sp.GetRequiredService<GeminiConfig>(), TimeProvider.System));
+        services.AddSingleton<IInterpretadorDePergunta>(sp => new InterpretadorGemini(
+            sp.GetRequiredService<GeminiConfig>(),
+            // Um cliente para a vida toda da API; renova a conexão para acompanhar mudanças de DNS
+            new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(10) }),
+            sp.GetRequiredService<ILogger<InterpretadorGemini>>()));
+
         return services;
     }
 
@@ -51,6 +62,7 @@ public static class DependencyInjection
         services.AddScoped<MesService>();
         services.AddScoped<InsightsService>();
         services.AddScoped<BuscaService>();
+        services.AddScoped<PerguntaService>();
         services.AddScoped<BackupService>();
         services.AddScoped<FaturaService>();
         services.AddScoped<ApelidoService>();

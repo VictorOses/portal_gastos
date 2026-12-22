@@ -31,6 +31,16 @@ public partial class BuscaService(IAppDbContext db)
         {
             throw new RegraDeNegocioException($"Digite de {TermoMinimo} a {TermoMaximo} caracteres para buscar.");
         }
+        return await FiltrarAsync(usuarioId, texto, de, ate, null, null, ct);
+    }
+
+    /// <summary>
+    /// A mesma busca, podendo filtrar por categoria e por cartão (só a parte que está nele). Termo vazio = todos os gastos.
+    /// </summary>
+    public async Task<BuscaResultadoDto> FiltrarAsync(
+        Guid usuarioId, string texto, string de, string ate, CategoriaLancamento? categoria, Guid? cartaoId, CancellationToken ct)
+    {
+        if (texto.Length > TermoMaximo) throw new RegraDeNegocioException($"Busque com até {TermoMaximo} caracteres.");
         var competencias = Periodo(de, ate);
 
         var meses = await db.Meses.AsNoTracking()
@@ -56,7 +66,7 @@ public partial class BuscaService(IAppDbContext db)
             var fator = mes.PercentualCompartilhado / 100m;
             var totalDoMes = 0m;
 
-            foreach (var l in mes.Lancamentos.Where(l => l.EhGasto && mes.Contabiliza(l.Categoria)))
+            foreach (var l in mes.Lancamentos.Where(l => l.EhGasto && mes.Contabiliza(l.Categoria) && (categoria is null || l.Categoria == categoria)))
             {
                 decimal MinhaParte(decimal valorCheio) => l.Categoria == CategoriaLancamento.Compartilhado
                     ? Math.Round(valorCheio * fator, 2, MidpointRounding.AwayFromZero)
@@ -89,9 +99,14 @@ public partial class BuscaService(IAppDbContext db)
                 }
 
                 valor = MinhaParte(valor);
+                var porCartao = PorCartao(encontrado, itens, MinhaParte);
+                if (cartaoId is not null)
+                {
+                    if (porCartao.Find(c => c.CartaoId == cartaoId) is not { } parte) continue;
+                    (valor, itens, porCartao) = (parte.Valor, parte.Itens, [parte]);
+                }
                 totalDoMes += valor;
-                encontrados.Add(new BuscaLancamentoDto(l.Id, competencia, l.Data, l.Descricao, l.Categoria, valor, l.CartaoId, l.TagId, itens,
-                    PorCartao(encontrado, itens, MinhaParte)));
+                encontrados.Add(new BuscaLancamentoDto(l.Id, competencia, l.Data, l.Descricao, l.Categoria, valor, l.CartaoId, l.TagId, itens, porCartao));
             }
             porMes.Add(new BuscaMesDto(competencia, totalDoMes));
         }
@@ -164,7 +179,7 @@ public partial class BuscaService(IAppDbContext db)
     private static partial Regex FormatoDeValor();
 
     /// <summary>Sem acento, em minúsculas e com espaços simples: "Médico " e "medico" são a mesma coisa.</summary>
-    private static string Normalizar(string texto)
+    internal static string Normalizar(string texto)
     {
         var limpo = new StringBuilder(texto.Length);
         var espaco = false;

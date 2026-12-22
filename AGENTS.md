@@ -265,6 +265,16 @@ Fonte principal: `api/ApiPortalGastos.Application/Financas/ResolvedorDeMeses.cs`
   - `GET /api/compras-detectadas`: avisos pendentes + tratados nos últimos 7 dias. O usuário decide manualmente
     (`.../incluida`, `.../descartada`, `.../pendente` — só muda o status do aviso); o lançamento em si é criado
     pelo fluxo normal de novo lançamento, não por esse endpoint.
+- **Pergunte ao app** (`PerguntaService`, `Infra.Data/Ia/InterpretadorGemini.cs`): `POST /api/perguntas`. A IA (Gemini, por HTTP, sem
+  pacote) **só transforma a pergunta em filtros**; quem procura e soma é a `BuscaService.FiltrarAsync` e quem escreve a frase é o front.
+  - Para a IA vão **somente** a pergunta, a data e os nomes das tags ativas (`store: false`). Nunca lançamentos, valores, cartões ou a
+    pergunta anterior: cartão e continuação da conversa são resolvidos em `PerguntaService`. O plano gratuito permite ao Google usar o que
+    recebe, e a tela avisa isso: ao mudar o que é enviado ou o plano, ajustar o aviso no `AskModal`.
+  - Nada é gravado e o texto da pergunta nunca vai para o log. Sem `Gemini:Chave`, o recurso fica escondido.
+  - **Medidor** (`MedidorDePerguntas`, singleton): perguntas do dia somando todas as contas, com o limite `Gemini:LimiteDiario` (500). O dia
+    vira à meia-noite da Califórnia, como a cota do Google. Fica só na memória: reiniciar a API zera. O administrador vê sempre; os
+    demais, a partir de 80%.
+  - Falha ou cota esgotada → `ServicoIndisponivelException` → **503** com mensagem que indica a busca da lupa.
 
 Ao alterar qualquer regra acima, verifique **todos** os pontos de impacto: Domain, `ResolvedorDeMeses`,
 serviços, `web/src/lib/mockApi.ts` (item 8), `web/src/lib/categories.ts`, testes e `api/README.md`.
@@ -278,7 +288,7 @@ serviços, `web/src/lib/mockApi.ts` (item 8), `web/src/lib/categories.ts`, teste
   `Authorization: Bearer` também é aceito (Swagger/scripts). Cookie: dev `Lax` sem `Secure`; demais ambientes
   `SameSite=None; Secure`.
 - Rate limiting: `"auth"` (10 req/min por IP, aplicado no `AuthController` inteiro, inclui `/eu`) e
-  `"captura"` (60 req/min por IP, só em `POST /api/capturas` — ver item 6).
+  `"captura"` (60 req/min por IP, só em `POST /api/capturas` — ver item 6) e `"perguntas"` (10 req/min por usuário).
 - Autorização é majoritariamente "autenticado", com isolamento de dados por `UsuarioId` nos serviços. **Exceção:**
   desde a administração de usuários (item 6), existe o papel **administrador** (`AdministradoresConfig` — campo
   do usuário ou `Admin__Emails`), checado nos serviços/controllers específicos (`UsuariosController`,
@@ -335,6 +345,8 @@ serviços, `web/src/lib/mockApi.ts` (item 8), `web/src/lib/categories.ts`, teste
   O passo a passo do atalho é o `ShortcutGuide`, com telas do iPhone **desenhadas em código** (`IphoneScreen.tsx`, cores
   `ios-*` em `index.css`; só ilustração). O gatilho de notificação existe a partir do iOS 27; se a Apple mudar nomes ou
   telas, ajustar texto e desenho juntos.
+- **Pergunte ao app**: `AskModal` (aberto pela busca da lupa, só se `api.getAskStatus()` disser que está disponível), `lib/question.ts` (frase, resumo e sugestões) e
+  `lib/questionReader.ts` (leitor simples, sem IA, usado **só** pelo modo offline). A conversa some ao fechar.
 - **Administração de usuários**: `UsersModal.tsx` (só visível/útil para quem é administrador).
 - **Alterar senha**: `ChangePasswordModal.tsx` — inclui medidor de força de senha (feedback visual local, não
   bloqueia envio; a única validação que bloqueia é o mínimo de 8 caracteres do backend).
@@ -360,16 +372,16 @@ serviços, `web/src/lib/mockApi.ts` (item 8), `web/src/lib/categories.ts`, teste
 
 ## 10. Testes e validação
 
-- **Backend [Fato]:** `api/ApiPortalGastos.Tests`, 215 casos (contagem do `dotnet test`, já expandindo
+- **Backend [Fato]:** `api/ApiPortalGastos.Tests`, 348 casos (contagem do `dotnet test`, já expandindo
   `[Theory]`/`[InlineData]`) — `pnpm test` ou
   `dotnet test api/ApiPortalGastos.sln`. Não exigem PostgreSQL:
   - Testes de serviço: `Ambiente` cria um banco InMemory por teste e `NovoContexto()` simula requisições novas;
-    fakes `HasherFalso` e `GeradorDeTokenFalso`.
+    fakes `HasherFalso`, `GeradorDeTokenFalso` e `InterpretadorFalso` (a `ApiFactory` também o usa: teste nunca chama a IA de verdade).
   - Testes HTTP: `ApiFactory : WebApplicationFactory<Program>` sobe a API real com InMemory, ambiente `Development`.
     `ApiHttpTests` garante o contrato JSON consumido por `web/src/lib/api.ts`.
   - Organização por funcionalidade (um arquivo por regra/feature: `TagsTests`, `ResetarMesTests`...).
 - **Frontend [Fato]:** só as estimativas (`web/src/lib/estimates.ts`, usadas pelo Dashboard e pelo "Posso comprar?"), as tarefas da
-  anotação do mês (`note.ts`), o visual dos cartões (`cardBrand.ts`), a busca (`search.ts`) e os temas (`theme.test.mjs`: contraste nos dois modos, nenhuma cor fixa nas telas) têm testes automatizados em `web/tests/`: `pnpm test:web` (executor do Node, sem dependência extra; também roda em `pnpm test`, mas ainda não no CI).
+  anotação do mês (`note.ts`), o visual dos cartões (`cardBrand.ts`), a busca (`search.ts`), as perguntas (`question.ts`/`questionReader.ts`) e os temas (`theme.test.mjs`: contraste nos dois modos, nenhuma cor fixa nas telas) têm testes automatizados em `web/tests/`: `pnpm test:web` (executor do Node, sem dependência extra; também roda em `pnpm test`, mas ainda não no CI).
   No restante, validar com `pnpm lint` (= `tsc --noEmit`) e `pnpm --dir web build`.
 - **Build completo:** `pnpm build` (front + `dotnet build`).
 - Limitação [Fato]: o provider InMemory não valida constraints relacionais/SQL do PostgreSQL; mudanças de mapeamento

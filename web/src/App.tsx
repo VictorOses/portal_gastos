@@ -39,6 +39,7 @@ import { AppState, Category, CreditCard, DetectedPurchase, InvoiceLink, SearchHi
 // Components
 import { BalanceSummary } from './components/BalanceSummary';
 import { CanIBuyModal } from './components/CanIBuyModal';
+import { AskModal } from './components/AskModal';
 import { SearchModal } from './components/SearchModal';
 import { monthKeyToDate } from './lib/finance';
 import { MonthNote } from './components/MonthNote';
@@ -228,6 +229,12 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isBuyOpen, setIsBuyOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isAskOpen, setIsAskOpen] = useState(false);
+  // "Pergunte ao app" só aparece se o servidor tiver a IA configurada
+  const [canAsk, setCanAsk] = useState(false);
+  useEffect(() => {
+    api.getAskStatus().then(s => setCanAsk(s.available)).catch(() => {});
+  }, []);
   // Lançamento escolhido na busca: abre a edição quando o mês dele carregar
   const [editRequest, setEditRequest] = useState<{ monthKey: string; id: string; category: Category } | null>(null);
   const clearEditRequest = useCallback(() => setEditRequest(null), []);
@@ -1232,6 +1239,23 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
         tags={tags}
         hideValues={hideValues}
         onOpenHit={openSearchHit}
+        onAsk={canAsk ? () => {
+          setIsSearchOpen(false);
+          setIsAskOpen(true);
+        } : undefined}
+      />
+
+      <AskModal
+        isOpen={isAskOpen}
+        onClose={() => setIsAskOpen(false)}
+        onSearch={() => {
+          setIsAskOpen(false);
+          setIsSearchOpen(true);
+        }}
+        cards={cards}
+        tags={tags}
+        hideValues={hideValues}
+        showUsage={canManage}
       />
 
       <SettingsModal

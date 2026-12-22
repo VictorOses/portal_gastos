@@ -1,6 +1,7 @@
 import { AppState, CaptureKeyStatus, Category, CategoriaGasto, CreditCard, DetectedPurchase, DetectedStatus, Direcao, GastoPorTag, HistoryPoint, Insights, InvoiceAnalysis, InvoiceFile, InvoiceLink, InvoiceLinkInput, MaiorGasto, ManagedUser, MesCategoria, MonthChanges, MonthView, SearchResult, Session, Tag, Transaction, TransactionDraft, User } from '../types';
 import { ApiError, ImportResult } from './apiError';
 import { createMockApi } from './mockApi';
+import type { AskAnswer, AskMode, AskQuery, AskStatus } from './question';
 
 export { ApiError } from './apiError';
 export type { ImportResult } from './apiError';
@@ -112,6 +113,11 @@ interface BuscaResultadoDto {
   termo: string; de: string; ate: string; total: number; quantidade: number;
   porMes: { competencia: string; total: number }[]; lancamentos: BuscaLancamentoDto[];
 }
+interface FiltrosDaPerguntaDto {
+  modo: string; de: string; ate: string; termo: string; categoria: string | null; cartaoId: string | null;
+  continuacao: boolean; periodoPadrao: boolean;
+}
+interface PerguntaRespostaDto { entendida: boolean; filtros: FiltrosDaPerguntaDto | null; resultado: BuscaResultadoDto | null }
 interface TendenciaDto { gastosAtual: number; mediaAnterior: number; percentualVariacao: number | null; direcao: string }
 interface CategoriaVariacaoDto { categoria: string; valorAtual: number; mediaAnterior: number; percentualVariacao: number | null }
 interface GastoPorTagDto { tagId: string | null; tagNome: string; valor: number; percentual: number }
@@ -136,6 +142,31 @@ const toSession = (r: AuthResponse): Session => ({
 const toManagedUser = (u: UsuarioAdminDto): ManagedUser => ({
   id: u.id, name: u.nome, email: u.email, isAdmin: u.administrador, createdAt: u.criadoEm,
 });
+
+const toSearchResult = (r: BuscaResultadoDto): SearchResult => ({
+  term: r.termo,
+  from: r.de,
+  to: r.ate,
+  total: r.total,
+  count: r.quantidade,
+  byMonth: r.porMes.map(m => ({ monthKey: m.competencia, total: m.total })),
+  hits: r.lancamentos.map(l => ({
+    id: l.id,
+    monthKey: l.competencia,
+    date: l.data,
+    description: l.descricao,
+    category: CATEGORY_FROM_API[l.categoria] as CategoriaGasto,
+    value: l.valor,
+    byCard: l.porCartao.map(c => ({ cardId: c.cartaoId, value: c.valor, items: c.itens })),
+    tagId: l.tagId ?? undefined,
+    items: l.itens,
+  })),
+});
+
+const ASK_MODE_TO_API: Record<AskMode, string> = { total: 'Total', topMonth: 'MesMaisAlto', semesters: 'Semestres' };
+const ASK_MODE_FROM_API = Object.fromEntries(
+  Object.entries(ASK_MODE_TO_API).map(([front, api]) => [api, front]),
+) as Record<string, AskMode>;
 
 const toCard = (c: CartaoDto): CreditCard => ({ id: c.id, name: c.nome, limit: c.limite, closingDay: c.diaFechamento });
 
@@ -508,26 +539,44 @@ const httpApi = {
     })),
 
   /** Busca gastos de "from" até "to" (yyyy-MM, até 24 meses) pela descrição, item de grupo, tag ou valor */
-  searchExpenses: async (term: string, from: string, to: string): Promise<SearchResult> => {
-    const r = await request<BuscaResultadoDto>('GET', `/busca?termo=${encodeURIComponent(term)}&de=${from}&ate=${to}`);
+  searchExpenses: async (term: string, from: string, to: string): Promise<SearchResult> =>
+    toSearchResult(await request<BuscaResultadoDto>('GET', `/busca?termo=${encodeURIComponent(term)}&de=${from}&ate=${to}`)),
+
+  /** available false = servidor sem a IA configurada: o "Pergunte ao app" fica escondido */
+  getAskStatus: async (): Promise<AskStatus> => {
+    const { disponivel, uso } = await request<{ disponivel: boolean; uso: { usadas: number; limite: number } }>('GET', '/perguntas');
+    return { available: disponivel, usage: { used: uso.usadas, limit: uso.limite } };
+  },
+
+  /** A IA só transforma a pergunta em filtros; a busca e as somas são da API. "previous" continua o assunto. */
+  ask: async (question: string, previous?: AskQuery): Promise<AskAnswer> => {
+    const { entendida, filtros, resultado } = await request<PerguntaRespostaDto>('POST', '/perguntas', {
+      pergunta: question,
+      anterior: previous && {
+        modo: ASK_MODE_TO_API[previous.mode],
+        de: previous.from,
+        ate: previous.to,
+        termo: previous.term,
+        categoria: previous.category && CATEGORY_TO_API[previous.category],
+        cartaoId: previous.cardId,
+      },
+    }).catch(e => {
+      throw e instanceof ApiError && e.status === 429 ? new ApiError(429, 'Muitas perguntas seguidas. Espere um minuto e tente de novo.') : e;
+    });
+    if (!entendida || !filtros || !resultado) return { kind: 'unknown' };
     return {
-      term: r.termo,
-      from: r.de,
-      to: r.ate,
-      total: r.total,
-      count: r.quantidade,
-      byMonth: r.porMes.map(m => ({ monthKey: m.competencia, total: m.total })),
-      hits: r.lancamentos.map(l => ({
-        id: l.id,
-        monthKey: l.competencia,
-        date: l.data,
-        description: l.descricao,
-        category: CATEGORY_FROM_API[l.categoria] as CategoriaGasto,
-        value: l.valor,
-        byCard: l.porCartao.map(c => ({ cardId: c.cartaoId, value: c.valor, items: c.itens })),
-        tagId: l.tagId ?? undefined,
-        items: l.itens,
-      })),
+      kind: 'answer',
+      query: {
+        mode: ASK_MODE_FROM_API[filtros.modo],
+        from: filtros.de,
+        to: filtros.ate,
+        term: filtros.termo,
+        category: filtros.categoria ? CATEGORY_FROM_API[filtros.categoria] as CategoriaGasto : undefined,
+        cardId: filtros.cartaoId ?? undefined,
+        continued: filtros.continuacao || undefined,
+        defaultPeriod: filtros.periodoPadrao || undefined,
+      },
+      result: toSearchResult(resultado),
     };
   },
 

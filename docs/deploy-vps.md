@@ -129,6 +129,9 @@ ConnectionStrings__PortalGastos=Host=localhost;Port=5432;Database=NOME_DO_BANCO;
 Jwt__Chave=CHAVE_JWT
 ```
 
+Opcional, para ligar o "Pergunte ao app": `Gemini__Chave=CHAVE_DO_GEMINI` (criada em https://aistudio.google.com/apikey,
+sem ativar cobrança). Sem essa linha, o recurso fica escondido.
+
 ```bash
 sudo docker run -d \
   --name portal-gastos \

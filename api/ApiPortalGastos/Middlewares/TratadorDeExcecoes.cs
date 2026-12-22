@@ -19,11 +19,13 @@ public class TratadorDeExcecoes(ILogger<TratadorDeExcecoes> logger, IProblemDeta
             ConflitoException e => (StatusCodes.Status409Conflict, "Conflito", e.Message),
             DbUpdateException => (StatusCodes.Status409Conflict, "Conflito",
                 "Os dados foram alterados ao mesmo tempo por outra operação. Tente novamente."),
+            ServicoIndisponivelException e => (StatusCodes.Status503ServiceUnavailable, "Serviço indisponível", e.Message),
             _ => (StatusCodes.Status500InternalServerError, "Erro interno",
                 "Ocorreu um erro inesperado. Tente novamente em instantes."),
         };
 
-        if (status >= 500) logger.LogError(exception, "Erro não tratado");
+        // Serviço externo fora do ar é esperado, e quem chamou já registrou o motivo
+        if (status >= 500 && exception is not ServicoIndisponivelException) logger.LogError(exception, "Erro não tratado");
         else if (exception is DbUpdateException) logger.LogWarning(exception, "Conflito ao salvar");
 
         context.Response.StatusCode = status;

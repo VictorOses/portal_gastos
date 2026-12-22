@@ -1,6 +1,7 @@
 import { format } from 'date-fns';
 import { AppState, Category, CategoriaGasto, CreditCard, HistoryPoint, Insights, MonthView, SearchResult, Session, Tag, Transaction, TransactionDraft, TransactionItem } from '../types';
-import { createMatcher } from './search';
+import { readQuestion } from './questionReader';
+import { createMatcher, filterResult } from './search';
 import { valueOnCard } from './finance';
 import { ApiError, ImportResult } from './apiError';
 import type { PortalApi } from './api';
@@ -482,6 +483,37 @@ function validateCard(card: Omit<CreditCard, 'id'>) {
   if (!(card.closingDay >= 1 && card.closingDay <= 31)) throw new ApiError(400, 'O dia de fechamento deve estar entre 1 e 31.');
 }
 
+/** Termo vazio = todos os gastos do período */
+function findExpenses(data: MockUserData, term: string, from: string, to: string): SearchResult {
+  const text = term.trim();
+  if (from > to) throw new ApiError(400, 'O mês inicial da busca deve vir antes do mês final.');
+  const keys: string[] = [];
+  for (let key = from; key <= to; key = shiftMonthKey(key, 1)) {
+    keys.push(key);
+    if (keys.length > 24) throw new ApiError(400, 'Busque em no máximo 24 meses de uma vez.');
+  }
+  const match = createMatcher(text, new Map((data.tags ?? []).map(t => [t.id, t.name])));
+  const resolve = createResolver(data.months, data.hiddenCategories);
+  const hits: SearchResult['hits'] = [];
+  const byMonth = keys.map(monthKey => {
+    const view = toMonthView(resolve(monthKey), data.cards);
+    let total = 0;
+    for (const t of view.transactions) {
+      if (t.category === 'income' || view.hiddenCategories.includes(t.category)) continue;
+      const found = match(t, view.sharedPercent);
+      if (!found) continue;
+      const mine = (full: number) => (t.category === 'shared' ? Math.round(full * view.sharedPercent) / 100 : full);
+      const value = mine(found.value);
+      const byCard = found.byCard.map(c => ({ ...c, value: mine(c.value) }));
+      total += value;
+      hits.push({ id: t.id, monthKey, date: t.date, description: t.description, category: t.category, value, byCard, tagId: t.tagId, items: found.items });
+    }
+    return { monthKey, total };
+  });
+  hits.sort((a, b) => b.date.localeCompare(a.date) || a.description.localeCompare(b.description));
+  return { term: text, from, to, total: byMonth.reduce((sum, m) => sum + m.total, 0), count: hits.length, byMonth, hits };
+}
+
 // ---------- Dados de exemplo (mesmos do modo demo da API) ----------
 
 function seedDemo(db: MockDb) {
@@ -677,6 +709,9 @@ function importState(state: AppState): { data: Omit<MockUserData, 'hiddenCategor
 }
 
 // ---------- API simulada ----------
+
+/** Perguntas feitas desde que a página abriu (na API, a contagem é do dia) */
+let asked = 0;
 
 export function createMockApi(getToken: () => string | null, onUnauthorized: () => void): PortalApi {
   // Pequeno atraso para a interface mostrar os estados de "salvando" como na API real
@@ -1012,34 +1047,19 @@ export function createMockApi(getToken: () => string | null, onUnauthorized: () 
 
     // Mesma regra de BuscaService na API (createMatcher)
     searchExpenses: (term, from, to) => withUser(data => {
-      const text = term.trim();
-      if (text.length < 2 || text.length > 60) throw new ApiError(400, 'Digite de 2 a 60 caracteres para buscar.');
-      if (from > to) throw new ApiError(400, 'O mês inicial da busca deve vir antes do mês final.');
-      const keys: string[] = [];
-      for (let key = from; key <= to; key = shiftMonthKey(key, 1)) {
-        keys.push(key);
-        if (keys.length > 24) throw new ApiError(400, 'Busque em no máximo 24 meses de uma vez.');
-      }
-      const match = createMatcher(text, new Map(userTags(data).map(t => [t.id, t.name])));
-      const resolve = createResolver(data.months, data.hiddenCategories);
-      const hits: SearchResult['hits'] = [];
-      const byMonth = keys.map(monthKey => {
-        const view = toMonthView(resolve(monthKey), data.cards);
-        let total = 0;
-        for (const t of view.transactions) {
-          if (t.category === 'income' || view.hiddenCategories.includes(t.category)) continue;
-          const found = match(t, view.sharedPercent);
-          if (!found) continue;
-          const mine = (full: number) => (t.category === 'shared' ? Math.round(full * view.sharedPercent) / 100 : full);
-          const value = mine(found.value);
-          const byCard = found.byCard.map(c => ({ ...c, value: mine(c.value) }));
-          total += value;
-          hits.push({ id: t.id, monthKey, date: t.date, description: t.description, category: t.category, value, byCard, tagId: t.tagId, items: found.items });
-        }
-        return { monthKey, total };
-      });
-      hits.sort((a, b) => b.date.localeCompare(a.date) || a.description.localeCompare(b.description));
-      return { term: text, from, to, total: byMonth.reduce((sum, m) => sum + m.total, 0), count: hits.length, byMonth, hits };
+      const { length } = term.trim();
+      if (length < 2 || length > 60) throw new ApiError(400, 'Digite de 2 a 60 caracteres para buscar.');
+      return findExpenses(data, term, from, to);
+    }),
+
+    getAskStatus: async () => ({ available: true, usage: { used: asked, limit: 500 } }),
+
+    // Sem IA no modo offline: questionReader.ts entende os jeitos mais comuns de perguntar
+    ask: (question, previous) => withUser(data => {
+      asked += 1;
+      const query = readQuestion(question, previous, data.cards, userTags(data));
+      if (!query) return { kind: 'unknown' as const };
+      return { kind: 'answer' as const, query, result: filterResult(findExpenses(data, query.term, query.from, query.to), query) };
     }),
 
     exportBackup: () => withUser(data => {

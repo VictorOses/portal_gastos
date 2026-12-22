@@ -14,3 +14,6 @@ public class AcessoNegadoException(string mensagem) : Exception(mensagem);
 
 /// <summary>Conflito com dados existentes (ex.: e-mail já cadastrado). A API devolve 409.</summary>
 public class ConflitoException(string mensagem) : Exception(mensagem);
+
+/// <summary>Um serviço externo não respondeu ou atingiu o limite. A API devolve 503 com a mensagem para o usuário.</summary>
+public class ServicoIndisponivelException(string mensagem) : Exception(mensagem);
