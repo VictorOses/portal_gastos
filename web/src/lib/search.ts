@@ -3,7 +3,8 @@
  * para o modo offline e o que é só da tela: períodos, destaque, filtros e ordem.
  */
 import { format, subMonths } from 'date-fns';
-import { CategoriaGasto, SearchHit, SearchResult, Transaction } from '../types';
+import { cardsOf, valueOnCard } from './finance';
+import { CardMatch, CategoriaGasto, SearchHit, SearchResult, Transaction } from '../types';
 
 export type PeriodId = 'month' | '3' | '6' | '12' | 'year' | 'lastYear' | '24';
 export const PERIODS: { id: PeriodId; label: string; long: string }[] = [
@@ -46,6 +47,13 @@ function valueTest(term: string): ((value: number) => boolean) | null {
   return value => Math.round(value * 100) === cents;
 }
 
+/** Separa o que foi encontrado por cartão; o que está sem cartão fica de fora */
+const splitByCard = (t: Transaction, items: string[]): CardMatch[] =>
+  cardsOf(t).filter((id): id is string => !!id).map(cardId => {
+    const own = (t.items ?? []).filter(i => (i.cardId || t.cardId) === cardId);
+    return { cardId, value: valueOnCard(t, cardId), items: own.length === (t.items?.length ?? 0) ? items : own.map(i => i.description) };
+  });
+
 /**
  * Mesma regra de BuscaService na API: todas as palavras precisam bater, em qualquer ordem, na descrição ou na tag;
  * ou então o valor. Num grupo, conta só os itens que bateram, a menos que a descrição do grupo já baste.
@@ -56,9 +64,9 @@ export function createMatcher(term: string, tagNames: Map<string, string>) {
   const tagWords = new Map([...tagNames].map(([id, name]) => [id, new Set(normalize(name).split(' '))]));
   const inTag = (id: string | undefined, word: string) => !!id && !!tagWords.get(id)?.has(word);
 
-  return (t: Transaction, sharedPercent: number): { value: number; items: string[] } | null => {
+  return (t: Transaction, sharedPercent: number): { value: number; items: string[]; byCard: CardMatch[] } | null => {
     const description = normalize(t.description);
-    const all = { value: t.value, items: [] };
+    const all = { value: t.value, items: [], byCard: splitByCard(t, []) };
     const ownValue = t.category === 'shared' ? Math.round(t.value * sharedPercent) / 100 : t.value;
     if (isValue && (isValue(t.value) || isValue(ownValue))) return all;
     if (words.every(w => description.includes(w))) return all;
@@ -70,7 +78,12 @@ export function createMatcher(term: string, tagNames: Map<string, string>) {
     if (found.length === 0) return null;
     const byGroupOnly = found.length === t.items.length
       && !found.some(i => isValue?.(i.value) || words.some(w => normalize(i.description).includes(w)));
-    return { value: found.reduce((sum, i) => sum + Math.round(i.value * 100), 0) / 100, items: byGroupOnly ? [] : found.map(i => i.description) };
+    const items = byGroupOnly ? [] : found.map(i => i.description);
+    return {
+      value: found.reduce((sum, i) => sum + Math.round(i.value * 100), 0) / 100,
+      items,
+      byCard: splitByCard({ ...t, items: found }, items),
+    };
   };
 }
 
@@ -95,10 +108,16 @@ export function highlightRanges(text: string, term: string): [number, number][] 
 
 export interface SearchFilter { category?: CategoriaGasto; cardId?: string }
 
+/** De um grupo com itens em vários cartões, fica só a parte do cartão filtrado */
+const onlyCard = (hit: SearchHit, cardId: string): SearchHit[] =>
+  hit.byCard.filter(c => c.cardId === cardId).map(c => ({ ...hit, value: c.value, items: c.items, byCard: [c] }));
+
 /** Recalcula totais só com o que passa no filtro; os meses continuam todos (os vazios ficam zerados) */
 export function filterResult(result: SearchResult, { category, cardId }: SearchFilter): SearchResult {
   if (!category && !cardId) return result;
-  const hits = result.hits.filter(h => (!category || h.category === category) && (!cardId || h.cardId === cardId));
+  const hits = result.hits
+    .filter(h => !category || h.category === category)
+    .flatMap(h => (cardId ? onlyCard(h, cardId) : [h]));
   const sum = (list: SearchHit[]) => list.reduce((total, h) => total + Math.round(h.value * 100), 0) / 100;
   return {
     ...result,

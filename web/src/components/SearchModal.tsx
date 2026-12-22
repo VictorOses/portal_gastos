@@ -113,7 +113,7 @@ export function SearchModal({ isOpen, onClose, cards, tags, hideValues, onOpenHi
 
   // Filtros só com o que apareceu na busca; um que sumiu com a nova busca deixa de valer
   const categoriesFound = [...new Set<CategoriaGasto>(result?.hits.map(h => h.category) ?? [])];
-  const cardsFound = cards.filter(c => result?.hits.some(h => h.cardId === c.id));
+  const cardsFound = cards.filter(c => result?.hits.some(h => h.byCard.some(b => b.cardId === c.id)));
   const activeCategory = category && categoriesFound.includes(category) ? category : undefined;
   const activeCard = cardsFound.find(c => c.id === cardId);
   const view = result && filterResult(result, { category: activeCategory, cardId: activeCard?.id });
@@ -253,7 +253,7 @@ export function SearchModal({ isOpen, onClose, cards, tags, hideValues, onOpenHi
             const details = [
               `${hit.date.slice(8)}/${hit.date.slice(5, 7)}${sort === 'value' ? `/${hit.date.slice(0, 4)}` : ''}`,
               category.label,
-              cardName(hit.cardId),
+              ...hit.byCard.map(b => cardName(b.cardId)),
               tagName(hit.tagId),
             ].filter(Boolean).join(' · ');
             return (

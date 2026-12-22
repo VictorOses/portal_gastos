@@ -6,7 +6,11 @@ const { createMatcher, filterResult, highlightRanges, periodRange, sortHits } = 
 
 const TAGS = new Map([['s', 'Saúde'], ['m', 'Mercado'], ['t', 'Transporte']]);
 const gasto = (description, value, extra = {}) => ({ id: description, category: 'extra', description, value, date: '2026-12-05', ...extra });
-const busca = (term, t, percent = 60) => createMatcher(term, TAGS)(t, percent);
+const buscaComCartoes = (term, t, percent = 60) => createMatcher(term, TAGS)(t, percent);
+const busca = (...args) => {
+  const achado = buscaComCartoes(...args);
+  return achado && { value: achado.value, items: achado.items };
+};
 
 test('palavras em qualquer ordem, sem acento e sem ligar para "de"', () => {
   const uber = gasto('Uber para o Aeroporto', 80, { tagId: 't' });
@@ -52,7 +56,7 @@ test('períodos', () => {
 });
 
 test('filtro recalcula total e meses; ordem por valor não mexe na lista original', () => {
-  const hit = (id, monthKey, category, value, cardId) => ({ id, monthKey, category, value, cardId, items: [] });
+  const hit = (id, monthKey, category, value, cardId) => ({ id, monthKey, category, value, byCard: cardId ? [{ cardId, value, items: [] }] : [], items: [] });
   const hits = [hit('a', '2026-12', 'credit', 0.1, 'nu'), hit('b', '2026-12', 'pix', 5), hit('c', '2026-11', 'credit', 0.2, 'inter')];
   const result = { hits, count: 3, total: 5.3, byMonth: [{ monthKey: '2026-11', total: 0.2 }, { monthKey: '2026-12', total: 5.1 }] };
   const credito = filterResult(result, { category: 'credit' });
@@ -62,4 +66,20 @@ test('filtro recalcula total e meses; ordem por valor não mexe na lista origina
   assert.equal(filterResult(result, {}), result);
   assert.deepEqual(sortHits(hits, 'value').map(h => h.id), ['b', 'c', 'a']);
   assert.equal(hits[0].id, 'a');
+});
+
+test('grupo com itens em cartões diferentes: cada cartão conta só a parte dele', () => {
+  const contas = gasto('Contas', 170, { cardId: 'nu', items: [
+    { description: 'Internet', value: 120 }, { description: 'Academia', value: 50, cardId: 'inter' },
+  ] });
+  assert.deepEqual(buscaComCartoes('contas', contas).byCard, [
+    { cardId: 'nu', value: 120, items: ['Internet'] }, { cardId: 'inter', value: 50, items: ['Academia'] },
+  ]);
+  assert.deepEqual(buscaComCartoes('academia', contas).byCard, [{ cardId: 'inter', value: 50, items: ['Academia'] }]);
+  assert.deepEqual(buscaComCartoes('contas', gasto('Contas', 10)).byCard, []);
+
+  const { value, items, byCard } = buscaComCartoes('contas', contas);
+  const hit = { id: 'g', monthKey: '2026-12', category: 'fixed', value, items, byCard };
+  const inter = filterResult({ hits: [hit], count: 1, total: 170, byMonth: [{ monthKey: '2026-12', total: 170 }] }, { cardId: 'inter' });
+  assert.deepEqual([inter.total, inter.byMonth[0].total, inter.hits[0].value, ...inter.hits[0].items], [50, 50, 50, 'Academia']);
 });

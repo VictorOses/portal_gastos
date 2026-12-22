@@ -10,6 +10,8 @@ export interface CategoryConfig {
   icon: LucideIcon;
   /** Cores do selo do ícone: fundo translúcido + ícone na mesma cor, legível nos dois temas */
   tileClass: string;
+  /** Só o dia do mês importa (o gasto se repete): a tela pede e mostra "dia 10" em vez da data completa */
+  dayOnly?: boolean;
   /** Campo de cartão no formulário */
   card: 'none' | 'optional' | 'required';
   /** Permite informar parcelas */
@@ -20,7 +22,7 @@ export interface CategoryConfig {
 
 export const CATEGORIES: Record<Category, CategoryConfig> = {
   // Igual Compartilhados: só repete pro mês seguinte quando marcado (sem repetição automática)
-  fixed: { label: 'Gastos Fixos', dotClass: 'bg-cat-fixed', icon: CalendarClock, tileClass: 'bg-cat-fixed/15 text-cat-fixed', card: 'none', installments: false, recurring: true },
+  fixed: { label: 'Gastos Fixos', dotClass: 'bg-cat-fixed', icon: CalendarClock, tileClass: 'bg-cat-fixed/15 text-cat-fixed', card: 'optional', installments: false, recurring: true, dayOnly: true },
   credit: { label: 'Cartão de Crédito', dotClass: 'bg-cat-credit', icon: CreditCard, tileClass: 'bg-cat-credit/15 text-cat-credit', card: 'required', installments: true, recurring: false },
   // Ciano, não azul: azul e o roxo do Cartão ficavam quase idênticos para daltônicos (deuteranopia)
   pix: { label: 'PIX', dotClass: 'bg-cat-pix', icon: Zap, tileClass: 'bg-cat-pix/15 text-cat-pix', card: 'none', installments: false, recurring: false },

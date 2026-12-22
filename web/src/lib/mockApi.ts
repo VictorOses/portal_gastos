@@ -1,6 +1,7 @@
 import { format } from 'date-fns';
 import { AppState, Category, CategoriaGasto, CreditCard, HistoryPoint, Insights, MonthView, SearchResult, Session, Tag, Transaction, TransactionDraft, TransactionItem } from '../types';
 import { createMatcher } from './search';
+import { valueOnCard } from './finance';
 import { ApiError, ImportResult } from './apiError';
 import type { PortalApi } from './api';
 
@@ -255,7 +256,7 @@ function toMonthView(m: ResolvedMonth, cards: MockCard[]): MonthView {
     },
     transactions: [...m.transactions].sort((a, b) => b.date.localeCompare(a.date)),
     cardUsage: Object.fromEntries(
-      cards.filter(c => c.active).map(c => [c.id, sum(m.transactions, t => t.category !== 'income' && t.cardId === c.id && counts(m, t.category))]),
+      cards.filter(c => c.active).map(c => [c.id, roundCents(m.transactions.reduce((acc, t) => acc + (t.category !== 'income' && counts(m, t.category) ? valueOnCard(t, c.id) : 0), 0))]),
     ),
     hiddenCategories: [...m.hidden],
   };
@@ -270,7 +271,7 @@ const INSTALLMENT_DIFFERENCE = 0.05;
 const contentOf = (t: Transaction) => JSON.stringify([
   t.category, t.description, t.value, t.date, t.cardId ?? null, t.currentInstallment ?? null, t.totalInstallments ?? null,
   !!t.recurring, t.tagId ?? null,
-  (t.items ?? []).map(i => JSON.stringify([i.date, i.description, i.value, i.tagId ?? null])).sort(),
+  (t.items ?? []).map(i => JSON.stringify([i.date, i.description, i.value, i.tagId ?? null, i.cardId ?? null])).sort(),
 ]);
 
 /**
@@ -421,7 +422,7 @@ function buildTransaction(id: string, category: Category, draft: TransactionDraf
   if (description.length > 120) throw new ApiError(400, 'A descrição deve ter até 120 caracteres.');
   if (!draft.date.startsWith(monthKey)) throw new ApiError(400, 'A data precisa estar dentro do mês selecionado.');
   if (category === 'credit' && !draft.cardId) throw new ApiError(400, 'Escolha um cartão para lançar gastos no crédito.');
-  if (category === 'income' && draft.cardId) throw new ApiError(400, 'Entradas não podem ser vinculadas a um cartão.');
+  if (category === 'income' && (draft.cardId || draft.items?.some(i => i.cardId))) throw new ApiError(400, 'Entradas não podem ser vinculadas a um cartão.');
   const { currentInstallment: current, totalInstallments: total } = draft;
   if (!!current !== !!total) throw new ApiError(400, 'Preencha a parcela atual e o total de parcelas.');
   if (current && total) {
@@ -444,7 +445,7 @@ function buildTransaction(id: string, category: Category, draft: TransactionDraf
     if (itemDescription.length > 120) throw new ApiError(400, 'A descrição de cada item deve ter até 120 caracteres.');
     if (!(i.value > 0)) throw new ApiError(400, `O item "${itemDescription}" precisa ter valor maior que zero.`);
     if (!i.date.startsWith(monthKey)) throw new ApiError(400, `A data do item "${itemDescription}" precisa estar dentro do mês selecionado.`);
-    return { id: newId(), description: itemDescription, value: i.value, date: i.date, tagId: i.tagId || undefined };
+    return { id: newId(), description: itemDescription, value: i.value, date: i.date, tagId: i.tagId || undefined, cardId: i.cardId || undefined };
   });
   const value = items.length > 0 ? roundCents(items.reduce((acc, i) => acc + i.value, 0)) : draft.value;
   if (!(value > 0)) throw new ApiError(400, 'Informe um valor maior que zero.');
@@ -602,19 +603,22 @@ function importState(state: AppState): { data: Omit<MockUserData, 'hiddenCategor
     const transactions: Transaction[] = [];
     for (const t of m.transactions) {
       try {
-        let cardId = t.category === 'income' ? undefined : t.cardId || undefined;
-        // Cartão que não veio no arquivo (backups antigos não traziam os removidos): vira "Cartão removido" (inativo)
-        if (cardId && !cards.some(c => c.id === cardId)) {
-          cards.push({ id: cardId, name: 'Cartão removido', limit: 0, closingDay: 1, active: false, createdAt: now + cards.length });
-        }
+        const cardOf = (id?: string) => {
+          if (!id || t.category === 'income') return undefined;
+          // Cartão que não veio no arquivo (backups antigos não traziam os removidos): vira "Cartão removido" (inativo)
+          if (!cards.some(c => c.id === id)) {
+            cards.push({ id, name: 'Cartão removido', limit: 0, closingDay: 1, active: false, createdAt: now + cards.length });
+          }
+          return id;
+        };
         const draft: TransactionDraft = {
           description: t.description ?? '',
           value: t.value,
           date: normalizeDate(t.date, monthKey),
-          cardId,
+          cardId: cardOf(t.cardId),
           currentInstallment: t.currentInstallment,
           totalInstallments: t.totalInstallments,
-          items: t.items?.map(i => ({ description: i.description, value: i.value, date: normalizeDate(i.date, monthKey), tagId: i.tagId })),
+          items: t.items?.map(i => ({ description: i.description, value: i.value, date: normalizeDate(i.date, monthKey), tagId: i.tagId, cardId: cardOf(i.cardId) })),
           recurring: (t.category === 'shared' || t.category === 'fixed') && t.recurring === true ? true : undefined,
           tagId: t.tagId,
         };
@@ -717,9 +721,12 @@ export function createMockApi(getToken: () => string | null, onUnauthorized: () 
     return data.months[monthKey];
   };
 
-  const ensureActiveCard = (data: MockUserData, cardId: string | undefined, currentCardId?: string) => {
-    if (!cardId || cardId === currentCardId) return;
-    if (!data.cards.some(c => c.id === cardId && c.active)) throw new ApiError(400, 'Cartão não encontrado.');
+  /** Cartões novos precisam ser ativos do usuário; manter os que o lançamento já tinha é permitido */
+  const ensureCards = (data: MockUserData, draft: TransactionDraft, current?: Transaction) => {
+    const currentIds = [current?.cardId, ...(current?.items ?? []).map(i => i.cardId)];
+    const ids = [draft.cardId, ...(draft.items ?? []).map(i => i.cardId)]
+      .filter((id): id is string => !!id && !currentIds.includes(id));
+    if (ids.some(id => !data.cards.some(c => c.id === id && c.active))) throw new ApiError(400, 'Cartão não encontrado.');
   };
 
   const findCard = (data: MockUserData, id: string) => {
@@ -853,6 +860,13 @@ export function createMockApi(getToken: () => string | null, onUnauthorized: () 
       return publicCard(created);
     }),
 
+    updateCard: (id, card) => withUser(data => {
+      const current = findCard(data, id);
+      validateCard(card);
+      Object.assign(current, { name: card.name.trim(), limit: card.limit, closingDay: card.closingDay });
+      return publicCard(current);
+    }),
+
     deleteCard: id => withUser(data => {
       findCard(data, id).active = false;
     }),
@@ -932,7 +946,7 @@ export function createMockApi(getToken: () => string | null, onUnauthorized: () 
 
     addTransaction: (monthKey, category, draft) => withUser(data => {
       const transaction = buildTransaction(newId(), category, draft, monthKey);
-      ensureActiveCard(data, draft.cardId);
+      ensureCards(data, draft);
       ensureTags(data, draft);
       materialize(data, monthKey).transactions.push(transaction);
       propagate(data.months, monthKey, null, transaction);
@@ -945,7 +959,7 @@ export function createMockApi(getToken: () => string | null, onUnauthorized: () 
       if (index === -1) throw new ApiError(404, 'Lançamento não encontrado neste mês.');
       const current = month.transactions[index];
       const updated = buildTransaction(current.id, current.category, draft, monthKey);
-      ensureActiveCard(data, draft.cardId, current.cardId);
+      ensureCards(data, draft, current);
       ensureTags(data, draft, current);
       month.transactions[index] = updated;
       propagate(data.months, monthKey, current, updated);
@@ -1016,10 +1030,11 @@ export function createMockApi(getToken: () => string | null, onUnauthorized: () 
           if (t.category === 'income' || view.hiddenCategories.includes(t.category)) continue;
           const found = match(t, view.sharedPercent);
           if (!found) continue;
-          let { value } = found;
-          if (t.category === 'shared') value = Math.round(value * view.sharedPercent) / 100;
+          const mine = (full: number) => (t.category === 'shared' ? Math.round(full * view.sharedPercent) / 100 : full);
+          const value = mine(found.value);
+          const byCard = found.byCard.map(c => ({ ...c, value: mine(c.value) }));
           total += value;
-          hits.push({ id: t.id, monthKey, date: t.date, description: t.description, category: t.category, value, cardId: t.cardId, tagId: t.tagId, items: found.items });
+          hits.push({ id: t.id, monthKey, date: t.date, description: t.description, category: t.category, value, byCard, tagId: t.tagId, items: found.items });
         }
         return { monthKey, total };
       });

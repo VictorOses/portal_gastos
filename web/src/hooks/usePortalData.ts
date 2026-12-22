@@ -126,6 +126,11 @@ export function usePortalData(userId: string | null, monthKey: string) {
       if (created) setCards(prev => [...prev, created]);
       return created;
     },
+    updateCard: async (id: string, card: Omit<CreditCard, 'id'>) => {
+      const updated = await run(() => api.updateCard(id, card));
+      if (updated) setCards(prev => prev.map(c => (c.id === id ? updated : c)));
+      return updated;
+    },
     removeCard: async (id: string) => {
       const ok = await run(async () => {
         await api.deleteCard(id);

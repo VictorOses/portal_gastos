@@ -9,6 +9,8 @@ export interface TransactionItem {
   date: string; // yyyy-MM-dd
   /** Tag própria do item (vazio = vale a tag do grupo) */
   tagId?: string;
+  /** Cartão próprio do item (vazio = vale o cartão do grupo) */
+  cardId?: string;
 }
 
 export interface Transaction {
@@ -101,6 +103,14 @@ export interface HistoryPoint {
   balance: number;
 }
 
+/** Parte de um lançamento encontrado que está num cartão */
+export interface CardMatch {
+  cardId: string;
+  value: number;
+  /** Itens a destacar; quando o cartão tem só parte do grupo, são os itens dele */
+  items: string[];
+}
+
 /** Lançamento encontrado pela busca (lupa) */
 export interface SearchHit {
   id: string;
@@ -110,7 +120,8 @@ export interface SearchHit {
   category: CategoriaGasto;
   /** O que conta para você: nos compartilhados só a sua parte; num grupo achado por item, só esses itens */
   value: number;
-  cardId?: string;
+  /** O valor encontrado em cada cartão (um grupo pode ter itens em cartões diferentes; vazio = sem cartão) */
+  byCard: CardMatch[];
   tagId?: string;
   /** Itens do grupo que bateram com a busca (vazio = bateu pela descrição ou pela tag) */
   items: string[];

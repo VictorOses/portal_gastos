@@ -75,7 +75,6 @@ const DashboardView = lazy(() => import('./components/DashboardView'));
 const AUTH_KEY = 'portal_gastos_auth';
 const LAST_BACKUP_KEY = 'portal_gastos_last_backup';
 const MIGRATED_KEY = 'portal_gastos_migrado_em';
-const OPEN_SECTIONS_KEY = 'portal_gastos_secoes_abertas';
 const HIDE_VALUES_KEY = 'portal_gastos_ocultar_valores';
 const SECTION_ORDER_KEY = 'portal_gastos_ordem_secoes';
 const CARD_BY_LAST4_KEY = 'portal_gastos_cartao_por_final';
@@ -190,7 +189,10 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
   const [previousBalanceDraft, setPreviousBalanceDraft] = useState('');
   const [isPreviousBalanceFocused, setIsPreviousBalanceFocused] = useState(false);
   // Seções abertas (preferência deste navegador)
-  const [openSections, setOpenSections] = useLocalStorageState<Category[]>(OPEN_SECTIONS_KEY, []);
+  // Não fica salvo: ao abrir o app e ao trocar de mês, todas as seções começam recolhidas
+  const [openSections, setOpenSections] = useState<Category[]>([]);
+  // Modo de organizar: os cards tremem e podem ser arrastados
+  const [isArranging, setIsArranging] = useState(false);
   // Esconder valores em dinheiro (preferência deste navegador)
   const [hideValues, setHideValues] = useLocalStorageState(HIDE_VALUES_KEY, false);
   const [isSalaryFocused, setIsSalaryFocused] = useState(false);
@@ -205,6 +207,12 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
   ];
 
   const monthKey = format(currentMonth, 'yyyy-MM');
+  /** Troca de mês recolhendo as seções; a busca pede para deixar aberta a do lançamento */
+  const changeMonth = (date: Date, open: Category[] = []) => {
+    setCurrentMonth(date);
+    setOpenSections(open);
+    setIsArranging(false);
+  };
   const data = usePortalData(session.user.id, monthKey);
   const { month, cards, tags } = data;
   const reconciliation = useReconciliation(currentView === 'reconcile', monthKey, month);
@@ -227,8 +235,11 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
   const openSearchHit = (hit: SearchHit) => {
     setIsSearchOpen(false);
     setCurrentView('home');
-    setCurrentMonth(monthKeyToDate(hit.monthKey));
-    setOpenSections(prev => (prev.includes(hit.category) ? prev : [...prev, hit.category]));
+    if (hit.monthKey === monthKey) {
+      setOpenSections(prev => (prev.includes(hit.category) ? prev : [...prev, hit.category]));
+    } else {
+      changeMonth(monthKeyToDate(hit.monthKey), [hit.category]);
+    }
     setEditRequest({ monthKey: hit.monthKey, id: hit.id, category: hit.category });
   };
   const [including, setIncluding] = useState<{ purchase: DetectedPurchase; link?: InvoiceLink } | null>(null);
@@ -333,6 +344,12 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
     const created = await data.addCard(card);
     if (created) toast.success('Cartão cadastrado!');
     return !!created;
+  };
+
+  const updateCard = async (id: string, card: Omit<CreditCard, 'id'>) => {
+    const updated = await data.updateCard(id, card);
+    if (updated) toast.info('Cartão atualizado!');
+    return !!updated;
   };
 
   // Avisos respeitam o modo de ocultar valores
@@ -547,6 +564,29 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
   const toggleSection = (category: Category) =>
     setOpenSections(prev => prev.includes(category) ? prev.filter(c => c !== category) : [...prev, category]);
 
+  const startArranging = () => {
+    setOpenSections([]);
+    setIsArranging(true);
+  };
+  // Sai do modo de organizar com Esc ou tocando fora dos cards (rolar a página não conta)
+  useEffect(() => {
+    if (!isArranging) return;
+    let pressedOutside = false;
+    const onPointerDown = (e: PointerEvent) => {
+      pressedOutside = !(e.target as Element | null)?.closest?.('[data-sortable]');
+    };
+    const onClick = () => { if (pressedOutside) setIsArranging(false); };
+    const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape') setIsArranging(false); };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('click', onClick);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('click', onClick);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isArranging]);
+
   const isShowingOtherMonth = !!month && month.monthKey !== monthKey;
   const isTodayMonth = month?.monthKey === format(new Date(), 'yyyy-MM');
 
@@ -555,13 +595,13 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
     swipeStartedOnControl.current = !!(event.target as Element | null)?.closest?.(SWIPE_IGNORE_SELECTOR);
   };
   const handleSwipeEnd = (_: Event, { offset, velocity }: PanInfo) => {
-    if (swipeStartedOnControl.current || currentView !== 'home') return;
+    if (swipeStartedOnControl.current || isArranging || currentView !== 'home') return;
     // Só gesto predominantemente horizontal; o scroll vertical da página não é afetado
     if (Math.abs(offset.x) <= Math.abs(offset.y) * 1.5) return;
     const passouDistancia = Math.abs(offset.x) > SWIPE_DISTANCE;
     const passouVelocidade = Math.abs(velocity.x) > SWIPE_SPEED && Math.abs(offset.x) > 40;
     if (!passouDistancia && !passouVelocidade) return;
-    setCurrentMonth(offset.x < 0 ? addMonths(currentMonth, 1) : subMonths(currentMonth, 1));
+    changeMonth(offset.x < 0 ? addMonths(currentMonth, 1) : subMonths(currentMonth, 1));
     dismissSwipeHint();
   };
 
@@ -774,16 +814,26 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
 
         <div className="space-y-3 md:col-span-7">
           <div className="flex items-center gap-2">
-            <h2 className="text-sm font-bold text-soft font-display mr-auto">Lançamentos</h2>
-            <button
-              type="button"
-              onClick={() => setIsSectionsModalOpen(true)}
-              className="flex items-center gap-2 min-h-[44px] px-3 rounded-xl text-sm text-muted hover:text-ink hover:bg-raised transition-colors"
-            >
-              <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
-              Personalizar
-            </button>
-            {visibleCategories.length > 0 && (
+            <h2 className="text-sm font-bold text-soft font-display mr-auto" aria-live="polite">{isArranging ? 'Arraste para organizar' : 'Lançamentos'}</h2>
+            {isArranging ? (
+              <button
+                type="button"
+                onClick={() => setIsArranging(false)}
+                className="min-h-[44px] px-4 rounded-xl text-sm font-bold bg-accent-solid hover:bg-accent-solid-hover text-on-accent transition-colors"
+              >
+                Concluído
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setIsSectionsModalOpen(true)}
+                className="flex items-center gap-2 min-h-[44px] px-3 rounded-xl text-sm text-muted hover:text-ink hover:bg-raised transition-colors"
+              >
+                <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
+                Personalizar
+              </button>
+            )}
+            {visibleCategories.length > 0 && !isArranging && (
               <button
                 type="button"
                 onClick={() => setNewTransaction({ category: null })}
@@ -809,11 +859,11 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
           )}
 
           <Reorder.Group as="div" axis="y" values={visibleCategories} onReorder={reorderVisible} className="space-y-3">
-          {visibleCategories.map(category => (
-            <div key={category}>
-            <SortableItem value={category} label={CATEGORIES[category].label}>
-              {handle => <Section
-                dragHandle={handle}
+          {visibleCategories.map((category, index) => (
+            // Outro mês, seção nova: grupos abertos e busca digitada não passam de um mês para o outro
+            <div key={`${month.monthKey}-${category}`}>
+            <SortableItem value={category} index={index} arranging={isArranging} onHold={startArranging} canDragOnHold={openSections.length === 0}>
+              <Section
                 category={category}
                 items={month.transactions.filter(t => t.category === category)}
                 monthKey={month.monthKey}
@@ -828,7 +878,7 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
                 onRemove={removeTransaction}
                 editRequestId={editRequest?.monthKey === month.monthKey && editRequest.category === category ? editRequest.id : undefined}
                 onEditRequestHandled={clearEditRequest}
-              />}
+              />
             </SortableItem>
             </div>
           ))}
@@ -865,7 +915,7 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
 
           <div className="shrink-0 flex items-center justify-between bg-surface border border-line rounded-xl p-0.5">
             <button
-              onClick={() => setCurrentMonth(subMonths(currentMonth, 1))}
+              onClick={() => changeMonth(subMonths(currentMonth, 1))}
               aria-label="Mês anterior"
               className="w-11 h-11 shrink-0 flex items-center justify-center hover:bg-raised rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
             >
@@ -877,7 +927,7 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
               <span className="hidden sm:inline">{format(currentMonth, 'MMMM yyyy', { locale: ptBR })}</span>
             </span>
             <button
-              onClick={() => setCurrentMonth(addMonths(currentMonth, 1))}
+              onClick={() => changeMonth(addMonths(currentMonth, 1))}
               aria-label="Próximo mês"
               className="w-11 h-11 shrink-0 flex items-center justify-center hover:bg-raised rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
             >
@@ -1010,6 +1060,7 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
         cards={cards}
         usage={month?.cardUsage ?? {}}
         onAddCard={addCard}
+        onUpdateCard={updateCard}
         onRemoveCard={removeCard}
       />
 

@@ -62,7 +62,7 @@ export function SectionsModal({ isOpen, onClose, monthName, hidden, order, onMov
     >
       <div>
         <p className="px-5 pt-4 text-sm text-soft">
-          Use as setas (ou arraste pela alça na tela inicial) para mudar a ordem. Seções escondidas somem da tela e <strong className="text-ink">param de contar no saldo</strong> a partir
+          Use as setas para mudar a ordem ou, na tela inicial, segure um card até ele tremer e arraste. Seções escondidas somem da tela e <strong className="text-ink">param de contar no saldo</strong> a partir
           de <span className="capitalize text-ink">{monthName}</span>. Os meses anteriores não mudam e os lançamentos ficam guardados.
         </p>
 

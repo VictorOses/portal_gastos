@@ -6,7 +6,7 @@ import { format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { cn, formatCurrency } from '../lib/utils';
 import { CATEGORIES } from '../lib/categories';
-import { monthKeyToDate } from '../lib/finance';
+import { cardsOf, dayOf, monthKeyToDate } from '../lib/finance';
 import { Category, Transaction, TransactionDraft, CreditCard, Tag } from '../types';
 import { EditTransactionModal } from './EditTransactionModal';
 import { CardThumb } from './CardThumb';
@@ -30,8 +30,6 @@ interface SectionProps {
   onRemove: (id: string) => void;
   /** Conteúdo extra no topo da seção aberta (ex.: divisão dos compartilhados) */
   summary?: React.ReactNode;
-  /** Alça para arrastar a seção (reordenar) */
-  dragHandle?: React.ReactNode;
   /** Lançamento a abrir na edição assim que aparecer na lista (vindo da busca) */
   editRequestId?: string;
   onEditRequestHandled?: () => void;
@@ -53,7 +51,6 @@ export function Section({
   onUpdate,
   onRemove,
   summary,
-  dragHandle,
   editRequestId,
   onEditRequestHandled,
 }: SectionProps) {
@@ -97,7 +94,7 @@ export function Section({
   const buildShareText = () => {
     const monthLabel = format(monthKeyToDate(monthKey), 'MMMM yyyy', { locale: ptBR });
     const linhas = sortedItems.map(item => {
-      const data = format(parseISO(item.date), 'dd/MM');
+      const data = dateLabel(item.date);
       const parcela = item.totalInstallments ? ` (${item.currentInstallment}/${item.totalInstallments})` : '';
       return `• ${item.description}${parcela} — ${data} — ${formatCurrency(item.value)}`;
     });
@@ -147,10 +144,27 @@ export function Section({
 
   const editingItem = editingId ? items.find(i => i.id === editingId) ?? null : null;
 
+  /** Nos fixos só o dia importa; nas outras categorias, a data */
+  const dateLabel = (date: string) => CATEGORIES[category].dayOnly ? `dia ${dayOf(date)}` : format(parseISO(date), 'dd/MM');
+
+  const renderCard = (cardId: string) => {
+    const card = cards.find(c => c.id === cardId);
+    return (
+      <span className="inline-flex items-center gap-1.5">
+        {card ? <CardThumb name={card.name} size="sm" /> : <CardIcon className="w-3 h-3" aria-hidden="true" />}
+        {card?.name ?? 'Cartão removido'}
+      </span>
+    );
+  };
+
   const renderRow = (item: Transaction) => {
     const groupItems = item.items ?? [];
     const isGroup = groupItems.length > 0;
     const isExpanded = expanded.has(item.id);
+    const usedCards = cardsOf(item);
+    // A linha só mostra o cartão se tudo estiver nele; senão, cada item mostra o seu ao abrir o grupo
+    const cardsInItems = usedCards.length > 1;
+    const rowCard = cardsInItems ? undefined : usedCards[0];
     const listId = `${fieldId}-${item.id}-itens`;
 
     return (
@@ -177,7 +191,7 @@ export function Section({
               )}
             </span>
             <span className="text-xs text-muted flex items-center gap-1.5 flex-wrap">
-              <time dateTime={item.date}>{format(parseISO(item.date), 'dd/MM')}</time>
+              <time dateTime={item.date}>{dateLabel(item.date)}</time>
               {tagName(item.tagId) && renderTag(tagName(item.tagId)!)}
               {isGroup && (
                 <>
@@ -193,13 +207,10 @@ export function Section({
                   <span title="Copiado para os próximos meses">repete todo mês</span>
                 </>
               )}
-              {item.cardId && (
+              {rowCard && (
                 <>
                   <span aria-hidden="true">•</span>
-                  {cards.some(c => c.id === item.cardId)
-                    ? <CardThumb name={cards.find(c => c.id === item.cardId)!.name} size="sm" />
-                    : <CardIcon className="w-3 h-3" aria-hidden="true" />}
-                  {cards.find(c => c.id === item.cardId)?.name ?? 'Cartão removido'}
+                  {renderCard(rowCard)}
                 </>
               )}
             </span>
@@ -244,18 +255,22 @@ export function Section({
 
         {isGroup && isExpanded && (
           <ul id={listId} aria-label={`Itens de ${item.description}`} className="ml-4 mr-2 mb-2 pl-3 border-l border-line space-y-1">
-            {groupItems.map(groupItem => (
-              <li key={groupItem.id} className="flex items-center justify-between gap-2 text-xs py-1">
-                <span className="flex items-center gap-2 min-w-0">
-                  <time dateTime={groupItem.date} className="text-muted shrink-0 tabular-nums">
-                    {format(parseISO(groupItem.date), 'dd/MM')}
-                  </time>
-                  <span className="text-soft truncate">{groupItem.description}</span>
-                  {tagName(groupItem.tagId) && <span className="text-xs shrink-0">{renderTag(tagName(groupItem.tagId)!)}</span>}
-                </span>
-                <span className="text-soft tabular-nums shrink-0">{formatCurrency(groupItem.value)}</span>
-              </li>
-            ))}
+            {groupItems.map(groupItem => {
+              const itemCard = groupItem.cardId ?? item.cardId;
+              return (
+                <li key={groupItem.id} className="flex items-center justify-between gap-2 text-xs py-1">
+                  <span className="flex items-center flex-wrap gap-x-2 gap-y-1 min-w-0">
+                    <time dateTime={groupItem.date} className="text-muted shrink-0 tabular-nums">
+                      {dateLabel(groupItem.date)}
+                    </time>
+                    <span className="text-soft truncate">{groupItem.description}</span>
+                    {tagName(groupItem.tagId) && <span className="text-xs shrink-0">{renderTag(tagName(groupItem.tagId)!)}</span>}
+                    {cardsInItems && <span className="flex text-muted shrink-0">{itemCard ? renderCard(itemCard) : 'Sem cartão'}</span>}
+                  </span>
+                  <span className="text-soft tabular-nums shrink-0">{formatCurrency(groupItem.value)}</span>
+                </li>
+              );
+            })}
           </ul>
         )}
       </motion.div>
@@ -264,15 +279,14 @@ export function Section({
 
   return (
     <section aria-label={label} className={cn("card-elevated bg-surface border rounded-2xl overflow-hidden transition-colors", isOpen ? "border-accent/40" : "border-line")}>
-      <div className="flex items-stretch">
-      {dragHandle}
-      <h3 className="flex-1 min-w-0">
+      {/* data-hold: segurar aqui liga o modo de organizar (SortableItem) */}
+      <h3 data-hold className="select-none [-webkit-touch-callout:none]">
         <button
           type="button"
           onClick={onToggle}
           aria-expanded={isOpen}
           aria-controls={bodyId}
-          className={cn("w-full min-h-[68px] py-3 pr-3", dragHandle ? "pl-1" : "pl-3.5", "flex items-center gap-3 text-left hover:bg-raised/60 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/70")}
+          className={"w-full min-h-[68px] py-3 pl-3.5 pr-3 flex items-center gap-3 text-left hover:bg-raised/60 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/70"}
         >
           {/* Selo com o ícone da categoria: a cor identifica, o nome em texto confirma */}
           <span className={cn("w-10 h-10 rounded-xl flex items-center justify-center shrink-0", tileClass)} aria-hidden="true">
@@ -292,7 +306,6 @@ export function Section({
           </span>
         </button>
       </h3>
-      </div>
 
       <AnimatePresence initial={false}>
         {isOpen && (

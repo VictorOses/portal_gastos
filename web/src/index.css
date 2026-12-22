@@ -258,3 +258,27 @@ body {
   }
 }
 
+
+/* Organizar os cards: tremem como os ícones do iPhone; o que está na mão fica parado */
+.arranging {
+  animation: card-tremor 0.26s ease-in-out infinite alternate;
+}
+
+.arranging-held {
+  animation: none;
+  transform: scale(1.03);
+}
+
+@keyframes card-tremor {
+  from { transform: rotate(-0.55deg) translateY(-0.5px); }
+  to { transform: rotate(0.55deg) translateY(0.5px); }
+}
+
+/* Com "Reduzir movimento" ligado no aparelho, um contorno no lugar do tremor */
+@media (prefers-reduced-motion: reduce) {
+  .arranging {
+    animation: none;
+    outline: 2px dashed rgb(var(--accent));
+    outline-offset: 2px;
+  }
+}

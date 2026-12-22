@@ -107,7 +107,7 @@ export function ReconcileReviewModal({
     if (!isValid || isSaving) return;
     setIsSaving(true);
     const actions = completing && target
-      ? [completeGroup(target, completing, monthKey)]
+      ? [completeGroup(target, completing, cardId, monthKey)]
       : buildAdditions(visibleForms, cardId, monthKey);
     await onConfirm(remember ? actions : actions.map(a => ({ ...a, links: [] })));
     // Mesmo com falha, fecha: a conferência é refeita e mostra o que ainda falta, sem duplicar

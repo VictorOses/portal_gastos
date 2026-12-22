@@ -1,14 +1,16 @@
 import React, { useEffect, useId, useState } from 'react';
-import { AlertCircle, Plus, Loader2, Layers, Repeat, X } from 'lucide-react';
+import { AlertCircle, ChevronDown, Plus, Loader2, Layers, Repeat, Tag as TagIcon, Trash2 } from 'lucide-react';
 import { format } from 'date-fns';
 import { cn, formatCurrency, parseAmount } from '../lib/utils';
-import { lastDayOfMonth } from '../lib/finance';
+import { dayOf, lastDayOfMonth } from '../lib/finance';
 import { CATEGORIES } from '../lib/categories';
 import { api } from '../lib/api';
 import { suggestTag, TagUse } from '../lib/tagSuggestion';
 import { Category, Transaction, TransactionDraft, CreditCard, Tag } from '../types';
+import { CardThumb } from './CardThumb';
 import { TagPicker } from './TagPicker';
 import { CurrencyInput } from './CurrencyInput';
+import { DayInput } from './DayInput';
 
 interface TransactionFormProps {
   category: Category;
@@ -34,6 +36,8 @@ interface ItemRow {
   date: string; // yyyy-MM-dd
   /** '' = vale a tag do grupo */
   tagId: string;
+  /** '' = vale o cartão do grupo */
+  cardId: string;
 }
 
 interface FormState {
@@ -75,7 +79,7 @@ const initialState = (monthKey: string, transaction?: Transaction, initial?: Par
     totalInstallments: transaction.totalInstallments ? String(transaction.totalInstallments) : '',
     grouped: !!transaction.items?.length,
     items: (transaction.items ?? []).map(i => ({
-      key: i.id, description: i.description, value: String(i.value), date: i.date, tagId: i.tagId ?? '',
+      key: i.id, description: i.description, value: String(i.value), date: i.date, tagId: i.tagId ?? '', cardId: i.cardId ?? '',
     })),
     recurring: !!transaction.recurring,
     tagId: transaction.tagId ?? '',
@@ -104,6 +108,8 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
   const [isSaving, setIsSaving] = useState(false);
   // Item recém-adicionado no formulário recebe o foco
   const [focusRowKey, setFocusRowKey] = useState<string | null>(null);
+  // Um item aberto por vez; os outros ficam resumidos em uma linha
+  const [openRowKey, setOpenRowKey] = useState<string | null>(null);
 
   // Sugestão de tag: só em registro novo e enquanto o usuário não escolher (a tag de um vínculo já conta como escolha)
   const [tagChosen, setTagChosen] = useState(!isNew || !!initial?.tagId);
@@ -133,8 +139,9 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
       // Começa com um item usando o valor que já estava digitado
       const groupItems = form.items.length > 0
         ? form.items
-        : [{ key: newRowKey(), description: '', value: form.value, date: form.date, tagId: '' }];
+        : [{ key: newRowKey(), description: '', value: form.value, date: form.date, tagId: '', cardId: '' }];
       setFocusRowKey(groupItems[0].key);
+      setOpenRowKey(groupItems[0].key);
       setForm({ ...form, grouped, items: groupItems, currentInstallment: '', totalInstallments: '' });
     } else {
       // Voltando a ser simples: mantém o total como valor
@@ -146,8 +153,13 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
 
   const addItemRow = () => {
     const key = newRowKey();
-    setForm(prev => ({ ...prev, items: [...prev.items, { key, description: '', value: '', date: prev.date, tagId: '' }] }));
+    setForm(prev => {
+      // Nos fixos o dia costuma ser o mesmo do item anterior
+      const date = (config.dayOnly && prev.items[prev.items.length - 1]?.date) || prev.date;
+      return { ...prev, items: [...prev.items, { key, description: '', value: '', date, tagId: '', cardId: '' }] };
+    });
     setFocusRowKey(key);
+    setOpenRowKey(key);
     setError('');
   };
 
@@ -180,18 +192,26 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
       if (form.items.length === 0) return setError('Adicione pelo menos um item ao grupo.');
       for (const [index, row] of form.items.entries()) {
         const label = row.description.trim() || `${index + 1}º item`;
-        if (!row.description.trim()) return setError(`Informe a descrição do ${index + 1}º item.`);
+        // Abre o item com problema, que pode estar resumido
+        const fail = (message: string) => {
+          setOpenRowKey(row.key);
+          setError(message);
+        };
+        if (!row.description.trim()) return fail(`Informe a descrição do ${index + 1}º item.`);
         const rowValue = parseAmount(row.value);
-        if (isNaN(rowValue) || rowValue <= 0) return setError(`Informe um valor maior que zero para "${label}".`);
-        if (!row.date.startsWith(monthKey)) return setError(`A data de "${label}" precisa estar dentro do mês selecionado.`);
+        if (isNaN(rowValue) || rowValue <= 0) return fail(`Informe um valor maior que zero para "${label}".`);
+        if (config.dayOnly && !row.date) return fail(`Informe o dia de "${label}", de 1 a 31.`);
+        if (!row.date.startsWith(monthKey)) return fail(`A data de "${label}" precisa estar dentro do mês selecionado.`);
       }
       draftItems = form.items.map(r => ({
         description: r.description.trim(), value: parseAmount(r.value), date: r.date, tagId: r.tagId || undefined,
+        cardId: (showCard && r.cardId) || undefined,
       }));
       value = Math.round(sumItems(form.items) * 100) / 100;
       // Sem campo de data próprio para o grupo: usa a data mais recente entre os itens
       date = form.items.reduce((latest, r) => (r.date > latest ? r.date : latest), form.items[0].date);
     } else {
+      if (config.dayOnly && !form.date) return setError('Informe o dia, de 1 a 31.');
       if (!form.date.startsWith(monthKey)) return setError('A data precisa estar dentro do mês selecionado.');
       value = parseAmount(form.value);
       if (isNaN(value) || value <= 0) return setError('Informe um valor maior que zero.');
@@ -248,60 +268,132 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
     </label>
   );
 
+  /** Linha resumida do item; tocar abre (ou fecha) os campos dele */
+  const renderItemSummary = (row: ItemRow, index: number) => {
+    const isOpen = row.key === openRowKey;
+    // Só o que é próprio do item: o que vem do grupo já está logo acima
+    const card = showCard && row.cardId ? cards.find(c => c.id === row.cardId)?.name ?? 'Cartão removido' : '';
+    const tag = tags.find(t => t.id === row.tagId)?.name;
+    return (
+      <button
+        type="button"
+        onClick={() => setOpenRowKey(isOpen ? null : row.key)}
+        aria-expanded={isOpen}
+        aria-controls={`${fieldId}-${row.key}`}
+        className="w-full min-h-[52px] flex items-center gap-2 px-3 py-2 text-left rounded-xl hover:bg-ink/5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+      >
+        <span className="flex-1 min-w-0">
+          <span className={cn("block text-sm font-medium truncate", !row.description.trim() && "text-muted")}>
+            {row.description.trim() || `${index + 1}º item`}
+          </span>
+          <span className="flex items-center flex-wrap gap-x-2 gap-y-1 text-xs text-muted">
+            {row.date && (
+              <span className="tabular-nums">{config.dayOnly ? `dia ${dayOf(row.date)}` : `${row.date.slice(8)}/${row.date.slice(5, 7)}`}</span>
+            )}
+            {card && <span className="inline-flex items-center gap-1.5"><CardThumb name={card} size="sm" />{card}</span>}
+            {tag && <span className="inline-flex items-center gap-1"><TagIcon className="w-3 h-3" aria-hidden="true" />{tag}</span>}
+          </span>
+        </span>
+        <span className="text-sm font-bold tabular-nums shrink-0">{formatCurrency(parseAmount(row.value) || 0)}</span>
+        <ChevronDown className={cn("w-4 h-4 shrink-0 text-muted transition-transform", isOpen && "rotate-180")} aria-hidden="true" />
+      </button>
+    );
+  };
+
+  const renderItemFields = (row: ItemRow, index: number) => {
+    const rowId = `${fieldId}-${row.key}`;
+    return (
+      <div id={rowId} role="group" aria-label={`Campos do ${index + 1}º item`} className="px-3 pb-3 pt-1 space-y-3">
+        <div>
+          <label htmlFor={`${rowId}-desc`} className={labelClass}>Descrição</label>
+          <input
+            id={`${rowId}-desc`}
+            autoFocus={row.key === focusRowKey}
+            placeholder="Ex.: Casa → trabalho"
+            className={inputClass}
+            value={row.description}
+            onChange={e => updateItemRow(row.key, 'description', e.target.value)}
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label htmlFor={`${rowId}-value`} className={labelClass}>Valor (R$)</label>
+            <CurrencyInput
+              id={`${rowId}-value`}
+              placeholder="R$ 0,00"
+              className={inputClass}
+              value={row.value}
+              onChange={v => updateItemRow(row.key, 'value', v)}
+            />
+          </div>
+          <div>
+            <label htmlFor={`${rowId}-date`} className={labelClass}>{config.dayOnly ? 'Dia' : 'Data'}</label>
+            {config.dayOnly ? (
+              <DayInput id={`${rowId}-date`} monthKey={monthKey} className={inputClass} value={row.date} onChange={date => updateItemRow(row.key, 'date', date)} />
+            ) : (
+              <input
+                id={`${rowId}-date`}
+                type="date"
+                min={dateMin}
+                max={dateMax}
+                className={inputClass}
+                value={row.date}
+                onChange={e => updateItemRow(row.key, 'date', e.target.value)}
+              />
+            )}
+          </div>
+        </div>
+        <TagPicker
+          tags={tags}
+          value={row.tagId}
+          onChange={tagId => updateItemRow(row.key, 'tagId', tagId)}
+          onCreate={onCreateTag}
+          emptyLabel="Do grupo"
+        />
+        {showCard && (
+          <div>
+            <label htmlFor={`${rowId}-card`} className={labelClass}>Cartão</label>
+            <select
+              id={`${rowId}-card`}
+              className={inputClass}
+              value={row.cardId}
+              onChange={e => updateItemRow(row.key, 'cardId', e.target.value)}
+            >
+              <option value="">Do grupo</option>
+              {row.cardId && !cards.some(c => c.id === row.cardId) && <option value={row.cardId}>Cartão removido</option>}
+              {cards.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </div>
+        )}
+        <div className="flex justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => removeItemRow(row.key)}
+            className="min-h-[44px] px-2 flex items-center gap-1.5 text-xs font-semibold text-muted hover:text-bad rounded-xl transition-colors"
+          >
+            <Trash2 className="w-4 h-4" aria-hidden="true" />
+            Remover item
+          </button>
+          <button
+            type="button"
+            onClick={() => setOpenRowKey(null)}
+            className="min-h-[44px] px-3 text-sm font-bold text-accent hover:text-ink rounded-xl transition-colors"
+          >
+            Pronto
+          </button>
+        </div>
+      </div>
+    );
+  };
+
   const renderItemsEditor = () => (
     <fieldset className="space-y-2">
       <legend className={labelClass}>Itens do grupo</legend>
       <ul className="space-y-2">
         {form.items.map((row, index) => (
-          <li key={row.key} className="p-2 bg-raised border border-line rounded-xl space-y-2">
-            <div className="flex items-center gap-2">
-              <input
-                autoFocus={row.key === focusRowKey}
-                aria-label={`Descrição do ${index + 1}º item`}
-                placeholder={`${index + 1}º item (ex.: Casa → trabalho)`}
-                className={inputClass}
-                value={row.description}
-                onChange={e => updateItemRow(row.key, 'description', e.target.value)}
-              />
-              <button
-                type="button"
-                onClick={() => removeItemRow(row.key)}
-                aria-label={`Remover ${row.description || `${index + 1}º item`}`}
-                title="Remover item"
-                className="w-11 h-11 flex items-center justify-center shrink-0 rounded-xl text-muted hover:text-bad hover:bg-bad/10 transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <CurrencyInput
-                aria-label={`Valor do ${index + 1}º item (R$)`}
-                placeholder="R$ 0,00"
-                className={inputClass}
-                value={row.value}
-                onChange={v => updateItemRow(row.key, 'value', v)}
-              />
-              <input
-                type="date"
-                min={dateMin}
-                max={dateMax}
-                aria-label={`Data do ${index + 1}º item`}
-                className={inputClass}
-                value={row.date}
-                onChange={e => updateItemRow(row.key, 'date', e.target.value)}
-              />
-            </div>
-            <select
-              aria-label={`Tag do ${index + 1}º item`}
-              className={inputClass}
-              value={row.tagId}
-              onChange={e => updateItemRow(row.key, 'tagId', e.target.value)}
-            >
-              <option value="">Tag: mesma do grupo</option>
-              {tags.filter(t => t.active || t.id === row.tagId).map(t => (
-                <option key={t.id} value={t.id}>Tag: {t.name}{t.active ? '' : ' (excluída)'}</option>
-              ))}
-            </select>
+          <li key={row.key} className={cn("border rounded-xl", row.key === openRowKey ? "bg-raised border-edge" : "border-line")}>
+            {renderItemSummary(row, index)}
+            {row.key === openRowKey && renderItemFields(row, index)}
           </li>
         ))}
       </ul>
@@ -361,22 +453,27 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
             />
           </div>
           <div>
-            <label htmlFor={`${fieldId}-date`} className={labelClass}>Data</label>
-            <input
-              id={`${fieldId}-date`}
-              type="date"
-              min={dateMin}
-              max={dateMax}
-              className={inputClass}
-              value={form.date}
-              onChange={e => updateField('date', e.target.value)}
-            />
+            <label htmlFor={`${fieldId}-date`} className={labelClass}>{config.dayOnly ? 'Dia' : 'Data'}</label>
+            {config.dayOnly ? (
+              <DayInput id={`${fieldId}-date`} monthKey={monthKey} className={inputClass} value={form.date} onChange={date => updateField('date', date)} />
+            ) : (
+              <input
+                id={`${fieldId}-date`}
+                type="date"
+                min={dateMin}
+                max={dateMax}
+                className={inputClass}
+                value={form.date}
+                onChange={e => updateField('date', e.target.value)}
+              />
+            )}
           </div>
         </div>
       )}
 
       <div>
         <TagPicker
+          label={form.grouped ? 'Tag do grupo' : 'Tag'}
           tags={tags}
           value={tagId}
           onChange={chosen => {
@@ -395,11 +492,9 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
         </p>
       </div>
 
-      {form.grouped && renderItemsEditor()}
-
       {showCard && (
         <div>
-          <label htmlFor={`${fieldId}-card`} className={labelClass}>Cartão</label>
+          <label htmlFor={`${fieldId}-card`} className={labelClass}>{form.grouped ? 'Cartão do grupo' : 'Cartão'}</label>
           <select
             id={`${fieldId}-card`}
             className={inputClass}
@@ -411,6 +506,12 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
           </select>
         </div>
       )}
+      {form.grouped && (
+        <p className="text-xs text-muted mt-1.5">{showCard ? 'Valem' : 'Vale'} para todos os itens, menos os que tiverem {showCard ? 'os seus' : 'a sua'}.</p>
+      )}
+
+      {form.grouped && renderItemsEditor()}
+
       {config.recurring && (
         <div className="space-y-1">
           {renderSwitch(
@@ -423,7 +524,7 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
           )}
           <p className="text-xs text-muted pl-6">
             {form.recurring
-              ? 'Será copiado para o mês seguinte com o mesmo valor e dia, até você desmarcar.'
+              ? `Será copiado para o mês seguinte com o mesmo valor e dia${form.grouped ? ' e o cartão de cada item' : ''}, até você desmarcar.`
               : 'Fica só neste mês.'}
           </p>
         </div>

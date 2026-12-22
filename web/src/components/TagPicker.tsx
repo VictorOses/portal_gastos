@@ -11,12 +11,15 @@ interface TagPickerProps {
   onChange: (tagId: string) => void;
   /** Cria a tag e devolve (null se deu erro, já avisado) */
   onCreate: (name: string) => Promise<Tag | null>;
+  label?: string;
+  /** Texto da opção vazia (num item de grupo, vazio = vale a do grupo) */
+  emptyLabel?: string;
 }
 
 const chipClass = "inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-full border text-xs font-medium cursor-pointer transition-colors";
 
 /** Escolha de uma tag (ou nenhuma), com opção de criar uma nova na hora */
-export function TagPicker({ tags, value, onChange, onCreate }: TagPickerProps) {
+export function TagPicker({ tags, value, onChange, onCreate, label = 'Tag', emptyLabel = 'Sem tag' }: TagPickerProps) {
   const groupName = useId();
   const [isCreating, setIsCreating] = useState(false);
   const [newName, setNewName] = useState('');
@@ -61,9 +64,9 @@ export function TagPicker({ tags, value, onChange, onCreate }: TagPickerProps) {
 
   return (
     <fieldset>
-      <legend className="block text-xs font-semibold text-soft mb-1.5">Tag</legend>
+      <legend className="block text-xs font-semibold text-soft mb-1.5">{label}</legend>
       <div className="flex flex-wrap gap-1.5">
-        {renderOption('', 'Sem tag')}
+        {renderOption('', emptyLabel)}
         {options.map(t => renderOption(t.id, (
           <>
             <TagIcon className="w-3 h-3" aria-hidden="true" />

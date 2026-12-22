@@ -81,7 +81,7 @@ interface LancamentoDto {
   cartaoId: string | null;
   parcelaAtual: number | null;
   totalParcelas: number | null;
-  itens: { id: string; descricao: string; valor: number; data: string; tagId: string | null }[];
+  itens: { id: string; descricao: string; valor: number; data: string; tagId: string | null; cartaoId: string | null }[];
   recorrente: boolean;
   tagId: string | null;
 }
@@ -106,6 +106,7 @@ interface HistoricoItemDto { competencia: string; entradas: number; gastos: numb
 interface BuscaLancamentoDto {
   id: string; competencia: string; data: string; descricao: string; categoria: string; valor: number;
   cartaoId: string | null; tagId: string | null; itens: string[];
+  porCartao: { cartaoId: string; valor: number; itens: string[] }[];
 }
 interface BuscaResultadoDto {
   termo: string; de: string; ate: string; total: number; quantidade: number;
@@ -150,7 +151,7 @@ const toTransaction = (l: LancamentoDto): Transaction => ({
   currentInstallment: l.parcelaAtual ?? undefined,
   totalInstallments: l.totalParcelas ?? undefined,
   items: l.itens.length > 0
-    ? l.itens.map(i => ({ id: i.id, description: i.descricao, value: i.valor, date: i.data, tagId: i.tagId ?? undefined }))
+    ? l.itens.map(i => ({ id: i.id, description: i.descricao, value: i.valor, date: i.data, tagId: i.tagId ?? undefined, cardId: i.cartaoId ?? undefined }))
     : undefined,
   recurring: l.recorrente || undefined,
   tagId: l.tagId ?? undefined,
@@ -227,7 +228,7 @@ const fromDraft = (draft: TransactionDraft) => ({
   cartaoId: draft.cardId ?? null,
   parcelaAtual: draft.currentInstallment ?? null,
   totalParcelas: draft.totalInstallments ?? null,
-  itens: draft.items?.map(i => ({ descricao: i.description, valor: i.value, data: i.date, tagId: i.tagId ?? null })) ?? null,
+  itens: draft.items?.map(i => ({ descricao: i.description, valor: i.value, data: i.date, tagId: i.tagId ?? null, cartaoId: i.cardId ?? null })) ?? null,
   recorrente: draft.recurring ?? false,
   tagId: draft.tagId ?? null,
 });
@@ -441,6 +442,9 @@ const httpApi = {
   createCard: async (card: Omit<CreditCard, 'id'>) =>
     toCard(await request<CartaoDto>('POST', '/cartoes', { nome: card.name, limite: card.limit, diaFechamento: card.closingDay })),
 
+  updateCard: async (id: string, card: Omit<CreditCard, 'id'>) =>
+    toCard(await request<CartaoDto>('PUT', `/cartoes/${id}`, { nome: card.name, limite: card.limit, diaFechamento: card.closingDay })),
+
   deleteCard: (id: string) => request<void>('DELETE', `/cartoes/${id}`),
 
   restoreCard: async (id: string) => toCard(await request<CartaoDto>('POST', `/cartoes/${id}/restaurar`)),
@@ -520,7 +524,7 @@ const httpApi = {
         description: l.descricao,
         category: CATEGORY_FROM_API[l.categoria] as CategoriaGasto,
         value: l.valor,
-        cardId: l.cartaoId ?? undefined,
+        byCard: l.porCartao.map(c => ({ cardId: c.cartaoId, value: c.valor, items: c.itens })),
         tagId: l.tagId ?? undefined,
         items: l.itens,
       })),

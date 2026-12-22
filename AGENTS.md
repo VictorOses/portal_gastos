@@ -213,7 +213,10 @@ Fonte principal: `api/ApiPortalGastos.Application/Financas/ResolvedorDeMeses.cs`
 - **Lançamento:** descrição até 120; valor > 0; data dentro do mês; `CartaoCredito` exige cartão; `Receita` não aceita
   cartão; parcelamento só para `CartaoCredito` ou `Compartilhado` e **exige cartão**; `Recorrente` só para
   `GastoFixo`/`Compartilhado`.
-- **Agrupado:** até 200 itens; valor = soma dos itens; não pode ser parcelado; cada item pode ter tag própria.
+- **Agrupado:** até 200 itens; valor = soma dos itens; não pode ser parcelado; cada item pode ter tag e cartão
+  próprios (vazio = vale o do grupo). Uso do cartão, conferência de fatura e filtro da busca contam **item a item** pelo cartão
+  efetivo (`LancamentoResolvido.ParteNoCartao`; no front, `cardsOf`/`valueOnCard` em `lib/finance.ts`). Item de `Receita` não aceita
+  cartão; `CartaoCredito` exige o do grupo.
 - **Cartão:** nome até 60, limite ≥ 0, dia de fechamento 1–31 (**informativo** — não define fatura). Exclusão lógica.
   Novo vínculo só com cartão ativo do usuário; manter o vínculo atual é sempre permitido.
 - **Tags:** por usuário; conta nova recebe `Tag.Sugestoes`; nome até 30, único entre ativas (case-insensitive);
@@ -309,6 +312,8 @@ serviços, `web/src/lib/mockApi.ts` (item 8), `web/src/lib/categories.ts`, teste
 - **Escolha de tema**: menu ⋯ → Tema (Claro, Escuro, Auto), em `lib/theme.ts` + `hooks/useTheme.ts`, salva por aparelho
   no localStorage `portal_gastos_tema` (padrão `dark`; `auto` segue o aparelho). O script no `index.html` repete a regra antes
   da primeira pintura: ao mudar um, mudar o outro (e as cores de `THEME_COLOR`/`manifest.json`).
+- **Gastos fixos pedem só o dia** (`dayOnly` em `categories.ts`, `DayInput`): é só tela; a API continua recebendo e guardando a data
+  completa, usada na ordem, no Dashboard, nas cópias dos meses e na conferência de fatura.
 - Combinar classes com `cn()` (`lib/utils.ts`). Cores de categoria escolhidas em `categories.ts`
   (os comentários registram motivos de contraste/daltonismo — respeitar).
 - Acessibilidade presente no código: `reducedMotion="user"`, alvos de 44px, contraste documentado nas cores.

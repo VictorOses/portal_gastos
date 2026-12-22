@@ -146,12 +146,16 @@ export function missingItems(entry: Entry, monthKey: string) {
   return [{ description: 'Complemento da fatura', value: difference, date: `${monthKey}-01` }];
 }
 
-/** Acrescenta ao lançamento o que falta; lançamento simples vira um grupo com o valor atual como primeiro item */
-export function completeGroup(transaction: Transaction, entry: Entry, monthKey: string): ReconcileAction {
+/**
+ * Acrescenta ao lançamento o que falta; lançamento simples vira um grupo com o valor atual como primeiro item.
+ * O que entra veio da fatura de `cardId`: se o cartão do grupo é outro (ou nenhum), o item leva o cartão dele.
+ */
+export function completeGroup(transaction: Transaction, entry: Entry, cardId: string, monthKey: string): ReconcileAction {
   const current = transaction.items?.length
     ? transaction.items.map(({ id: _id, ...item }) => item)
     : [{ description: transaction.description, value: transaction.value, date: transaction.date }];
-  const items = [...current, ...missingItems(entry, monthKey)];
+  const ownCard = cardId === transaction.cardId ? undefined : cardId;
+  const items = [...current, ...missingItems(entry, monthKey).map(i => ({ ...i, cardId: ownCard }))];
   return {
     type: 'update',
     id: transaction.id,
