@@ -25,6 +25,8 @@ export function MonthNote({ monthKey, monthName, note, onSave }: MonthNoteProps)
   const [draft, setDraft] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
+  // Só no celular a anotação fica em uma linha; no computador está sempre aberta
+  const [isOpen, setIsOpen] = useState(false);
   /** Texto já com a tarefa marcada, enquanto a API salva */
   const [pending, setPending] = useState<string | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -34,6 +36,7 @@ export function MonthNote({ monthKey, monthName, note, onSave }: MonthNoteProps)
   useEffect(() => {
     setIsEditing(false);
     setIsExpanded(false);
+    setIsOpen(false);
     setPending(null);
   }, [monthKey]);
 
@@ -74,7 +77,10 @@ export function MonthNote({ monthKey, monthName, note, onSave }: MonthNoteProps)
     setIsSaving(true);
     const saved = await onSave(text);
     setIsSaving(false);
-    if (saved) setIsEditing(false);
+    if (saved) {
+      setIsEditing(false);
+      setIsOpen(true);
+    }
   };
 
   const toggle = async (index: number) => {
@@ -108,11 +114,25 @@ export function MonthNote({ monthKey, monthName, note, onSave }: MonthNoteProps)
     const tasks = lines.filter(line => line.done !== undefined);
     const done = tasks.filter(line => line.done).length;
     const isLong = lines.length > LINES_SHOWN || (note ?? '').length > LONG_TEXT;
+    const preview = lines.find(line => line.text.trim())?.text;
     const shown = isLong && !isExpanded ? lines.slice(0, LINES_SHOWN) : lines;
 
     return (
-      <section aria-labelledby="month-note-title" className="card-elevated bg-surface border border-line rounded-2xl p-4">
-        <div className="flex items-center gap-3">
+      <section aria-labelledby="month-note-title" className="card-elevated bg-surface border border-line rounded-2xl px-4 py-2.5 md:p-4">
+        <div className="relative flex items-center gap-3">
+          {/* No celular a linha inteira abre e fecha; o lápis fica por cima */}
+          <button
+            type="button"
+            onClick={() => {
+              setIsOpen(!isOpen);
+              // Já abre inteira: "Ver tudo" logo em seguida seria um segundo toque à toa
+              setIsExpanded(!isOpen);
+            }}
+            aria-expanded={isOpen}
+            aria-controls="month-note-body"
+            aria-label={`${isOpen ? 'Fechar' : 'Abrir'} anotações de ${monthName}`}
+            className="md:hidden absolute -inset-x-2 -inset-y-1 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+          />
           <span className="shrink-0 w-9 h-9 rounded-xl bg-warn/10 text-warn flex items-center justify-center">
             <StickyNote className="w-4 h-4" aria-hidden="true" />
           </span>
@@ -123,12 +143,15 @@ export function MonthNote({ monthKey, monthName, note, onSave }: MonthNoteProps)
                 {done === tasks.length ? 'Tudo feito' : `${done} de ${tasks.length} ${tasks.length === 1 ? 'feita' : 'feitas'}`}
               </p>
             )}
+            {tasks.length === 0 && !isOpen && preview && <p className="md:hidden text-xs text-muted truncate">{preview}</p>}
           </div>
-          <button type="button" onClick={startEditing} aria-label={`Editar anotações de ${monthName}`} title="Editar" className={cn(iconButtonClass, "-mr-2")}>
+          <button type="button" onClick={startEditing} aria-label={`Editar anotações de ${monthName}`} title="Editar" className={cn(iconButtonClass, "relative md:-mr-2", !isOpen && "hidden md:flex")}>
             <Pencil className="w-4 h-4" aria-hidden="true" />
           </button>
+          <ChevronDown className={cn("md:hidden shrink-0 w-4 h-4 text-soft transition-transform", isOpen && "rotate-180")} aria-hidden="true" />
         </div>
 
+        <div id="month-note-body" className={cn(!isOpen && "hidden md:block")}>
         <div className={cn("mt-2 text-sm text-ink", isLong && !isExpanded && "max-h-64 overflow-hidden")}>
           {shown.map(line => line.done === undefined ? (
             <p key={line.index} className="whitespace-pre-wrap break-words leading-relaxed min-h-[0.75rem]">{line.text}</p>
@@ -163,6 +186,7 @@ export function MonthNote({ monthKey, monthName, note, onSave }: MonthNoteProps)
             <ChevronDown className={cn("w-4 h-4 transition-transform", isExpanded && "rotate-180")} aria-hidden="true" />
           </button>
         )}
+        </div>
       </section>
     );
   }

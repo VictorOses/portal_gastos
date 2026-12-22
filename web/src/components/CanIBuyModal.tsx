@@ -4,8 +4,8 @@ import { addMonths, format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { useModal } from '../hooks/useModal';
 import {
-  AVAILABLE_HIGH, AVAILABLE_MEDIUM, INSTALLMENT_CHOICES, MonthRoom, Verdict,
-  bestTimes, evaluate, maxPrice, verdictOf,
+  DEBT_LIMIT, INSTALLMENT_CHOICES, MonthRoom, SAVINGS_GOAL, SAVINGS_KEPT, Verdict,
+  bestTimes, checkMonth, evaluate, maxPrice,
 } from '../lib/affordability';
 import { HISTORY_MONTHS, estimateMonths } from '../lib/estimates';
 import { api } from '../lib/api';
@@ -30,14 +30,16 @@ interface Projection {
   basedOn: number;
 }
 
-const LOOKS: Record<Verdict, { icon: typeof Check; label: string; level: string; title: string; text: string; box: string }> = {
-  fits: { icon: Check, label: 'pode', level: 'sobra alta', title: 'Pode comprar', text: 'text-ok', box: 'border-ok/50 bg-ok/10' },
-  tight: { icon: AlertTriangle, label: 'guarda menos', level: 'sobra média', title: 'Dá, mas você guarda menos', text: 'text-warn', box: 'border-warn/50 bg-warn/10' },
-  no: { icon: X, label: 'melhor não', level: 'sobra baixa', title: 'Melhor não', text: 'text-bad', box: 'border-bad/50 bg-bad/10' },
+const LOOKS: Record<Verdict, { icon: typeof Check; label: string; title: string; text: string; box: string }> = {
+  fits: { icon: Check, label: 'pode', title: 'Pode comprar', text: 'text-ok', box: 'border-ok/50 bg-ok/10' },
+  tight: { icon: AlertTriangle, label: 'guarda menos', title: 'Dá, mas você guarda menos', text: 'text-warn', box: 'border-warn/50 bg-warn/10' },
+  no: { icon: X, label: 'melhor não', title: 'Melhor não', text: 'text-bad', box: 'border-bad/50 bg-bad/10' },
 };
 
 const inputClass = "w-full min-h-[48px] bg-canvas border border-edge rounded-xl px-3 font-semibold placeholder:text-muted focus:outline-none focus:border-accent transition-colors";
 const monthName = (key: string, pattern = 'MMMM') => format(monthKeyToDate(key), pattern, { locale: ptBR });
+
+const percent = (share: number) => `${(share * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
 
 /** Simula uma compra e mostra quanto ela tira do "Disponível para guardar", mês a mês. Nada é salvo. */
 export function CanIBuyModal({ isOpen, onClose, month, hideValues }: CanIBuyModalProps) {
@@ -63,12 +65,7 @@ export function CanIBuyModal({ isOpen, onClose, month, hideValues }: CanIBuyModa
       .then(([past, future]) => {
         if (cancelled) return;
         const estimates = estimateMonths([...past, month, ...future], new Date(), { currentWhenNoHistory: true });
-        const [current, ...next] = [month, ...future].map(m => estimates.months.get(m.monthKey)!);
-        setProjection({
-          basedOn: estimates.basedOn,
-          // Neste mês vale o disponível de hoje, igual ao cartão de saldo
-          rooms: [{ ...current, everyday: 0, available: Math.round((month.totals.balance - month.targetReserve) * 100) / 100 }, ...next],
-        });
+        setProjection({ basedOn: estimates.basedOn, rooms: [month, ...future].map(m => estimates.months.get(m.monthKey)!) });
       })
       .catch(() => !cancelled && setError(true));
     return () => {
@@ -80,20 +77,23 @@ export function CanIBuyModal({ isOpen, onClose, month, hideValues }: CanIBuyModa
   const price = Number(amount) || 0;
 
   const tipFor = (rooms: MonthRoom[]) => {
-    const { verdict, worst } = evaluate(price, times, rooms);
+    const { verdict, reason, room } = evaluate(price, times, rooms);
     const best = bestTimes(price, rooms, 'fits');
     const inTimes = (n: number) => (n === 1 ? 'À vista' : `Em ${n}x de ${formatCurrency(evaluate(price, n, rooms).installment)}`);
-    if (best === times) return times === 1 ? 'Dá para pagar à vista e continuar em sobra alta.' : 'É o menor número de parcelas que mantém sua sobra alta.';
+    if (best === times) return times === 1 ? 'Dá para pagar à vista e continuar guardando bem.' : 'É o menor número de parcelas em que você continua guardando bem.';
     if (best !== undefined) {
       return verdict === 'fits'
-        ? `Você pode terminar antes: ${best === 1 ? 'à vista' : `em ${best}x`} também mantém sua sobra alta.`
-        : `${inTimes(best)}, você continua em sobra alta.`;
+        ? `Você pode terminar antes: ${best === 1 ? 'à vista' : `em ${best}x`} você também continua guardando bem.`
+        : `${inTimes(best)}, você continua guardando bem.`;
     }
     const medium = verdict === 'no' ? bestTimes(price, rooms, 'tight') : undefined;
-    if (medium !== undefined) return `${inTimes(medium)}, você ainda fica em sobra média.`;
+    if (medium !== undefined) return `${inTimes(medium)}, a compra cabe, mas você guarda menos.`;
     const limit = maxPrice(times, rooms);
-    if (limit > 0) return hideValues ? 'Só um preço menor manteria sua sobra alta.' : `Para continuar em sobra alta, o preço teria que ser até ${formatCurrency(limit)}.`;
-    return `${worst.monthKey === month.monthKey ? 'Este mês' : `Em ${monthName(worst.monthKey)} você`} já está abaixo da sobra alta, mesmo sem esta compra.`;
+    if (limit > 0) return hideValues ? 'Só um preço menor deixaria você continuar guardando bem.' : `${times === 1 ? 'À vista' : `Em ${times}x`}, o preço teria que ser até ${formatCurrency(limit)} para você continuar guardando bem.`;
+    const when = room.monthKey === month.monthKey ? 'Este mês' : `O mês de ${monthName(room.monthKey)}`;
+    return reason === 'debt'
+      ? `${when} já está no limite de parcelas, mesmo sem esta compra. Vale esperar alguma terminar.`
+      : `${when} já não tem folga, mesmo sem esta compra.`;
   };
 
   const renderAnswer = ({ rooms, basedOn }: Projection) => {
@@ -101,10 +101,19 @@ export function CanIBuyModal({ isOpen, onClose, month, hideValues }: CanIBuyModa
     const look = LOOKS[result.verdict];
     const Icon = look.icon;
     const shown = rooms.slice(0, Math.min(Math.max(times, 3), 6));
-    const isCurrent = result.worst.monthKey === month.monthKey;
-    // Mês que já está em sobra baixa sem a compra: o motivo é o mês, não só a compra
-    const alreadyLow = shown.find(room => room.available < AVAILABLE_MEDIUM);
-    const before = LOOKS[verdictOf(result.worst.available)];
+    const { room: worst } = result;
+    const isCurrent = worst.monthKey === month.monthKey;
+    const when = isCurrent ? 'neste mês' : `em ${monthName(worst.monthKey)}`;
+    // Mês que já não tem o que guardar sem a compra: o motivo é o mês, não a compra
+    const alreadyShort = shown.find(room => room.available <= 0);
+    const why = {
+      short: result.after < 0
+        ? <>Faltariam {mask(-result.after)} {when}: você teria que usar o dinheiro que deixa parado na conta.</>
+        : <>Não sobraria nada para guardar {when}.</>,
+      debt: <>Suas parcelas somariam {percent(result.debtAfter)} da renda {when}. O recomendado é até {percent(DEBT_LIMIT)}.</>,
+      'saves-less': <>A compra leva {percent(1 - result.after / worst.available)} do que você guardaria {when}.</>,
+      ok: <>Você continua guardando bem{worst.income > 0 && <>: {percent(result.after / worst.income)} da renda {when}</>}.</>,
+    }[result.reason];
     const row = (label: string, value: string, strong = false) => (
       <div className={cn("flex justify-between gap-3 py-1.5", strong && "border-t border-line font-bold text-ink")}>
         <dt>{label}</dt>
@@ -124,17 +133,20 @@ export function CanIBuyModal({ isOpen, onClose, month, hideValues }: CanIBuyModa
           </p>
           <div className="pt-2">
             <p className="text-xs text-soft">
-              Disponível para guardar {isCurrent ? 'neste mês' : `em ${monthName(result.worst.monthKey)}, o mês mais apertado`}
+              Disponível para guardar {isCurrent ? 'neste mês' : `em ${monthName(worst.monthKey)}, o mês que mais pesa`}
             </p>
             <p className="flex flex-wrap items-baseline gap-x-2 font-display tabular-nums">
-              <span className="text-base text-soft">{mask(result.worst.available)}</span>
+              <span className="text-base text-soft">{mask(worst.available)}</span>
               <span aria-hidden="true" className="text-muted">→</span>
               <span className="sr-only">passa para</span>
               <strong className={cn("text-2xl", look.text)}>{mask(result.after)}</strong>
             </p>
-            <p className="text-sm text-ink">
-              {before === look ? <>Continua em {look.level}.</> : <>Cai de {before.level} para {look.level}.</>}
-            </p>
+            <p className="text-sm text-ink">{why}</p>
+            {times > 1 && result.reason !== 'debt' && (
+              <p className="pt-1 text-xs text-soft">
+                Parcelas na sua renda: de {percent(result.debtBefore)} para {percent(result.debtAfter)} (recomendado: até {percent(DEBT_LIMIT)}).
+              </p>
+            )}
           </div>
           <p className="flex items-start gap-2 pt-2 text-sm text-soft">
             <Lightbulb className="w-4 h-4 mt-0.5 shrink-0 text-warn" aria-hidden="true" />
@@ -142,12 +154,12 @@ export function CanIBuyModal({ isOpen, onClose, month, hideValues }: CanIBuyModa
           </p>
         </div>
 
-        {alreadyLow && (
+        {alreadyShort && (
           <p className="flex items-start gap-2 rounded-xl bg-warn/10 px-3 py-2.5 text-sm text-warn">
             <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
             <span>
-              Mesmo sem esta compra, {alreadyLow.monthKey === month.monthKey ? 'este mês' : monthName(alreadyLow.monthKey)} já{' '}
-              {alreadyLow.available < 0 ? <>fica {mask(-alreadyLow.available)} no vermelho.</> : <>está em sobra baixa ({mask(alreadyLow.available)}).</>}
+              Mesmo sem esta compra, {alreadyShort.monthKey === month.monthKey ? 'este mês' : monthName(alreadyShort.monthKey)} já não deixa nada para guardar
+              {alreadyShort.available < 0 && <>: faltam {mask(-alreadyShort.available)}</>}.
             </span>
           </p>
         )}
@@ -162,11 +174,11 @@ export function CanIBuyModal({ isOpen, onClose, month, hideValues }: CanIBuyModa
           <ul>
             {shown.map((room, i) => {
               const part = i < times ? result.installment : 0;
-              const left = Math.round((room.available - part) * 100) / 100;
+              const check = checkMonth(room, part, times > 1);
               const limit = Math.max(1, room.income + room.carryOver - room.reserve);
               const before = Math.min(100, Math.max(0, ((limit - room.available) / limit) * 100));
               const added = Math.min(100 - before, (part / limit) * 100);
-              const state = LOOKS[verdictOf(left)];
+              const state = LOOKS[check.verdict];
               const StateIcon = state.icon;
               return (
                 <li key={room.monthKey} className="flex items-center gap-3 min-h-[36px] text-sm">
@@ -178,7 +190,7 @@ export function CanIBuyModal({ isOpen, onClose, month, hideValues }: CanIBuyModa
                   <span className="w-[7.5rem] shrink-0 flex items-center justify-end gap-1.5 font-bold tabular-nums whitespace-nowrap">
                     <StateIcon className={cn("w-3.5 h-3.5", state.text)} strokeWidth={3} aria-hidden="true" />
                     <span className="sr-only">{state.label}: </span>
-                    {mask(left)}
+                    {mask(check.after)}
                   </span>
                 </li>
               );
@@ -192,28 +204,32 @@ export function CanIBuyModal({ isOpen, onClose, month, hideValues }: CanIBuyModa
             Como essa conta é feita?
           </summary>
           <dl className="pb-2">
-            <p className="pb-1 font-bold text-ink first-letter:uppercase">{monthName(result.worst.monthKey, 'MMMM yyyy')}</p>
+            <p className="pb-1 font-bold text-ink first-letter:uppercase">{monthName(worst.monthKey, 'MMMM yyyy')}</p>
             {isCurrent ? (
               <>
                 {row('Entradas menos gastos já lançados', mask(month.totals.balance))}
-                {row('Sua reserva', `− ${mask(month.targetReserve)}`)}
+                {row('Fica parado na conta', `− ${mask(month.targetReserve)}`)}
+                {row('O que você ainda costuma gastar até o fim do mês', `− ${mask(worst.everyday)}`)}
               </>
             ) : (
               <>
-                {row('Salário e outras entradas', mask(result.worst.income))}
-                {row('Fica do mês anterior', result.worst.carryOver < 0 ? `− ${mask(-result.worst.carryOver)}` : mask(result.worst.carryOver))}
-                {row('Sua reserva', `− ${mask(result.worst.reserve)}`)}
-                {row('Fixos e parcelas que você já tem', `− ${mask(result.worst.committed)}`)}
-                {row('Gastos do dia a dia', `− ${mask(result.worst.everyday)}`)}
+                {row('Salário e outras entradas', mask(worst.income))}
+                {row('Fica do mês anterior', worst.carryOver < 0 ? `− ${mask(-worst.carryOver)}` : mask(worst.carryOver))}
+                {row('Fica parado na conta', `− ${mask(worst.reserve)}`)}
+                {row('Fixos e parcelas que você já tem', `− ${mask(worst.committed)}`)}
+                {row('Gastos do dia a dia', `− ${mask(worst.everyday)}`)}
               </>
             )}
-            {row('Disponível para guardar, antes da compra', mask(result.worst.available), true)}
+            {row('Disponível para guardar, antes da compra', mask(worst.available), true)}
           </dl>
           <ul className="list-disc pl-5 pb-2 space-y-1 text-xs text-muted">
-            <li>
-              Vale o mês mais apertado: sobra alta a partir de {formatCurrency(AVAILABLE_HIGH)}, média a partir de {formatCurrency(AVAILABLE_MEDIUM)}, baixa menos que isso.
-            </li>
-            <li>Nos próximos meses o disponível é uma estimativa.</li>
+            <li>Vale o mês com parcela em que a compra mais pesa.</li>
+            <li><strong>Pode:</strong> você ainda guarda {percent(SAVINGS_GOAL)} da renda ou, pelo menos, {percent(SAVINGS_KEPT)} do que guardaria sem a compra.</li>
+            <li><strong>Guarda menos:</strong> a compra cabe, mas sobra menos que isso.</li>
+            <li><strong>Melhor não:</strong> não sobra nada para guardar ou, no parcelado, suas parcelas passam de {percent(DEBT_LIMIT)} da renda.</li>
+            <li>Os {percent(DEBT_LIMIT)} e os {percent(SAVINGS_GOAL)} são orientações comuns de educação financeira; os {percent(SAVINGS_KEPT)} são uma escolha do app.</li>
+            <li>Só entram como parcela os lançamentos parcelados. Empréstimo lançado como gasto fixo diminui o que sobra, mas não conta nos {percent(DEBT_LIMIT)}.</li>
+            <li>O disponível é uma estimativa. Neste mês pode ser menor que o do cartão de saldo, porque já desconta o que você ainda costuma gastar.</li>
             <li>
               {basedOn > 0
                 ? `O dia a dia é o que você costuma gastar, com base ${basedOn === 1 ? 'no último mês com gastos' : `nos últimos ${basedOn} meses com gastos`}, sem recorrentes e parcelas.${basedOn >= 3 ? ' Uma compra grande e única não pesa.' : ''}`

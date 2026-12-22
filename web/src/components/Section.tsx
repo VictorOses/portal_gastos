@@ -19,7 +19,7 @@ interface SectionProps {
   tags: Tag[];
   onCreateTag: (name: string) => Promise<Tag | null>;
   total: number;
-  /** Texto curto ao lado da quantidade (ex.: "sua parte R$ 900,00") */
+  /** Texto curto no lugar da quantidade (ex.: "sua parte R$ 900,00") */
   meta?: string;
   isOpen: boolean;
   onToggle: () => void;
@@ -58,6 +58,8 @@ export function Section({
   const { label, icon: Icon, tileClass } = CATEGORIES[category];
   const isIncome = category === 'income';
   const bodyId = `${fieldId}-conteudo`;
+  // Vazia e fechada vira uma linha fina com "+". Entradas não: é nela que se edita o salário
+  const isSlim = items.length === 0 && !isOpen && !isIncome;
 
   // id do registro sendo editado
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -278,34 +280,53 @@ export function Section({
   };
 
   return (
-    <section aria-label={label} className={cn("card-elevated bg-surface border rounded-2xl overflow-hidden transition-colors", isOpen ? "border-accent/40" : "border-line")}>
+    <section aria-label={label} className={cn(
+      "border rounded-2xl overflow-hidden transition-colors",
+      isSlim ? "bg-canvas border-dashed" : "card-elevated bg-surface",
+      isOpen ? "border-accent/40" : "border-line",
+    )}>
+      <div className="flex items-center">
       {/* data-hold: segurar aqui liga o modo de organizar (SortableItem) */}
-      <h3 data-hold className="select-none [-webkit-touch-callout:none]">
+      <h3 data-hold className="flex-1 min-w-0 select-none [-webkit-touch-callout:none]">
         <button
           type="button"
           onClick={onToggle}
           aria-expanded={isOpen}
           aria-controls={bodyId}
-          className={"w-full min-h-[68px] py-3 pl-3.5 pr-3 flex items-center gap-3 text-left hover:bg-raised/60 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/70"}
+          className={cn(isSlim ? "min-h-[48px] py-1.5 pl-[18px]" : "min-h-[68px] py-3 pl-3.5", "w-full pr-3 flex items-center gap-3 text-left hover:bg-raised/60 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/70")}
         >
           {/* Selo com o ícone da categoria: a cor identifica, o nome em texto confirma */}
-          <span className={cn("w-10 h-10 rounded-xl flex items-center justify-center shrink-0", tileClass)} aria-hidden="true">
-            <Icon className="w-5 h-5" />
+          <span className={cn("flex items-center justify-center shrink-0", isSlim ? "w-8 h-8 rounded-lg" : "w-10 h-10 rounded-xl", tileClass)} aria-hidden="true">
+            <Icon className={isSlim ? "w-4 h-4" : "w-5 h-5"} />
           </span>
           <span className="flex-1 min-w-0">
-            <span className="block text-sm font-bold font-display truncate">{label}</span>
-            <span className="block text-xs text-muted truncate">
-              {countLabel}{meta && ` · ${meta}`}
-            </span>
+            <span className={cn("block text-sm font-bold font-display truncate", isSlim && "text-soft")}>{label}</span>
+            {isSlim
+              ? <span className="sr-only">nenhum registro</span>
+              : <span className="block text-xs text-muted truncate">{meta ?? countLabel}</span>}
           </span>
+          {!isSlim && <>
           <span className={cn("font-bold font-display text-base tabular-nums", isIncome && "text-ok")}>
             {formatCurrency(total)}
           </span>
           <span className={cn("w-7 h-7 rounded-full bg-raised flex items-center justify-center shrink-0 transition-transform", isOpen && "rotate-180")} aria-hidden="true">
             <ChevronDown className="w-4 h-4 text-soft" />
           </span>
+          </>}
         </button>
       </h3>
+      {isSlim && (
+        <button
+          type="button"
+          onClick={onAddClick}
+          aria-label={`Adicionar em ${label}`}
+          title={`Adicionar em ${label}`}
+          className="w-12 h-12 shrink-0 flex items-center justify-center rounded-xl text-accent hover:bg-raised transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/70"
+        >
+          <Plus className="w-4 h-4" aria-hidden="true" />
+        </button>
+      )}
+      </div>
 
       <AnimatePresence initial={false}>
         {isOpen && (

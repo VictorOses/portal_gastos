@@ -5,7 +5,7 @@
 import { format } from 'date-fns';
 import { MonthView, Transaction } from '../types';
 import { MonthRoom } from './affordability';
-import { toForecastMonth } from './forecast';
+import { sumCents, toForecastMonth } from './forecast';
 
 /** Meses anteriores usados como referência (só meses que já acabaram) */
 export const HISTORY_MONTHS = 3;
@@ -101,7 +101,8 @@ export function estimateMonths(timeline: MonthView[], today: Date, { currentWhen
   for (const m of timeline) {
     const time = monthTime(m.monthKey, today);
     const reserve = m.targetReserve;
-    const committed = toForecastMonth(m).total;
+    const forecast = toForecastMonth(m);
+    const committed = forecast.total;
     if (m.salary > 0) salary = m.salary;
 
     // Entradas e gastos do próprio mês, sem o que veio do anterior
@@ -124,6 +125,7 @@ export function estimateMonths(timeline: MonthView[], today: Date, { currentWhen
 
     months.set(m.monthKey, {
       monthKey: m.monthKey, salary: m.salary > 0 ? m.salary : salary, income: cents(income), carryOver: cents(carryOver), reserve, committed,
+      installments: sumCents(forecast.installments.map(i => i.value)),
       everyday: monthEveryday, available: cents(income + carryOver - spent - reserve),
     });
     carry = Math.min(cents(income - spent), reserve);
