@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { MoreHorizontal, LogOut, DatabaseBackup, CreditCard as CardIcon, Tag as TagIcon, Users as UsersIcon, KeyRound, Settings } from 'lucide-react';
+import { MoreHorizontal, LogOut, DatabaseBackup, CreditCard as CardIcon, Tag as TagIcon, Users as UsersIcon, KeyRound, Settings, Sun, Moon, SunMoon } from 'lucide-react';
 import { cn } from '../lib/utils';
+import { ThemeChoice } from '../lib/theme';
 import { User } from '../types';
 
 interface UserMenuProps {
@@ -16,12 +17,20 @@ interface UserMenuProps {
   /** Ausente no modo offline: as configurações dependem da API */
   onOpenSettings?: () => void;
   onLogout: () => void;
+  themeChoice: ThemeChoice;
+  onChangeTheme: (choice: ThemeChoice) => void;
 }
 
-const itemClass = "w-full flex items-center gap-3 min-h-[44px] px-3 rounded-xl text-sm text-left transition-colors focus:outline-none focus-visible:bg-white/10";
+const THEMES: { id: ThemeChoice; label: string; icon: typeof Sun }[] = [
+  { id: 'light', label: 'Claro', icon: Sun },
+  { id: 'dark', label: 'Escuro', icon: Moon },
+  { id: 'auto', label: 'Auto', icon: SunMoon },
+];
+
+const itemClass = "w-full flex items-center gap-3 min-h-[44px] px-3 rounded-xl text-sm text-left transition-colors focus:outline-none focus-visible:bg-ink/10";
 
 /** Ações menos usadas (cartões, tags, backup, criar conta, sair) agrupadas num menu */
-export function UserMenu({ user, onOpenCards, onOpenTags, onOpenBackup, onChangePassword, onOpenUsers, onOpenSettings, onLogout }: UserMenuProps) {
+export function UserMenu({ user, onOpenCards, onOpenTags, onOpenBackup, onChangePassword, onOpenUsers, onOpenSettings, onLogout, themeChoice, onChangeTheme }: UserMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
   const panelId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -66,7 +75,7 @@ export function UserMenu({ user, onOpenCards, onOpenTags, onOpenBackup, onChange
         aria-controls={panelId}
         className={cn(
           "w-11 h-11 flex items-center justify-center bg-surface border border-line rounded-xl hover:bg-raised transition-colors",
-          isOpen && "bg-raised border-zinc-600"
+          isOpen && "bg-raised border-edge"
         )}
       >
         <MoreHorizontal className="w-5 h-5" />
@@ -79,44 +88,68 @@ export function UserMenu({ user, onOpenCards, onOpenTags, onOpenBackup, onChange
         >
           <div className="px-3 py-2 mb-1 border-b border-line">
             <p className="text-sm font-bold truncate">{user.name}</p>
-            <p className="text-xs text-gray-400 truncate">{user.email}</p>
+            <p className="text-xs text-muted truncate">{user.email}</p>
           </div>
           {onOpenCards && (
-            <button type="button" data-menu-item onClick={() => select(onOpenCards)} className={cn(itemClass, "hover:bg-white/5")}>
-              <CardIcon className="w-4 h-4 text-purple-400" aria-hidden="true" />
+            <button type="button" data-menu-item onClick={() => select(onOpenCards)} className={cn(itemClass, "hover:bg-ink/5")}>
+              <CardIcon className="w-4 h-4 text-cat-credit" aria-hidden="true" />
               Cartões
             </button>
           )}
           {onOpenTags && (
-            <button type="button" data-menu-item onClick={() => select(onOpenTags)} className={cn(itemClass, "hover:bg-white/5")}>
-              <TagIcon className="w-4 h-4 text-gray-300" aria-hidden="true" />
+            <button type="button" data-menu-item onClick={() => select(onOpenTags)} className={cn(itemClass, "hover:bg-ink/5")}>
+              <TagIcon className="w-4 h-4 text-soft" aria-hidden="true" />
               Tags
             </button>
           )}
           {onOpenSettings && (
-            <button type="button" data-menu-item onClick={() => select(onOpenSettings)} className={cn(itemClass, "hover:bg-white/5")}>
-              <Settings className="w-4 h-4 text-gray-300" aria-hidden="true" />
+            <button type="button" data-menu-item onClick={() => select(onOpenSettings)} className={cn(itemClass, "hover:bg-ink/5")}>
+              <Settings className="w-4 h-4 text-soft" aria-hidden="true" />
               Configurações
             </button>
           )}
-          <button type="button" data-menu-item onClick={() => select(onOpenBackup)} className={cn(itemClass, "hover:bg-white/5")}>
+          <button type="button" data-menu-item onClick={() => select(onOpenBackup)} className={cn(itemClass, "hover:bg-ink/5")}>
             <DatabaseBackup className="w-4 h-4 text-accent" aria-hidden="true" />
             Backup dos dados
           </button>
           {onChangePassword && (
-            <button type="button" data-menu-item onClick={() => select(onChangePassword)} className={cn(itemClass, "hover:bg-white/5")}>
+            <button type="button" data-menu-item onClick={() => select(onChangePassword)} className={cn(itemClass, "hover:bg-ink/5")}>
               <KeyRound className="w-4 h-4 text-accent" aria-hidden="true" />
               Alterar senha
             </button>
           )}
           {onOpenUsers && (
-            <button type="button" data-menu-item onClick={() => select(onOpenUsers)} className={cn(itemClass, "hover:bg-white/5")}>
-              <UsersIcon className="w-4 h-4 text-emerald-400" aria-hidden="true" />
+            <button type="button" data-menu-item onClick={() => select(onOpenUsers)} className={cn(itemClass, "hover:bg-ink/5")}>
+              <UsersIcon className="w-4 h-4 text-ok" aria-hidden="true" />
               Usuários
             </button>
           )}
           <div className="my-1 border-t border-line" />
-          <button type="button" data-menu-item onClick={() => select(onLogout)} className={cn(itemClass, "text-rose-300 hover:bg-rose-500/10")}>
+          {/* Muda na hora, sem fechar o menu: dá para comparar antes de escolher */}
+          <div role="group" aria-label="Tema do app" className="px-1.5 py-1">
+            <p className="px-1.5 pb-1.5 text-xs font-semibold text-muted">Tema</p>
+            <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-raised">
+              {THEMES.map(({ id, label, icon: Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => onChangeTheme(id)}
+                  aria-pressed={themeChoice === id}
+                  aria-label={id === 'auto' ? 'Automático: segue o aparelho' : label}
+                  title={id === 'auto' ? 'Segue o tema do aparelho' : undefined}
+                  className={cn(
+                    "min-h-[48px] flex flex-col items-center justify-center gap-0.5 rounded-lg text-xs font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                    themeChoice === id ? "bg-accent-solid text-on-accent" : "text-muted hover:text-ink",
+                  )}
+                >
+                  <Icon className="w-4 h-4" aria-hidden="true" />
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="my-1 border-t border-line" />
+          <button type="button" data-menu-item onClick={() => select(onLogout)} className={cn(itemClass, "text-bad hover:bg-bad/10")}>
             <LogOut className="w-4 h-4" aria-hidden="true" />
             Sair
           </button>

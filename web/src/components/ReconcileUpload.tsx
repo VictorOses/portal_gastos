@@ -6,8 +6,8 @@ import { InvoiceFile } from '../types';
 import { CurrencyInput } from './CurrencyInput';
 import { Panel, ReconcileViewProps } from './ReconcileView';
 
-const inputClass = "w-full min-h-[44px] bg-canvas border border-line rounded-xl px-4 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:border-accent transition-colors";
-const labelClass = "block text-xs font-semibold text-gray-300 mb-1.5";
+const inputClass = "w-full min-h-[44px] bg-canvas border border-edge rounded-xl px-4 py-2.5 text-sm placeholder:text-muted focus:outline-none focus:border-accent transition-colors";
+const labelClass = "block text-xs font-semibold text-soft mb-1.5";
 
 export function ReconcileUpload({ state, cards, monthLabel }: ReconcileViewProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -58,7 +58,7 @@ export function ReconcileUpload({ state, cards, monthLabel }: ReconcileViewProps
                   <FileText className="w-4 h-4 shrink-0 text-accent" aria-hidden="true" />
                   <p className="min-w-0 mr-auto text-sm font-bold truncate">{draft.file.name}</p>
                   <button type="button" disabled={state.isAnalyzing} onClick={() => state.removeDraft(draft.key)} aria-label={`Remover ${draft.file.name}`}
-                    className="w-11 h-11 -m-2 flex items-center justify-center shrink-0 text-gray-400 hover:text-white rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                    className="w-11 h-11 -m-2 flex items-center justify-center shrink-0 text-muted hover:text-ink rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
                     <X className="w-4 h-4" aria-hidden="true" />
                   </button>
                 </div>
@@ -84,29 +84,29 @@ export function ReconcileUpload({ state, cards, monthLabel }: ReconcileViewProps
 
         {drafts.length < limit && (
           <button type="button" disabled={state.isAnalyzing} onClick={() => fileInputRef.current?.click()}
-            className="w-full min-h-[64px] flex items-center justify-center gap-2 bg-raised border border-dashed border-zinc-600 hover:bg-zinc-800 font-bold text-sm px-4 py-3 rounded-xl transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+            className="w-full min-h-[64px] flex items-center justify-center gap-2 bg-raised border border-dashed border-edge hover:bg-line font-bold text-sm px-4 py-3 rounded-xl transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
             <Upload className="w-4 h-4 shrink-0" aria-hidden="true" />
             {drafts.length === 0 ? 'Escolher faturas (CSV ou PDF)' : 'Adicionar outra fatura'}
           </button>
         )}
         <input ref={fileInputRef} type="file" multiple accept=".csv,text/csv,.pdf,application/pdf" className="hidden" onChange={handleFileChange} />
 
-        <p className="text-xs text-gray-400">
+        <p className="text-xs text-muted">
           CSV do Nubank ou C6, ou PDF. Nos PDFs do Santander, Nubank e C6 o total é lido sozinho; nos outros bancos, informe.
         </p>
 
         {state.links.length > 0 && (
-          <button type="button" onClick={() => state.setShowLinks(true)} className="min-h-[44px] text-sm font-bold text-accent-soft rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+          <button type="button" onClick={() => state.setShowLinks(true)} className="min-h-[44px] text-sm font-bold text-accent underline decoration-edge underline-offset-4 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
             Vínculos salvos ({state.links.length})
           </button>
         )}
 
-        {state.error && <p role="alert" className="text-sm text-rose-300 whitespace-pre-line break-words">{state.error}</p>}
+        {state.error && <p role="alert" className="text-sm text-bad whitespace-pre-line break-words">{state.error}</p>}
 
         <button
           type="submit"
           disabled={state.isAnalyzing}
-          className="w-full min-h-[44px] flex items-center justify-center gap-2 bg-accent-solid hover:bg-accent-solid-hover disabled:opacity-60 disabled:cursor-wait text-white font-bold py-3 rounded-xl transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="w-full min-h-[44px] flex items-center justify-center gap-2 bg-accent-solid hover:bg-accent-solid-hover disabled:opacity-60 disabled:cursor-wait text-on-accent font-bold py-3 rounded-xl transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           {state.isAnalyzing && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
           {state.isAnalyzing ? 'Conferindo…' : drafts.length > 1 ? `Conferir as ${drafts.length} faturas` : 'Conferir'}

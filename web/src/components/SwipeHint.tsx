@@ -25,11 +25,11 @@ export function SwipeHint({ onDismiss }: SwipeHintProps) {
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -6 }}
       transition={{ duration: 0.25 }}
-      className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 whitespace-nowrap rounded-full border border-line bg-raised px-3 py-1.5 text-xs font-medium text-gray-200 shadow-lg"
+      className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 whitespace-nowrap rounded-full border border-line bg-raised px-3 py-1.5 text-xs font-medium text-ink shadow-lg"
     >
-      <ChevronLeft className="w-3.5 h-3.5 text-gray-400" />
+      <ChevronLeft className="w-3.5 h-3.5 text-muted" />
       Deslize para trocar de mês
-      <ChevronRight className="w-3.5 h-3.5 text-gray-400" />
+      <ChevronRight className="w-3.5 h-3.5 text-muted" />
     </motion.div>
   );
 }

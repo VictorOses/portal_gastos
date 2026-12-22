@@ -195,27 +195,36 @@ public sealed class ResolvedorDeMeses
     {
         if (anterior is null) return [];
 
-        // Copia para o mês seguinte com IDs derivados e mesmo dia do mês (inclusive os itens de grupos)
-        LancamentoResolvido Copiar(LancamentoResolvido l) => l with
+        LancamentoResolvido[] Copiar(IEnumerable<LancamentoResolvido> lancamentos) =>
+            lancamentos.Select(l => Continuar(l, competencia)).OfType<LancamentoResolvido>().ToArray();
+
+        // Recorrentes primeiro, depois as parcelas em aberto
+        return
+        [
+            .. Copiar(anterior.Lancamentos.Where(l => !l.TemParcelaSeguinte)),
+            .. Copiar(anterior.Lancamentos.Where(l => l.TemParcelaSeguinte)),
+        ];
+    }
+
+    /// <summary>
+    /// Como o lançamento continua no mês seguinte, com ID derivado e mesmo dia do mês (inclusive os itens de grupos):
+    /// parcela em aberto vira a próxima; gasto fixo ou compartilhado marcado como recorrente é repetido (e continua recorrente).
+    /// Nulo = não continua: nenhuma categoria copia sem parcela em aberto ou sem essa marcação.
+    /// </summary>
+    public static LancamentoResolvido? Continuar(LancamentoResolvido l, string competencia)
+    {
+        var repete = l.Recorrente && l.Categoria is CategoriaLancamento.GastoFixo or CategoriaLancamento.Compartilhado;
+        if (!l.TemParcelaSeguinte && !repete) return null;
+
+        return l with
         {
             Id = IdDerivado(competencia, l.Id),
             Data = Competencia.MesmoDiaEm(l.Data, competencia),
+            ParcelaAtual = l.TemParcelaSeguinte ? l.ParcelaAtual + 1 : l.ParcelaAtual,
             Itens = l.Itens
                 .Select(i => i with { Id = IdDerivado(competencia, i.Id), Data = Competencia.MesmoDiaEm(i.Data, competencia) })
                 .ToList(),
         };
-
-        var parcelas = anterior.Lancamentos
-            .Where(l => l.TemParcelaSeguinte)
-            .Select(l => Copiar(l) with { ParcelaAtual = l.ParcelaAtual + 1 });
-
-        // Gastos fixos e compartilhados marcados como recorrentes (continuam recorrentes no mês seguinte).
-        // Só repete o que foi marcado — nenhuma categoria copia automaticamente sem essa marcação.
-        var recorrentes = anterior.Lancamentos
-            .Where(l => l.Recorrente && l.Categoria is CategoriaLancamento.GastoFixo or CategoriaLancamento.Compartilhado)
-            .Select(Copiar);
-
-        return [.. recorrentes, .. parcelas];
     }
 
     /// <summary>

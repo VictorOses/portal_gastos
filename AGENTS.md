@@ -105,8 +105,8 @@ web/src/
 ├── App.tsx             Componente raiz: sessão, navegação por abas, mês selecionado, modais (~740 linhas)
 ├── types.ts            Tipos do domínio no front
 ├── components/         Componentes de tela e modais (PascalCase.tsx)
-├── hooks/              usePortalData, useModal, useLocalStorageState
-└── lib/                api.ts (cliente HTTP + mapeamento), mockApi.ts, backup.ts, categories.ts, utils.ts, finance.ts, apiError.ts
+├── hooks/              usePortalData, useModal, useLocalStorageState, useTheme
+└── lib/                api.ts (cliente HTTP + mapeamento), mockApi.ts, backup.ts, categories.ts, utils.ts, finance.ts, theme.ts, apiError.ts
 ```
 - Sem roteador: a navegação é por estado (`BottomTabBar` / `MainView`); o backend faz fallback de rotas para
   `index.html` (`MapFallbackToFile`).
@@ -201,6 +201,9 @@ Fonte principal: `api/ApiPortalGastos.Application/Financas/ResolvedorDeMeses.cs`
 - **O que é copiado para o mês seguinte:** parcelas em aberto (`CartaoCredito`/`Compartilhado` com
   `ParcelaAtual < TotalParcelas`, incrementando a parcela) e lançamentos **marcados `Recorrente`** de
   `GastoFixo` ou `Compartilhado`. Nada é copiado sem a marcação. Datas mantêm o dia, limitado ao último dia do mês.
+- **Meses seguintes já salvos** (`Financas/PropagadorDeLancamentos.cs`): incluir, corrigir ou apagar um lançamento que continua
+  leva a mudança às cópias deles, reconhecidas pelo ID derivado. Cópia editada ou apagada à mão não é tocada, e continuação
+  que o usuário já lançou por conta própria não é duplicada. Espelhado em `mockApi.ts` (`propagate`).
 - **Herdado em mês derivado:** reserva desejada (padrão 400) e % compartilhado (padrão 60). Salário derivado = 0.
   Anotação (`Nota`) não é herdada.
 - **Saldo anterior** = `min(Entradas − Gastos do mês anterior, ReservaDesejada do anterior)`, sem somar o saldo herdado
@@ -216,10 +219,12 @@ Fonte principal: `api/ApiPortalGastos.Application/Financas/ResolvedorDeMeses.cs`
 - **Tags:** por usuário; conta nova recebe `Tag.Sugestoes`; nome até 30, único entre ativas (case-insensitive);
   no máximo uma por lançamento; só tags ativas podem ser escolhidas (manter a atual é permitido); não alteram cálculos.
 - **Categoria oculta:** a partir da competência escolhida, deixa de contar em totais, saldo, histórico e uso de cartão;
-  lançamentos continuam salvos/copiados. Mostrar de novo apaga o registro. Não entra no backup.
+  lançamentos continuam salvos/copiados. Mostrar de novo apaga o registro.
 - **Resetar mês:** apaga o mês salvo; ele volta a ser derivado.
 - **Histórico:** 1–24 meses; meses iniciais sem movimento são omitidos.
-- **Backup:** importação só em conta vazia, salvo `substituir=true` (409 caso contrário); limite de 10 MB.
+- **Backup:** importação só em conta vazia, salvo `substituir=true` (409 caso contrário); limite de 10 MB. Leva meses (com saldo
+  anterior informado e anotação), cartões (inclusive removidos), tags, categorias escondidas e nomes da conciliação; o que faltar
+  em arquivos antigos (tags, categorias escondidas, nomes) fica como está na conta. Não leva compras detectadas nem a chave do atalho.
 - **Alterar senha:** `PATCH /api/auth/senha` (usuário logado, sobre si mesmo) — exige a senha atual correta,
   mínimo 8 caracteres na nova e nova ≠ atual. Rate limit `"auth"`. Não invalida o JWT já emitido (sem lista de
   revogação: a sessão corrente continua válida até expirar).
@@ -295,8 +300,16 @@ serviços, `web/src/lib/mockApi.ts` (item 8), `web/src/lib/categories.ts`, teste
   `web/src/lib/categories.ts` — deve refletir as regras do Domain.
 - Erros: `ApiError` com a mensagem do `detail`; o hook `usePortalData` exibe via `toast` (sonner) e retorna `null`.
 - Modais: usar `ModalShell` + `useModal` (Esc, foco preso, trava de scroll, devolução de foco); folha inferior no celular.
-- Estilo: Tailwind com tokens do tema escuro em `tailwind.config.js` (`canvas`, `surface`, `raised`, `line`,
-  `accent.*`); combinar classes com `cn()` (`lib/utils.ts`). Cores de categoria definidas em `categories.ts`
+- **Temas claro e escuro** (destaque índigo nos dois; claro com fundos levemente azulados, escuro com fundo quase preto neutro). Os
+  valores ficam **só** em `web/src/index.css` (`:root` = claro, `:root[data-theme='dark']` = escuro) e viram classes em
+  `tailwind.config.js`: `canvas`/`surface`/`raised`, `line` (divisória), `edge` (borda de campo), `ink`/`soft`/`muted`
+  (texto), `accent`/`accent-solid` (botão, sempre com `on-accent`), `ok`/`warn`/`bad`/`info` e `cat-*` (categorias).
+  Não usar cor fixa (`text-white`, `bg-gray-*`, hexadecimal) nas telas: quebra um dos modos e o teste acusa.
+  Exceção: desenhos dos cartões (`CardThumb`/`cardBrand`).
+- **Escolha de tema**: menu ⋯ → Tema (Claro, Escuro, Auto), em `lib/theme.ts` + `hooks/useTheme.ts`, salva por aparelho
+  no localStorage `portal_gastos_tema` (padrão `dark`; `auto` segue o aparelho). O script no `index.html` repete a regra antes
+  da primeira pintura: ao mudar um, mudar o outro (e as cores de `THEME_COLOR`/`manifest.json`).
+- Combinar classes com `cn()` (`lib/utils.ts`). Cores de categoria escolhidas em `categories.ts`
   (os comentários registram motivos de contraste/daltonismo — respeitar).
 - Acessibilidade presente no código: `reducedMotion="user"`, alvos de 44px, contraste documentado nas cores.
 - Valores monetários: `formatCurrency` (pt-BR/BRL) e `CurrencyInput` (digitação estilo calculadora).
@@ -314,6 +327,9 @@ serviços, `web/src/lib/mockApi.ts` (item 8), `web/src/lib/categories.ts`, teste
   quem grava lançamento é o fluxo normal (`TransactionForm`).
 - **Compras detectadas**: `DetectedPurchasesModal`, `CaptureKeySettings` (gerar/revogar a chave do atalho do
   iPhone), hooks `useDetectedPurchases`/`useDetectedMatches`, `lib/detectedMatch.ts`.
+  O passo a passo do atalho é o `ShortcutGuide`, com telas do iPhone **desenhadas em código** (`IphoneScreen.tsx`, cores
+  `ios-*` em `index.css`; só ilustração). O gatilho de notificação existe a partir do iOS 27; se a Apple mudar nomes ou
+  telas, ajustar texto e desenho juntos.
 - **Administração de usuários**: `UsersModal.tsx` (só visível/útil para quem é administrador).
 - **Alterar senha**: `ChangePasswordModal.tsx` — inclui medidor de força de senha (feedback visual local, não
   bloqueia envio; a única validação que bloqueia é o mínimo de 8 caracteres do backend).
@@ -347,8 +363,9 @@ serviços, `web/src/lib/mockApi.ts` (item 8), `web/src/lib/categories.ts`, teste
   - Testes HTTP: `ApiFactory : WebApplicationFactory<Program>` sobe a API real com InMemory, ambiente `Development`.
     `ApiHttpTests` garante o contrato JSON consumido por `web/src/lib/api.ts`.
   - Organização por funcionalidade (um arquivo por regra/feature: `TagsTests`, `ResetarMesTests`...).
-- **Frontend [Fato]:** **não há testes automatizados**. Validação disponível: `pnpm lint` (= `tsc --noEmit`) e
-  `pnpm --dir web build`.
+- **Frontend [Fato]:** só as estimativas (`web/src/lib/estimates.ts`, usadas pelo Dashboard e pelo "Posso comprar?"), as tarefas da
+  anotação do mês (`note.ts`), o visual dos cartões (`cardBrand.ts`), a busca (`search.ts`) e os temas (`theme.test.mjs`: contraste nos dois modos, nenhuma cor fixa nas telas) têm testes automatizados em `web/tests/`: `pnpm test:web` (executor do Node, sem dependência extra; também roda em `pnpm test`, mas ainda não no CI).
+  No restante, validar com `pnpm lint` (= `tsc --noEmit`) e `pnpm --dir web build`.
 - **Build completo:** `pnpm build` (front + `dotnet build`).
 - Limitação [Fato]: o provider InMemory não valida constraints relacionais/SQL do PostgreSQL; mudanças de mapeamento
   não são cobertas pelos testes.
@@ -373,9 +390,7 @@ Registradas para conhecimento — **não corrigir sem solicitação**.
    (com cartão).
 5. `MesesController.Atualizar` documenta só "salário e/ou reserva", mas o PATCH também altera % compartilhado,
    saldo anterior informado e nota.
-6. **A verificar:** `BackupService.ExportarAsync` cria `ResolvedorDeMeses(meses)` **sem** categorias ocultas, então o
-   `CarryOverBalance` exportado pode diferir do saldo exibido quando há categoria oculta. Não confirmado se é intencional
-   (backup não inclui categorias ocultas).
+6. *(Resolvido: o backup agora considera e leva as categorias escondidas.)*
 7. `App.tsx` traz cabeçalho `SPDX-License-Identifier: Apache-2.0` e `vite.config.ts` menciona "AI Studio" — resquícios
    do template de origem. Licença do projeto **[Não identificada]** (não há arquivo `LICENSE`).
 8. `App.tsx` concentra muita responsabilidade (~740 linhas); `mockApi.ts` (~870 linhas) duplica regras do backend —

@@ -28,6 +28,8 @@ import { api, ApiError, configureApi, isMockApi } from './lib/api';
 import { downloadFile, readBrowserData } from './lib/backup';
 import { CATEGORIES, CATEGORY_ORDER } from './lib/categories';
 import { useLocalStorageState } from './hooks/useLocalStorageState';
+import { useTheme } from './hooks/useTheme';
+import { ThemeChoice } from './lib/theme';
 import { registerActivity, useInactivityLogout } from './hooks/useInactivityLogout';
 import { usePortalData } from './hooks/usePortalData';
 import { useDetectedPurchases } from './hooks/useDetectedPurchases';
@@ -98,6 +100,7 @@ const isValidSession = (value: unknown): value is Session => {
 };
 
 export default function App() {
+  const { theme, choice, changeTheme } = useTheme();
   const [storedSession, setSession] = useLocalStorageState<Session | null>(AUTH_KEY, null);
   const session = isValidSession(storedSession) ? storedSession : null;
 
@@ -131,7 +134,7 @@ export default function App() {
   return (
     <>
       {session ? (
-        <Portal session={session} onLogout={logout} />
+        <Portal session={session} onLogout={logout} themeChoice={choice} onChangeTheme={changeTheme} />
       ) : (
         <LoginScreen
           onAuthenticated={s => {
@@ -143,7 +146,7 @@ export default function App() {
       )}
       {/* Cores por tipo em index.css */}
       <Toaster
-        theme="dark"
+        theme={theme}
         position={isNarrow ? 'top-center' : 'bottom-right'}
         closeButton
         icons={{
@@ -160,9 +163,11 @@ export default function App() {
 interface PortalProps {
   session: Session;
   onLogout: () => void;
+  themeChoice: ThemeChoice;
+  onChangeTheme: (choice: ThemeChoice) => void;
 }
 
-function Portal({ session, onLogout }: PortalProps) {
+function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) {
   const [currentView, setCurrentView] = useState<MainView>('home');
   // Cartões, tags e usuários são só do administrador. No modo offline (um único usuário local) tudo fica disponível.
   const canManage = isMockApi || session.user.isAdmin === true;
@@ -564,15 +569,15 @@ function Portal({ session, onLogout }: PortalProps) {
     if (data.loadError && (!month || isShowingOtherMonth)) {
       return (
         <div role="alert" className="bg-surface border border-line rounded-3xl p-10 flex flex-col items-center text-center">
-          <div className="w-14 h-14 bg-rose-500/10 rounded-2xl flex items-center justify-center mb-4">
-            <CloudOff className="w-6 h-6 text-rose-400" aria-hidden="true" />
+          <div className="w-14 h-14 bg-bad/10 rounded-2xl flex items-center justify-center mb-4">
+            <CloudOff className="w-6 h-6 text-bad" aria-hidden="true" />
           </div>
           <h2 className="font-bold font-display text-lg">Não foi possível carregar seus dados</h2>
-          <p className="text-sm text-gray-400 mt-1 max-w-md">{data.loadError}</p>
+          <p className="text-sm text-muted mt-1 max-w-md">{data.loadError}</p>
           <button
             type="button"
             onClick={data.reload}
-            className="mt-6 bg-accent-solid hover:bg-accent-solid-hover text-white font-bold px-6 py-2.5 rounded-xl transition-colors"
+            className="mt-6 bg-accent-solid hover:bg-accent-solid-hover text-on-accent font-bold px-6 py-2.5 rounded-xl transition-colors"
           >
             Tentar novamente
           </button>
@@ -582,7 +587,7 @@ function Portal({ session, onLogout }: PortalProps) {
 
     if (!month) {
       return (
-        <div role="status" className="flex flex-col items-center justify-center py-24 text-gray-400 gap-3">
+        <div role="status" className="flex flex-col items-center justify-center py-24 text-muted gap-3">
           <Loader2 className="w-8 h-8 animate-spin text-accent" aria-hidden="true" />
           <p className="text-sm">Carregando seus dados…</p>
         </div>
@@ -608,7 +613,7 @@ function Portal({ session, onLogout }: PortalProps) {
     if (currentView === 'dashboard') {
       return (
         <Suspense fallback={
-          <div className="bg-surface border border-line rounded-3xl p-10 text-center text-sm text-gray-400" role="status">
+          <div className="bg-surface border border-line rounded-3xl p-10 text-center text-sm text-muted" role="status">
             Carregando gráficos…
           </div>
         }>
@@ -621,12 +626,12 @@ function Portal({ session, onLogout }: PortalProps) {
     const maskSalary = hideValues && !isSalaryFocused;
     const salaryField = (
       <div className="px-4 py-3 border-b border-line">
-        <label htmlFor="month-salary" className="block text-xs text-gray-400 mb-1">Salário do mês</label>
+        <label htmlFor="month-salary" className="block text-xs text-muted mb-1">Salário do mês</label>
         <div className="relative">
           <CurrencyInput
             id="month-salary"
             className={cn(
-              "w-full bg-canvas border border-line rounded-xl px-4 py-2 text-emerald-400 font-bold focus:outline-none focus:border-emerald-500/50",
+              "w-full bg-canvas border border-edge rounded-xl px-4 py-2 text-ok font-bold focus:outline-none focus:border-ok/50",
               maskSalary && "text-transparent caret-transparent select-none",
             )}
             value={salaryDraft}
@@ -646,7 +651,7 @@ function Portal({ session, onLogout }: PortalProps) {
             placeholder="R$ 0,00"
           />
           {maskSalary && (
-            <span className="absolute inset-0 flex items-center px-4 font-bold text-emerald-400 pointer-events-none">
+            <span className="absolute inset-0 flex items-center px-4 font-bold text-ok pointer-events-none">
               ••••••
             </span>
           )}
@@ -658,17 +663,17 @@ function Portal({ session, onLogout }: PortalProps) {
     const maskPreviousBalance = hideValues && !isPreviousBalanceFocused;
     const previousBalanceField = (
       <div className="px-4 py-3 border-b border-line">
-        <label htmlFor="month-previous-balance" className="block text-xs text-gray-400 mb-1">
+        <label htmlFor="month-previous-balance" className="block text-xs text-muted mb-1">
           Quanto sobrou na conta no mês anterior
           {month.carryOverBalanceInformed
-            ? <span className="text-gray-400"> (informado por você)</span>
-            : <span className="text-gray-400"> (estimado pelo app)</span>}
+            ? <span className="text-muted"> (informado por você)</span>
+            : <span className="text-muted"> (estimado pelo app)</span>}
         </label>
         <div className="relative">
           <CurrencyInput
             id="month-previous-balance"
             className={cn(
-              "w-full bg-canvas border border-line rounded-xl px-4 py-2 text-emerald-400 font-bold focus:outline-none focus:border-emerald-500/50",
+              "w-full bg-canvas border border-edge rounded-xl px-4 py-2 text-ok font-bold focus:outline-none focus:border-ok/50",
               maskPreviousBalance && "text-transparent caret-transparent select-none",
             )}
             value={previousBalanceDraft}
@@ -688,7 +693,7 @@ function Portal({ session, onLogout }: PortalProps) {
             placeholder="R$ 0,00"
           />
           {maskPreviousBalance && (
-            <span className="absolute inset-0 flex items-center px-4 font-bold text-emerald-400 pointer-events-none">
+            <span className="absolute inset-0 flex items-center px-4 font-bold text-ok pointer-events-none">
               ••••••
             </span>
           )}
@@ -748,22 +753,32 @@ function Portal({ session, onLogout }: PortalProps) {
 
         <MonthNote
           monthKey={monthKey}
+          monthName={format(currentMonth, 'MMMM', { locale: ptBR })}
           note={month.note}
-          onSave={async note => {
-            const updated = await data.updateMonth(monthKey, { note });
-            if (updated) toast.success(note ? 'Anotação salva.' : 'Anotação removida.');
-            return !!updated;
+          onSave={async (note, quiet) => {
+            const key = monthKey;
+            const previous = month.note;
+            const updated = await data.updateMonth(key, { note });
+            if (!updated) return false;
+            if (note) {
+              if (!quiet) toast.success('Anotação salva.');
+            } else {
+              removedToast('Anotação removida', {
+                action: previous && { label: 'Desfazer', onClick: () => void data.updateMonth(key, { note: previous }) },
+              });
+            }
+            return true;
           }}
         />
         </div>
 
         <div className="space-y-3 md:col-span-7">
           <div className="flex items-center gap-2">
-            <h2 className="text-sm font-bold text-gray-300 font-display mr-auto">Lançamentos</h2>
+            <h2 className="text-sm font-bold text-soft font-display mr-auto">Lançamentos</h2>
             <button
               type="button"
               onClick={() => setIsSectionsModalOpen(true)}
-              className="flex items-center gap-2 min-h-[44px] px-3 rounded-xl text-sm text-gray-400 hover:text-white hover:bg-raised transition-colors"
+              className="flex items-center gap-2 min-h-[44px] px-3 rounded-xl text-sm text-muted hover:text-ink hover:bg-raised transition-colors"
             >
               <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
               Personalizar
@@ -772,7 +787,7 @@ function Portal({ session, onLogout }: PortalProps) {
               <button
                 type="button"
                 onClick={() => setNewTransaction({ category: null })}
-                className="hidden sm:flex items-center gap-2 bg-accent-solid hover:bg-accent-solid-hover text-white text-sm font-bold px-4 py-2.5 rounded-xl transition-colors active:scale-95"
+                className="hidden sm:flex items-center gap-2 bg-accent-solid hover:bg-accent-solid-hover text-on-accent text-sm font-bold px-4 py-2.5 rounded-xl transition-colors active:scale-95"
               >
                 <Plus className="w-4 h-4" aria-hidden="true" />
                 Novo lançamento
@@ -782,11 +797,11 @@ function Portal({ session, onLogout }: PortalProps) {
 
           {visibleCategories.length === 0 && (
             <div className="card-elevated bg-surface border border-line rounded-2xl p-8 text-center">
-              <p className="text-sm text-gray-300">Todas as seções estão escondidas neste mês.</p>
+              <p className="text-sm text-soft">Todas as seções estão escondidas neste mês.</p>
               <button
                 type="button"
                 onClick={() => setIsSectionsModalOpen(true)}
-                className="mt-4 bg-accent-solid hover:bg-accent-solid-hover text-white text-sm font-bold px-4 py-2.5 rounded-xl transition-colors active:scale-95"
+                className="mt-4 bg-accent-solid hover:bg-accent-solid-hover text-on-accent text-sm font-bold px-4 py-2.5 rounded-xl transition-colors active:scale-95"
               >
                 Escolher seções
               </button>
@@ -825,12 +840,12 @@ function Portal({ session, onLogout }: PortalProps) {
   };
 
   return (
-    <div className="min-h-screen bg-canvas text-white font-sans" style={{ paddingBottom: 'calc(96px + env(safe-area-inset-bottom))' }}>
+    <div className="min-h-screen bg-canvas text-ink font-sans" style={{ paddingBottom: 'calc(96px + env(safe-area-inset-bottom))' }}>
       <header className="sticky top-0 z-50 bg-canvas/95 border-b border-line px-3 sm:px-4 py-3">
         <div className="max-w-6xl mx-auto flex flex-nowrap items-center gap-1.5 sm:gap-3">
           <div className="flex items-center gap-3 mr-auto min-w-0">
             <div className="w-10 h-10 bg-accent-solid rounded-xl flex items-center justify-center shrink-0 shadow-lg shadow-accent-solid/20">
-              <Wallet className="text-white w-5 h-5" aria-hidden="true" />
+              <Wallet className="text-on-accent w-5 h-5" aria-hidden="true" />
             </div>
             {/* Sem API (modo offline) o selo aparece também no celular; no restante o título some abaixo de sm, sem deixar espaço vazio */}
             <h1 className={cn("font-bold text-lg leading-none font-display tracking-tight items-center gap-2", isMockApi ? "flex" : "hidden sm:flex")}>
@@ -838,9 +853,11 @@ function Portal({ session, onLogout }: PortalProps) {
               {isMockApi && (
                 <span
                   title="Sem API: os dados ficam só neste navegador"
-                  className="text-[11px] font-bold uppercase tracking-wider text-sky-300 bg-sky-400/10 border border-sky-400/30 rounded-md px-1.5 py-0.5"
+                  className="text-xs font-bold uppercase tracking-wider text-info bg-info/10 border border-info/30 rounded-md px-1.5 py-0.5"
                 >
-                  Offline
+                  {/* No celular só o ícone cabe ao lado do mês */}
+                  <CloudOff className="w-4 h-4 sm:hidden" aria-hidden="true" />
+                  <span className="sr-only sm:not-sr-only">Offline</span>
                 </span>
               )}
             </h1>
@@ -872,7 +889,7 @@ function Portal({ session, onLogout }: PortalProps) {
             type="button"
             onClick={() => setIsSearchOpen(true)}
             aria-label="Buscar gastos em todos os meses"
-            className="w-11 h-11 shrink-0 flex items-center justify-center rounded-xl border border-line bg-surface text-gray-400 hover:text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+            className="w-11 h-11 shrink-0 flex items-center justify-center rounded-xl border border-line bg-surface text-muted hover:text-ink transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
           >
             <Search className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -885,15 +902,15 @@ function Portal({ session, onLogout }: PortalProps) {
               className={cn(
                 "relative w-11 h-11 flex items-center justify-center rounded-xl border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70",
                 detected.pendingCount > 0
-                  ? "border-amber-400/40 bg-amber-400/10 text-amber-300"
-                  : "border-line bg-surface text-gray-400 hover:text-white",
+                  ? "border-warn/40 bg-warn/10 text-warn"
+                  : "border-line bg-surface text-muted hover:text-ink",
               )}
             >
               <Bell className="w-5 h-5" aria-hidden="true" />
               {detected.pendingCount > 0 && (
                 <span
                   aria-hidden="true"
-                  className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-amber-400 text-black text-xs font-bold flex items-center justify-center ring-2 ring-canvas"
+                  className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-warn text-on-status text-xs font-bold flex items-center justify-center ring-2 ring-canvas"
                 >
                   {detected.pendingCount}
                 </span>
@@ -901,7 +918,7 @@ function Portal({ session, onLogout }: PortalProps) {
               {pushEstado?.inscrito && (
                 <span
                   aria-hidden="true"
-                  className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-canvas"
+                  className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-ok ring-2 ring-canvas"
                 />
               )}
             </button>
@@ -917,6 +934,8 @@ function Portal({ session, onLogout }: PortalProps) {
             onOpenUsers={!isMockApi && session.user.isAdmin ? () => setIsUsersModalOpen(true) : undefined}
             onOpenSettings={isMockApi ? undefined : () => setIsSettingsOpen(true)}
             onLogout={onLogout}
+            themeChoice={themeChoice}
+            onChangeTheme={onChangeTheme}
           />
         </div>
       </header>
@@ -925,22 +944,22 @@ function Portal({ session, onLogout }: PortalProps) {
         {showMigrationBanner && (
           <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-4 rounded-2xl border border-accent/30 bg-accent/5">
             <MonitorUp className="w-5 h-5 text-accent shrink-0" aria-hidden="true" />
-            <p className="text-sm text-gray-300 flex-1">
-              Você tem <strong className="text-white">{Object.keys(browserData!.monthlyData).length} mês(es)</strong> salvos
+            <p className="text-sm text-soft flex-1">
+              Você tem <strong className="text-ink">{Object.keys(browserData!.monthlyData).length} mês(es)</strong> salvos
               só neste navegador, da versão anterior do app. Envie para sua conta para não perder nada.
             </p>
             <div className="flex gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setIsDataModalOpen(true)}
-                className="bg-accent-solid hover:bg-accent-solid-hover text-white text-sm font-bold px-4 py-2 rounded-xl transition-colors"
+                className="bg-accent-solid hover:bg-accent-solid-hover text-on-accent text-sm font-bold px-4 min-h-[44px] rounded-xl transition-colors"
               >
                 Enviar para minha conta
               </button>
               <button
                 type="button"
                 onClick={() => setHideMigrationBanner(true)}
-                className="text-sm text-gray-400 hover:text-white px-3 py-2 rounded-xl transition-colors"
+                className="text-sm text-muted hover:text-ink px-3 min-h-[44px] rounded-xl transition-colors"
               >
                 Agora não
               </button>

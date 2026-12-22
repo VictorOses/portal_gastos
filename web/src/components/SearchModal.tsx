@@ -1,14 +1,16 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { Search, X } from 'lucide-react';
-import { format, subMonths } from 'date-fns';
+import { ArrowDownWideNarrow, Search, X } from 'lucide-react';
+import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { useModal } from '../hooks/useModal';
 import { api } from '../lib/api';
 import { ApiError } from '../lib/apiError';
 import { CATEGORIES } from '../lib/categories';
 import { monthKeyToDate } from '../lib/finance';
+import { PERIODS, PeriodId, SortId, filterResult, highlightRanges, periodRange, sortHits } from '../lib/search';
 import { cn, formatCurrency } from '../lib/utils';
-import { CreditCard, SearchHit, SearchResult, Tag } from '../types';
+import { CategoriaGasto, CreditCard, SearchHit, SearchResult, Tag } from '../types';
+import { CardThumb } from './CardThumb';
 import { ModalShell } from './ModalShell';
 
 interface SearchModalProps {
@@ -21,41 +23,31 @@ interface SearchModalProps {
   onOpenHit: (hit: SearchHit) => void;
 }
 
-type PeriodId = 'month' | '3' | '6' | 'year';
-const PERIODS: { id: PeriodId; label: string }[] = [
-  { id: 'month', label: 'Este mês' },
-  { id: '3', label: 'Últimos 3 meses' },
-  { id: '6', label: 'Últimos 6 meses' },
-  { id: 'year', label: 'Este ano' },
-];
 /** Lembra o período enquanto o app está aberto */
-let lastPeriod: PeriodId = 'year';
+let lastPeriod: PeriodId = '12';
 
 const MIN_CHARS = 2;
 const DEBOUNCE_MS = 350;
 
 const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ');
 
-function periodRange(id: PeriodId) {
-  const today = new Date();
-  const to = format(today, 'yyyy-MM');
-  const from = id === 'month' ? to
-    : id === 'year' ? `${today.getFullYear()}-01`
-    : format(subMonths(today, Number(id) - 1), 'yyyy-MM');
-  return { from, to };
-}
+const chipClass = (active: boolean) => cn(
+  "shrink-0 min-h-[44px] px-3.5 flex items-center gap-2 rounded-full border text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70",
+  active ? "bg-accent-solid border-accent-solid text-on-accent" : "border-line bg-raised text-ink hover:border-edge",
+);
+const chipRowClass = "flex gap-1.5 overflow-x-auto scrollbar-hide -mx-1 px-1 py-1";
 
-/** Destaca o trecho buscado (comparando sem acento; o texto mostrado continua o original) */
+/** Destaca as palavras buscadas */
 function Highlight({ text, term }: { text: string; term: string }) {
-  const wanted = norm(term.trim());
-  const index = wanted ? norm(text).indexOf(wanted) : -1;
-  // Só destaca quando a normalização não mudou o tamanho do texto (posições batem)
-  if (index < 0 || norm(text).length !== text.length) return <>{text}</>;
+  let end = 0;
   return (
     <>
-      {text.slice(0, index)}
-      <mark className="bg-accent/35 text-white rounded px-0.5">{text.slice(index, index + wanted.length)}</mark>
-      {text.slice(index + wanted.length)}
+      {highlightRanges(text, term).map(([from, to]) => {
+        const before = text.slice(end, from);
+        end = to;
+        return <Fragment key={from}>{before}<mark className="bg-accent/35 text-ink rounded px-0.5">{text.slice(from, to)}</mark></Fragment>;
+      })}
+      {text.slice(end)}
     </>
   );
 }
@@ -64,11 +56,14 @@ function Highlight({ text, term }: { text: string; term: string }) {
 export function SearchModal({ isOpen, onClose, cards, tags, hideValues, onOpenHit }: SearchModalProps) {
   const dialogRef = useModal<HTMLDivElement>(isOpen, onClose);
   const inputRef = useRef<HTMLInputElement>(null);
+  const periodsRef = useRef<HTMLDivElement>(null);
   const [term, setTerm] = useState('');
   const [period, setPeriod] = useState<PeriodId>(lastPeriod);
   const [result, setResult] = useState<SearchResult | null>(null);
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [category, setCategory] = useState<CategoriaGasto>();
+  const [cardId, setCardId] = useState<string>();
+  const [sort, setSort] = useState<SortId>('recent');
 
   const trimmed = term.trim();
   const { from, to } = periodRange(period);
@@ -79,21 +74,25 @@ export function SearchModal({ isOpen, onClose, cards, tags, hideValues, onOpenHi
     return () => window.clearTimeout(timer);
   }, [isOpen]);
 
+  // O período escolhido fica sempre à vista, no meio da fileira
+  useEffect(() => {
+    const row = periodsRef.current;
+    const chosen = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (row && chosen) row.scrollLeft += chosen.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - chosen.offsetWidth) / 2;
+  }, [isOpen, period]);
+
   useEffect(() => {
     if (!isOpen || trimmed.length < MIN_CHARS) {
       setResult(null);
-      setLoading(false);
       setError(null);
       return;
     }
     let cancelled = false;
-    setLoading(true);
     setError(null);
     const timer = window.setTimeout(() => {
       api.searchExpenses(trimmed, from, to)
         .then(r => { if (!cancelled) setResult(r); })
-        .catch(e => { if (!cancelled) setError(e instanceof ApiError ? e.message : 'Não foi possível buscar agora. Tente de novo.'); })
-        .finally(() => { if (!cancelled) setLoading(false); });
+        .catch(e => { if (!cancelled) setError(e instanceof ApiError ? e.message : 'Não foi possível buscar agora. Tente de novo.'); });
     }, DEBOUNCE_MS);
     return () => {
       cancelled = true;
@@ -112,16 +111,26 @@ export function SearchModal({ isOpen, onClose, cards, tags, hideValues, onOpenHi
   const matchedTag = tags.find(t => norm(t.name) === norm(trimmed));
   const suggestions = tags.filter(t => t.active).slice(0, 5).map(t => t.name);
 
-  const monthsCount = result?.byMonth.length ?? 0;
-  const maxMonth = Math.max(0, ...(result?.byMonth.map(m => m.total) ?? [0]));
+  // Filtros só com o que apareceu na busca; um que sumiu com a nova busca deixa de valer
+  const categoriesFound = [...new Set<CategoriaGasto>(result?.hits.map(h => h.category) ?? [])];
+  const cardsFound = cards.filter(c => result?.hits.some(h => h.cardId === c.id));
+  const activeCategory = category && categoriesFound.includes(category) ? category : undefined;
+  const activeCard = cardsFound.find(c => c.id === cardId);
+  const view = result && filterResult(result, { category: activeCategory, cardId: activeCard?.id });
+
+  const monthsCount = view?.byMonth.length ?? 0;
+  // Média só dos meses em que houve gasto: quem usa o app há pouco tempo não divide por meses vazios
+  const monthsWithSpending = view?.byMonth.filter(m => m.total > 0).length ?? 0;
+  const maxMonth = Math.max(0, ...(view?.byMonth.map(m => m.total) ?? [0]));
   const monthLabel = (key: string, pattern = 'MMM') => format(monthKeyToDate(key), pattern, { locale: ptBR });
-  const totalOf = (key: string) => result?.byMonth.find(m => m.monthKey === key)?.total ?? 0;
+  const totalOf = (key: string) => view?.byMonth.find(m => m.monthKey === key)?.total ?? 0;
 
   const renderBody = () => {
     if (trimmed.length < MIN_CHARS) {
       return (
-        <div className="text-sm text-gray-400">
-          <p>Busque pela descrição, por um item de compra agrupada ou pelo nome de uma tag.</p>
+        <div className="text-sm text-muted">
+          <p>Busque pela descrição, por um item de compra agrupada, por uma tag ou pelo valor.</p>
+          <p className="mt-1">Dá para juntar palavras (<strong className="text-ink">uber aeroporto</strong>) ou digitar <strong className="text-ink">89,90</strong>.</p>
           {suggestions.length > 0 && (
             <div className="flex flex-wrap gap-2 mt-3">
               {suggestions.map(s => (
@@ -129,7 +138,7 @@ export function SearchModal({ isOpen, onClose, cards, tags, hideValues, onOpenHi
                   key={s}
                   type="button"
                   onClick={() => setTerm(s)}
-                  className="min-h-[44px] px-4 rounded-full border border-line text-gray-200 text-sm font-semibold hover:border-zinc-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+                  className="min-h-[44px] px-4 rounded-full border border-line text-ink text-sm font-semibold hover:border-edge focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
                 >
                   {s}
                 </button>
@@ -139,66 +148,110 @@ export function SearchModal({ isOpen, onClose, cards, tags, hideValues, onOpenHi
         </div>
       );
     }
-    if (error) return <p className="text-sm text-rose-300 py-6 text-center" role="alert">{error}</p>;
-    if (!result || (loading && result.term !== trimmed)) {
-      return <p className="text-sm text-gray-400 py-6 text-center" role="status">Buscando…</p>;
+    if (error) return <p className="text-sm text-bad py-6 text-center" role="alert">{error}</p>;
+    // Resultado de outra busca ou de outro período não vale para esta
+    if (!result || !view || result.term !== trimmed || result.from !== from || result.to !== to) {
+      return <p className="text-sm text-muted py-6 text-center" role="status">Buscando…</p>;
     }
     if (result.count === 0) {
       return (
-        <div className="text-center py-8 px-4 border border-dashed border-line rounded-2xl text-gray-400 text-sm">
-          <p className="font-bold text-gray-100 mb-1">Nada encontrado para “{result.term}”</p>
-          Tente outra palavra ou um período maior.
+        <div className="text-center py-8 px-4 border border-dashed border-line rounded-2xl text-muted text-sm">
+          <p className="font-bold text-ink mb-1">Nada encontrado para “{result.term}”</p>
+          {period === '24' ? 'Tente outra palavra ou só parte dela.' : 'Tente outra palavra ou procure em mais meses.'}
+          {period !== '24' && (
+            <button type="button" onClick={() => choosePeriod('24')} className={cn(chipClass(false), "mx-auto mt-4")}>
+              Buscar em 24 meses
+            </button>
+          )}
         </div>
       );
     }
 
     let lastMonth = '';
+    const filters = (categoriesFound.length > 1 || cardsFound.length > 1) && (
+      <div role="group" aria-label="Filtrar resultados" className={cn(chipRowClass, "mb-2")}>
+        {categoriesFound.length > 1 && categoriesFound.map(id => (
+          <button key={id} type="button" aria-pressed={activeCategory === id} onClick={() => setCategory(activeCategory === id ? undefined : id)} className={chipClass(activeCategory === id)}>
+            <span className={cn("w-2.5 h-2.5 rounded-full", CATEGORIES[id].dotClass)} aria-hidden="true" />
+            {CATEGORIES[id].label}
+          </button>
+        ))}
+        {cardsFound.length > 1 && cardsFound.map(c => (
+          <button key={c.id} type="button" aria-pressed={activeCard?.id === c.id} onClick={() => setCardId(activeCard?.id === c.id ? undefined : c.id)} className={chipClass(activeCard?.id === c.id)}>
+            <CardThumb name={c.name} size="sm" />
+            {c.name}
+          </button>
+        ))}
+      </div>
+    );
+    if (view.count === 0) {
+      return (
+        <>
+          {filters}
+          <p className="py-8 px-4 text-center text-sm text-muted border border-dashed border-line rounded-2xl">Nada com esses dois filtros juntos. Toque em um deles para tirar.</p>
+        </>
+      );
+    }
     return (
       <>
+        {filters}
         <div className="rounded-2xl border border-accent/30 bg-accent/10 p-4">
-          <p className="text-xs font-semibold text-accent-soft">
-            {result.term} · {PERIODS.find(p => p.id === period)!.label.toLowerCase()}
+          <p className="text-xs font-semibold text-accent">
+            {[result.term, activeCategory && CATEGORIES[activeCategory].label, activeCard?.name, PERIODS.find(p => p.id === period)!.long].filter(Boolean).join(' · ')}
           </p>
-          <p className="text-3xl font-bold font-display tabular-nums mt-0.5">{mask(result.total)}</p>
-          <p className="text-xs text-gray-300 mt-1 tabular-nums">
-            {result.count} {result.count === 1 ? 'lançamento' : 'lançamentos'}
-            {monthsCount > 1 && ` · média de ${mask(result.total / monthsCount)} por mês`}
+          <p className="text-3xl font-bold font-display tabular-nums mt-0.5">{mask(view.total)}</p>
+          <p className="text-xs text-soft mt-1 tabular-nums">
+            {view.count} {view.count === 1 ? 'lançamento' : 'lançamentos'}
+            {monthsWithSpending > 1 && ` · média de ${mask(view.total / monthsWithSpending)} nos ${monthsWithSpending} meses com gasto`}
           </p>
           {matchedTag && (
-            <p className="inline-block mt-2 text-xs text-indigo-100 bg-accent/25 rounded-full px-2.5 py-0.5">Inclui tudo com a tag {matchedTag.name}</p>
+            <p className="inline-block mt-2 text-xs text-ink bg-accent/25 rounded-full px-2.5 py-0.5">Inclui tudo com a tag {matchedTag.name}</p>
           )}
 
           {monthsCount > 1 && (
             <div
               role="img"
-              aria-label={`Total por mês: ${result.byMonth.map(m => `${monthLabel(m.monthKey, 'MMMM')} ${mask(m.total)}`).join(', ')}`}
-              className="grid gap-1.5 items-end h-28 mt-4"
+              aria-label={`Total por mês: ${view.byMonth.map(m => `${monthLabel(m.monthKey, 'MMMM')} ${mask(m.total)}`).join(', ')}`}
+              className={cn("grid items-end h-28 mt-4", monthsCount > 12 ? "gap-0.5" : "gap-1.5")}
               style={{ gridTemplateColumns: `repeat(${monthsCount}, minmax(0, 1fr))` }}
             >
-              {result.byMonth.map(m => (
+              {view.byMonth.map((m, i) => (
                 <div key={m.monthKey} title={`${monthLabel(m.monthKey, 'MMMM')}: ${mask(m.total)}`} className="flex flex-col items-center justify-end gap-1 h-full min-w-0">
                   {monthsCount <= 6 && m.total > 0 && !hideValues && (
-                    <span aria-hidden="true" className="text-[10px] font-bold text-gray-200 tabular-nums whitespace-nowrap">{Math.round(m.total)}</span>
+                    <span aria-hidden="true" className="text-[11px] font-bold text-ink tabular-nums whitespace-nowrap">{Math.round(m.total)}</span>
                   )}
                   <span
                     aria-hidden="true"
                     className={cn("block w-3/4 max-w-[26px] rounded-t", m.total > 0 ? "bg-accent" : "bg-line")}
                     style={{ height: `${maxMonth > 0 ? Math.max(2, Math.round((m.total / maxMonth) * 72)) : 2}px` }}
                   />
-                  <span aria-hidden="true" className="text-[10px] text-gray-400 capitalize">{monthLabel(m.monthKey).replace('.', '')}</span>
+                  <span aria-hidden="true" className="text-[11px] h-4 whitespace-nowrap text-muted capitalize">{(monthsCount <= 12 || i % 3 === 0) && monthLabel(m.monthKey).replace('.', '')}</span>
                 </div>
               ))}
             </div>
           )}
         </div>
 
+        {view.count > 1 && (
+          <div className="flex justify-end mt-2 -mb-2">
+            <button
+              type="button"
+              onClick={() => setSort(sort === 'recent' ? 'value' : 'recent')}
+              aria-label={`Ordem: ${sort === 'recent' ? 'mais recentes' : 'maior valor'}. Trocar`}
+              className="min-h-[44px] px-2 flex items-center gap-2 text-sm font-semibold text-accent hover:text-ink rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+            >
+              <ArrowDownWideNarrow className="w-4 h-4" aria-hidden="true" />
+              {sort === 'recent' ? 'Mais recentes' : 'Maior valor'}
+            </button>
+          </div>
+        )}
         <ul className="mt-2">
-          {result.hits.map(hit => {
-            const header = hit.monthKey !== lastMonth;
+          {sortHits(view.hits, sort).map(hit => {
+            const header = sort === 'recent' && hit.monthKey !== lastMonth;
             lastMonth = hit.monthKey;
             const category = CATEGORIES[hit.category];
             const details = [
-              `${hit.date.slice(8)}/${hit.date.slice(5, 7)}`,
+              `${hit.date.slice(8)}/${hit.date.slice(5, 7)}${sort === 'value' ? `/${hit.date.slice(0, 4)}` : ''}`,
               category.label,
               cardName(hit.cardId),
               tagName(hit.tagId),
@@ -206,7 +259,7 @@ export function SearchModal({ isOpen, onClose, cards, tags, hideValues, onOpenHi
             return (
               <Fragment key={`${hit.monthKey}-${hit.id}`}>
                 {header && (
-                  <li aria-hidden="true" className="flex justify-between text-xs font-bold uppercase tracking-wider text-gray-400 pt-4 pb-1">
+                  <li aria-hidden="true" className="flex justify-between text-xs font-bold uppercase tracking-wider text-muted pt-4 pb-1">
                     <span className="capitalize">{monthLabel(hit.monthKey, 'MMMM yyyy')}</span>
                     <span className="tabular-nums">{mask(totalOf(hit.monthKey))}</span>
                   </li>
@@ -216,12 +269,12 @@ export function SearchModal({ isOpen, onClose, cards, tags, hideValues, onOpenHi
                     type="button"
                     onClick={() => onOpenHit(hit)}
                     aria-label={`${hit.description}, ${details}, ${mask(hit.value)}. Abrir para ver ou editar`}
-                    className="w-full flex items-center gap-3 min-h-[56px] py-2 text-left rounded-lg hover:bg-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+                    className="w-full flex items-center gap-3 min-h-[56px] py-2 text-left rounded-lg hover:bg-ink/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
                   >
                     <span className={cn("w-2.5 h-2.5 rounded-full shrink-0", category.dotClass)} aria-hidden="true" />
                     <span className="flex-1 min-w-0">
                       <span className="block text-sm font-semibold truncate"><Highlight text={hit.description} term={trimmed} /></span>
-                      <span className="block text-xs text-gray-400 truncate">
+                      <span className="block text-xs text-muted truncate">
                         {details}
                         {hit.items.length > 0 && <> · item: <Highlight text={hit.items.join(', ')} term={trimmed} /></>}
                       </span>
@@ -233,7 +286,7 @@ export function SearchModal({ isOpen, onClose, cards, tags, hideValues, onOpenHi
             );
           })}
         </ul>
-        <p className="text-xs text-gray-400 mt-3">Nos compartilhados conta só a sua parte. Entradas e categorias escondidas ficam de fora.</p>
+        <p className="text-xs text-muted mt-3">Nos compartilhados conta só a sua parte. Entradas e categorias escondidas ficam de fora.</p>
       </>
     );
   };
@@ -252,41 +305,38 @@ export function SearchModal({ isOpen, onClose, cards, tags, hideValues, onOpenHi
     >
       <div className="p-6 space-y-4">
         <div className="flex items-center gap-2 bg-canvas border border-line rounded-xl pl-3 focus-within:border-accent transition-colors">
-          <Search className="w-4 h-4 text-gray-400 shrink-0" aria-hidden="true" />
+          <Search className="w-4 h-4 text-muted shrink-0" aria-hidden="true" />
           <input
             ref={inputRef}
             type="search"
             value={term}
             onChange={e => setTerm(e.target.value)}
             maxLength={60}
-            placeholder="Ex.: médico, mercado, uber"
+            placeholder="Ex.: mercado, uber, 89,90"
             aria-label="O que você quer encontrar"
             autoComplete="off"
-            className="flex-1 min-w-0 min-h-[48px] bg-transparent font-semibold placeholder:text-gray-400 focus:outline-none [&::-webkit-search-cancel-button]:appearance-none"
+            className="flex-1 min-w-0 min-h-[48px] bg-transparent font-semibold placeholder:text-muted focus:outline-none [&::-webkit-search-cancel-button]:appearance-none"
           />
           {term && (
             <button
               type="button"
               onClick={() => { setTerm(''); inputRef.current?.focus(); }}
               aria-label="Limpar busca"
-              className="w-11 h-11 flex items-center justify-center text-gray-400 hover:text-white rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+              className="w-11 h-11 flex items-center justify-center text-muted hover:text-ink rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
           )}
         </div>
 
-        <div role="group" aria-label="Período" className="flex gap-1.5 overflow-x-auto scrollbar-hide -mx-1 px-1 pb-1">
+        <div ref={periodsRef} role="group" aria-label="Período" className={chipRowClass}>
           {PERIODS.map(p => (
             <button
               key={p.id}
               type="button"
               aria-pressed={period === p.id}
               onClick={() => choosePeriod(p.id)}
-              className={cn(
-                "shrink-0 min-h-[44px] px-3.5 rounded-full border text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70",
-                period === p.id ? "bg-accent-solid border-accent-solid text-white" : "border-line bg-raised text-gray-200 hover:border-zinc-600",
-              )}
+              className={chipClass(period === p.id)}
             >
               {p.label}
             </button>

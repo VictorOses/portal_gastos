@@ -98,8 +98,8 @@ export function DetectedPurchasesModal({
       <li key={p.id} className="relative overflow-hidden rounded-2xl">
         {/* Fundo revelado ao arrastar: direita = incluir, esquerda = ignorar */}
         <div aria-hidden="true" className="absolute inset-0 flex items-center justify-between px-5 text-sm font-bold">
-          <span className={changed ? 'text-blue-300' : 'text-green-300'}>✓ {primaryLabel(p)}</span>
-          <span className="text-gray-300">Ignorar ✕</span>
+          <span className={changed ? 'text-info' : 'text-ok'}>✓ {primaryLabel(p)}</span>
+          <span className="text-soft">Ignorar ✕</span>
         </div>
         <motion.div
           drag="x"
@@ -112,19 +112,19 @@ export function DetectedPurchasesModal({
           }}
           className={cn(
             'relative bg-raised border border-line rounded-2xl p-3.5 space-y-3',
-            changed ? 'shadow-[inset_4px_0_0_#60a5fa]' : 'shadow-[inset_4px_0_0_#4ade80]',
+            changed ? 'shadow-[inset_4px_0_0_rgb(var(--info))]' : 'shadow-[inset_4px_0_0_rgb(var(--ok))]',
           )}
         >
           <div className="flex items-start gap-3">
             {name
               ? <CardThumb name={name} />
-              : <span aria-hidden="true" className="shrink-0 w-11 h-7 rounded-md border border-dashed border-gray-500 text-gray-400 grid place-items-center text-xs font-bold">?</span>}
+              : <span aria-hidden="true" className="shrink-0 w-11 h-7 rounded-md border border-dashed border-edge text-muted grid place-items-center text-xs font-bold">?</span>}
             <div className="min-w-0 flex-1">
               <p className="font-bold break-words">{store}</p>
-              <p className="text-xs text-gray-400">{p.time} · {card}</p>
+              <p className="text-xs text-muted">{p.time} · {card}</p>
               <span className={cn(
-                'inline-block mt-1.5 rounded-full px-2 py-0.5 text-[11px] font-bold',
-                changed ? 'bg-blue-400/15 text-blue-300' : 'bg-green-400/15 text-green-300',
+                'inline-block mt-1.5 rounded-full px-2 py-0.5 text-xs font-bold',
+                changed ? 'bg-info/15 text-info' : 'bg-ok/15 text-ok',
               )}>
                 {changed ? 'Valor mudou' : match?.kind === 'same' ? 'Já lançada' : 'Nova'}
               </span>
@@ -133,12 +133,12 @@ export function DetectedPurchasesModal({
           </div>
 
           {match?.kind === 'same' && (
-            <p className="text-xs text-green-200 bg-green-400/10 rounded-lg px-2.5 py-2">
+            <p className="text-xs text-ok bg-ok/10 rounded-lg px-2.5 py-2">
               Já está em “{match.linkName}” com o mesmo valor.
             </p>
           )}
           {match?.kind === 'different' && (
-            <p className="text-xs text-amber-200 bg-amber-400/10 rounded-lg px-2.5 py-2">
+            <p className="text-xs text-warn bg-warn/10 rounded-lg px-2.5 py-2">
               “{match.linkName}” está lançada em <strong>{mask(match.transaction.value)}</strong>.
               O banco cobrou {mask(Math.abs(difference))} {difference > 0 ? 'a mais' : 'a menos'}.
             </p>
@@ -150,7 +150,7 @@ export function DetectedPurchasesModal({
               onClick={() => onDiscard(p)}
               aria-label={`Ignorar compra em ${store}`}
               title="Ignorar"
-              className="min-h-[44px] grid place-items-center rounded-xl border border-line text-gray-300 hover:text-white hover:border-zinc-600 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+              className="min-h-[44px] grid place-items-center rounded-xl border border-line text-soft hover:text-ink hover:border-edge transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -158,7 +158,7 @@ export function DetectedPurchasesModal({
               type="button"
               onClick={() => onLink(p)}
               aria-label={`Vincular compra em ${store} a um lançamento existente`}
-              className="min-h-[44px] rounded-xl border border-line text-sm font-bold hover:border-zinc-600 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+              className="min-h-[44px] rounded-xl border border-line text-sm font-bold hover:border-edge transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
             >
               Vincular
             </button>
@@ -166,8 +166,8 @@ export function DetectedPurchasesModal({
               type="button"
               onClick={() => runPrimary(p)}
               className={cn(
-                'min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl text-sm font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70',
-                changed ? 'bg-blue-400 hover:bg-blue-300 text-blue-950' : 'bg-green-500 hover:bg-green-400 text-green-950',
+                'min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl text-sm font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70',
+                changed ? 'bg-info hover:bg-info/90 text-on-status' : 'bg-ok hover:bg-ok/90 text-on-status',
               )}
             >
               <PrimaryIcon className="w-4 h-4" strokeWidth={3} aria-hidden="true" />
@@ -193,16 +193,16 @@ export function DetectedPurchasesModal({
     >
       <div className="p-6 space-y-5">
         {pending.length > 0 && (
-          <div className="rounded-2xl border border-[#1f7a48] bg-gradient-to-br from-[#0d3b24] to-[#121a15] p-4">
-            <p className="text-xs text-[#a7c9b5]">Total a revisar</p>
-            <p className="text-3xl font-bold font-display tabular-nums text-green-400">{mask(sum(pending))}</p>
+          <div className="rounded-2xl border border-ok/30 bg-ok/10 p-4">
+            <p className="text-xs text-soft">Total a revisar</p>
+            <p className="text-3xl font-bold font-display tabular-nums text-ok">{mask(sum(pending))}</p>
             {pendingInMonth > 0 && (
-              <div className="mt-3 pt-3 border-t border-[#1f7a48]/40 flex items-center justify-between gap-3 text-xs text-[#a7c9b5]">
-                <p>Disponível hoje<br /><strong className="text-sm tabular-nums text-green-100">{mask(available)}</strong></p>
+              <div className="mt-3 pt-3 border-t border-ok/30 flex items-center justify-between gap-3 text-xs text-soft">
+                <p>Disponível hoje<br /><strong className="text-sm tabular-nums text-ink">{mask(available)}</strong></p>
                 <span aria-hidden="true">→</span>
                 <p className="text-right">
                   {pendingInMonthList.length < pending.length ? 'Se incluir o deste mês' : 'Se incluir tudo'}<br />
-                  <strong className="text-sm tabular-nums text-green-100">{mask(afterAll)}</strong>
+                  <strong className="text-sm tabular-nums text-ink">{mask(afterAll)}</strong>
                 </p>
               </div>
             )}
@@ -210,8 +210,8 @@ export function DetectedPurchasesModal({
         )}
 
         {pending.length === 0 && (
-          <div className="text-center py-6 px-3 border border-dashed border-line rounded-xl text-gray-400">
-            <p className="font-bold text-white">Tudo revisado</p>
+          <div className="text-center py-6 px-3 border border-dashed border-line rounded-xl text-muted">
+            <p className="font-bold text-ink">Tudo revisado</p>
             <p className="text-sm mt-1">Novas compras aparecem aqui assim que você pagar com o cartão.</p>
           </div>
         )}
@@ -220,7 +220,7 @@ export function DetectedPurchasesModal({
           const ofDay = pending.filter(p => p.date === day);
           return (
             <section key={day} aria-label={dayLabel(day)} className="space-y-2">
-              <h3 className="flex justify-between text-[11px] font-bold uppercase tracking-wider text-gray-400">
+              <h3 className="flex justify-between text-xs font-bold uppercase tracking-wider text-muted">
                 <span>{dayLabel(day)}</span>
                 <span className="tabular-nums">{mask(sum(ofDay))}</span>
               </h3>
@@ -236,7 +236,7 @@ export function DetectedPurchasesModal({
                 type="button"
                 onClick={() => setShowHandled(v => !v)}
                 aria-expanded={showHandled}
-                className="w-full min-h-[44px] flex items-center justify-between text-sm text-gray-400 hover:text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 rounded-lg"
+                className="w-full min-h-[44px] flex items-center justify-between text-sm text-muted hover:text-ink transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 rounded-lg"
               >
                 <span>Tratadas recentemente ({handled.length})</span>
                 <ChevronDown className={cn('w-4 h-4 transition-transform', showHandled && 'rotate-180')} aria-hidden="true" />
@@ -244,16 +244,16 @@ export function DetectedPurchasesModal({
             </h3>
             {showHandled && <ul>
               {handled.map(p => (
-                <li key={p.id} className="flex items-center gap-2 min-h-[44px] text-xs text-gray-400">
+                <li key={p.id} className="flex items-center gap-2 min-h-[44px] text-xs text-muted">
                   <span className="min-w-0 flex-1 break-words">
-                    <span className="text-gray-300">{friendlyStore(p.store)}</span> · {mask(p.value)} · {p.status === 'included' ? 'incluída' : 'ignorada'}
+                    <span className="text-soft">{friendlyStore(p.store)}</span> · {mask(p.value)} · {p.status === 'included' ? 'incluída' : 'ignorada'}
                   </span>
                   {/* Incluída já virou lançamento: para desfazer, exclua o lançamento na lista do mês */}
                   {p.status === 'discarded' && (
                     <button
                       type="button"
                       onClick={() => onRestore(p)}
-                      className="min-h-[44px] px-2 font-bold text-accent-soft hover:text-white transition-colors"
+                      className="min-h-[44px] px-2 font-bold text-accent underline decoration-edge underline-offset-4 hover:text-ink transition-colors"
                     >
                       Voltar para pendentes
                     </button>
@@ -264,12 +264,12 @@ export function DetectedPurchasesModal({
           </section>
         )}
 
-        <div className="border-t border-line pt-1 flex items-center justify-between gap-2 text-sm text-gray-400">
+        <div className="border-t border-line pt-1 flex items-center justify-between gap-2 text-sm text-muted">
           <p>Atalho do iPhone</p>
           <button
             type="button"
             onClick={onOpenSettings}
-            className="min-h-[44px] flex items-center gap-1 font-bold hover:text-white transition-colors rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+            className="min-h-[44px] flex items-center gap-1 font-bold hover:text-ink transition-colors rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
           >
             Configurar <ChevronRight className="w-4 h-4" aria-hidden="true" />
           </button>

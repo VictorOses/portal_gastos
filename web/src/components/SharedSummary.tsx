@@ -91,14 +91,14 @@ export function SharedSummary({ total, mine, percent, onChangePercent }: SharedS
     <div className="px-4 py-3 border-b border-line space-y-3">
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <p className="text-[11px] text-gray-400 font-bold uppercase">Sua parte ({formatPercent(percent)})</p>
+          <p className="text-xs text-muted font-bold uppercase">Sua parte ({formatPercent(percent)})</p>
           <p className="text-base font-bold font-display">{formatCurrency(mine)}</p>
-          <p className="text-[11px] text-gray-400">entra no seu saldo</p>
+          <p className="text-xs text-muted">entra no seu saldo</p>
         </div>
         <div className="text-right">
-          <p className="text-[11px] text-gray-400 font-bold uppercase">Outra pessoa ({formatPercent(otherPercent)})</p>
-          <p className="text-base font-bold font-display text-gray-300">{formatCurrency(other)}</p>
-          <p className="text-[11px] text-gray-400">não entra no seu saldo</p>
+          <p className="text-xs text-muted font-bold uppercase">Outra pessoa ({formatPercent(otherPercent)})</p>
+          <p className="text-base font-bold font-display text-soft">{formatCurrency(other)}</p>
+          <p className="text-xs text-muted">não entra no seu saldo</p>
         </div>
       </div>
 
@@ -118,21 +118,21 @@ export function SharedSummary({ total, mine, percent, onChangePercent }: SharedS
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
           onKeyDown={handleKeyDown}
-          className="relative h-5 flex items-center cursor-grab active:cursor-grabbing touch-none select-none rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-500/60"
+          className="relative h-5 flex items-center cursor-grab active:cursor-grabbing touch-none select-none rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-cat-shared/60"
         >
-          <div className="h-1.5 w-full bg-zinc-600 rounded-full overflow-hidden" aria-hidden="true">
-            <div className="h-full bg-pink-500 rounded-full" style={{ width: `${clamp(displayPercent)}%` }} />
+          <div className="h-1.5 w-full bg-edge rounded-full overflow-hidden" aria-hidden="true">
+            <div className="h-full bg-cat-shared rounded-full" style={{ width: `${clamp(displayPercent)}%` }} />
           </div>
           <div
             aria-hidden="true"
-            className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-4 h-4 bg-white border-2 border-pink-500 rounded-full shadow"
+            className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-4 h-4 bg-white border-2 border-cat-shared rounded-full shadow"
             style={{ left: `${clamp(displayPercent)}%` }}
           />
         </div>
       </div>
 
       <div className="flex items-center justify-between gap-3">
-        <label htmlFor={inputId} className="text-xs text-gray-400">Sua parte nos compartilhados</label>
+        <label htmlFor={inputId} className="text-xs text-muted">Sua parte nos compartilhados</label>
         <div className="flex items-center gap-1">
           <input
             id={inputId}
@@ -143,7 +143,7 @@ export function SharedSummary({ total, mine, percent, onChangePercent }: SharedS
             step="1"
             aria-invalid={!!error}
             aria-describedby={error ? `${inputId}-erro` : undefined}
-            className="w-20 bg-canvas border border-line rounded-lg px-2 py-1.5 text-sm text-right font-bold focus:outline-none focus:border-pink-500/60"
+            className="w-20 min-h-[44px] bg-canvas border border-edge rounded-xl px-2 text-sm text-right font-bold focus:outline-none focus:border-cat-shared/60"
             value={draft}
             onChange={e => {
               setDraft(e.target.value);
@@ -152,10 +152,10 @@ export function SharedSummary({ total, mine, percent, onChangePercent }: SharedS
             onBlur={save}
             onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()}
           />
-          <span className="text-sm text-gray-400" aria-hidden="true">%</span>
+          <span className="text-sm text-muted" aria-hidden="true">%</span>
         </div>
       </div>
-      {error && <p id={`${inputId}-erro`} role="alert" className="text-xs text-rose-400">{error}</p>}
+      {error && <p id={`${inputId}-erro`} role="alert" className="text-xs text-bad">{error}</p>}
     </div>
   );
 }

@@ -1,31 +1,128 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Outfit:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/* Claro: "Índigo suave". Escuro: fundo quase preto neutro, o visual original do app. Todas as cores do app saem daqui (nomes em tailwind.config.js).
+   Quem define data-theme é src/lib/theme.ts (e, antes da primeira pintura, o script do index.html).
+   Os contrastes são conferidos em tests/theme.test.mjs. */
 :root {
+  color-scheme: light;
+  --canvas: 245 246 251; /* #f5f6fb */
+  --surface: 255 255 255; /* #ffffff */
+  --raised: 238 240 248; /* #eef0f8 */
+  --line: 223 227 239; /* #dfe3ef */
+  --edge: 129 133 149; /* #818595 */
+  --ink: 31 36 51; /* #1f2433 */
+  --soft: 66 73 96; /* #424960 */
+  --muted: 89 96 117; /* #596075 */
+  --accent: 74 67 214; /* #4a43d6 */
+  --accent-solid: 84 77 224; /* #544de0 */
+  --accent-solid-hover: 68 61 198; /* #443dc6 */
+  --accent-tint: 172 168 246; /* #aca8f6 */
+  --on-accent: 255 255 255; /* #ffffff */
+  --ok: 15 106 67; /* #0f6a43 */
+  --warn: 133 87 0; /* #855700 */
+  --bad: 179 38 61; /* #b3263d */
+  --info: 31 95 168; /* #1f5fa8 */
+  --on-status: 255 255 255; /* #ffffff */
+  --cat-fixed: 133 87 0; /* #855700 */
+  --cat-credit: 116 54 201; /* #7436c9 */
+  --cat-pix: 11 106 128; /* #0b6a80 */
+  --cat-shared: 176 42 104; /* #b02a68 */
+  --cat-extra: 160 65 9; /* #a04109 */
+  --cat-income: 15 106 67; /* #0f6a43 */
+  /* Desenho do iPhone no passo a passo do atalho (cores do iOS) */
+  --ios-bg: 242 242 247; /* #f2f2f7 */
+  --ios-cell: 255 255 255; /* #ffffff */
+  --ios-sep: 220 220 225; /* #dcdce1 */
+  --ios-label: 0 0 0; /* #000000 */
+  --ios-label2: 108 108 112; /* #6c6c70 */
+  --ios-blue: 10 102 214; /* #0a66d6 */
+  --ios-green: 47 179 80; /* #2fb350 */
+  --ios-red: 240 56 59; /* #f0383b */
+  --ios-orange: 240 131 0; /* #f08300 */
+  --ios-off: 199 199 204; /* #c7c7cc */
+  --ios-metal: 169 169 176; /* #a9a9b0 */
+  --ios-frame: 0 0 0; /* #000000 */
+  --ios-mark: 224 84 11; /* #e0540b */
+  --overlay: rgb(31 36 51 / 0.5);
+  --shadow-card: 0 1px 2px rgb(31 36 51 / 0.06), 0 8px 24px -12px rgb(31 36 51 / 0.18);
+  --shadow-lift: 0 12px 32px -8px rgb(31 36 51 / 0.28), 0 2px 8px rgb(31 36 51 / 0.08);
+}
+
+:root[data-theme='dark'] {
   color-scheme: dark;
+  --canvas: 10 10 10; /* #0a0a0a */
+  --surface: 20 20 20; /* #141414 */
+  --raised: 28 28 28; /* #1c1c1c */
+  --line: 38 38 38; /* #262626 */
+  --edge: 113 113 122; /* #71717a */
+  --ink: 255 255 255; /* #ffffff */
+  --soft: 209 213 219; /* #d1d5db */
+  --muted: 156 163 175; /* #9ca3af */
+  --accent: 165 180 252; /* #a5b4fc */
+  --accent-solid: 79 70 229; /* #4f46e5 */
+  --accent-solid-hover: 67 56 202; /* #4338ca */
+  --accent-tint: 165 180 252; /* #a5b4fc */
+  --on-accent: 255 255 255; /* #ffffff */
+  --ok: 110 231 183; /* #6ee7b7 */
+  --warn: 253 224 71; /* #fde047 */
+  --bad: 253 164 175; /* #fda4af */
+  --info: 125 211 252; /* #7dd3fc */
+  --on-status: 10 10 10; /* #0a0a0a */
+  --cat-fixed: 253 224 71; /* #fde047 */
+  --cat-credit: 216 180 254; /* #d8b4fe */
+  --cat-pix: 103 232 249; /* #67e8f9 */
+  --cat-shared: 249 168 212; /* #f9a8d4 */
+  --cat-extra: 253 186 116; /* #fdba74 */
+  --cat-income: 110 231 183; /* #6ee7b7 */
+  /* Desenho do iPhone no passo a passo do atalho (cores do iOS) */
+  --ios-bg: 0 0 0; /* #000000 */
+  --ios-cell: 28 28 30; /* #1c1c1e */
+  --ios-sep: 56 56 58; /* #38383a */
+  --ios-label: 255 255 255; /* #ffffff */
+  --ios-label2: 161 161 168; /* #a1a1a8 */
+  --ios-blue: 77 163 255; /* #4da3ff */
+  --ios-green: 48 209 88; /* #30d158 */
+  --ios-red: 255 69 58; /* #ff453a */
+  --ios-orange: 255 159 10; /* #ff9f0a */
+  --ios-off: 72 72 77; /* #48484d */
+  --ios-metal: 92 92 98; /* #5c5c62 */
+  --ios-frame: 0 0 0; /* #000000 */
+  --ios-mark: 255 159 67; /* #ff9f43 */
+  --overlay: rgb(0 0 0 / 0.7);
+  --shadow-card: 0 10px 30px -5px rgb(0 0 0 / 0.45), 0 2px 8px rgb(0 0 0 / 0.3), inset 0 1px 0 rgb(255 255 255 / 0.045);
+  --shadow-lift: 0 12px 32px -8px rgb(0 0 0 / 0.6), 0 2px 8px rgb(0 0 0 / 0.35);
 }
 
 body {
-  background-color: #0a0a0a;
+  background-color: rgb(var(--canvas));
+  color: rgb(var(--ink));
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
 :focus-visible {
-  outline: 2px solid #818cf8;
+  outline: 2px solid rgb(var(--accent));
   outline-offset: 2px;
 }
 
-/* Elevação consistente dos cards principais: sombra suave + um fio de luz no topo
-   (sugere uma fonte de luz vindo de cima), pra dar profundidade sem fugir do tema escuro. */
+/* Papel de parede da tela bloqueada desenhada no passo a passo do atalho */
+.iphone-papel {
+  background: linear-gradient(165deg, #1e1b4b, #4338ca 45%, #a13d7a 85%, #d9764a);
+}
+
+/* Só no instante da troca de tema (src/lib/theme.ts) */
+:root[data-theme-changing],
+:root[data-theme-changing] * {
+  transition: none !important;
+}
+
+/* Elevação dos cards principais */
 .card-elevated {
-  box-shadow:
-    0 10px 30px -5px rgba(0, 0, 0, 0.45),
-    0 2px 8px rgba(0, 0, 0, 0.3),
-    inset 0 1px 0 rgba(255, 255, 255, 0.045);
+  box-shadow: var(--shadow-card);
 }
 
 /* Custom Scrollbar */
@@ -38,12 +135,12 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #262626;
+  background: rgb(var(--line));
   border-radius: 10px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #3f3f46;
+  background: rgb(var(--edge));
 }
 
 .scrollbar-hide::-webkit-scrollbar {
@@ -67,51 +164,32 @@ body {
 /* Avisos (sonner): verde para incluir, azul para atualizar, vermelho para remover.
    O seletor longo é para vencer o estilo padrão da biblioteca. */
 [data-sonner-toaster] [data-sonner-toast][data-styled='true'] {
-  --toast-cor: #a3a3a3;
-  --toast-fundo: #17171a;
-  --toast-borda: #2a2a30;
-  --toast-titulo: #f3f4f6;
-  --toast-texto: #c4c7cf;
+  --toast-cor: rgb(var(--muted));
+  --toast-fundo: color-mix(in srgb, var(--toast-cor) 10%, rgb(var(--surface)));
   gap: 12px;
   padding: 14px 14px 16px 16px;
-  border: 1px solid var(--toast-borda);
-  border-radius: 14px;
-  color: var(--toast-titulo);
+  border: 1px solid color-mix(in srgb, var(--toast-cor) 40%, rgb(var(--surface)));
+  border-radius: 16px;
+  color: rgb(var(--ink));
   background: var(--toast-fundo);
-  box-shadow: inset 4px 0 0 var(--toast-cor), 0 8px 24px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--shadow-lift);
 }
 
-[data-sonner-toaster] [data-sonner-toast][data-type='success'] {
-  --toast-cor: #4ade80;
-  --toast-fundo: linear-gradient(100deg, #0d3b24, #102318 60%, #121a15);
-  --toast-borda: #1f7a48;
-  --toast-titulo: #bbf7d0;
-  --toast-texto: #a7c9b5;
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'][data-type='success'] {
+  --toast-cor: rgb(var(--ok));
 }
 
-[data-sonner-toaster] [data-sonner-toast][data-type='info'] {
-  --toast-cor: #60a5fa;
-  --toast-fundo: linear-gradient(100deg, #13294d, #121b2c 60%, #12151c);
-  --toast-borda: #2f5ea8;
-  --toast-titulo: #cfe2ff;
-  --toast-texto: #a9bbd6;
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'][data-type='info'] {
+  --toast-cor: rgb(var(--info));
 }
 
-[data-sonner-toaster] [data-sonner-toast][data-type='warning'] {
-  --toast-cor: #fbbf24;
-  --toast-fundo: linear-gradient(100deg, #43330d, #241e10 60%, #1a1812);
-  --toast-borda: #8a6a1c;
-  --toast-titulo: #fde68a;
-  --toast-texto: #d9cba2;
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'][data-type='warning'] {
+  --toast-cor: rgb(var(--warn));
 }
 
-[data-sonner-toaster] [data-sonner-toast][data-type='error'],
-[data-sonner-toaster] [data-sonner-toast].toast-removed {
-  --toast-cor: #f87171;
-  --toast-fundo: linear-gradient(100deg, #431a1a, #241314 60%, #1a1213);
-  --toast-borda: #a23b3b;
-  --toast-titulo: #fecaca;
-  --toast-texto: #d6adad;
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'][data-type='error'],
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'].toast-removed {
+  --toast-cor: rgb(var(--bad));
 }
 
 [data-sonner-toast] [data-title] {
@@ -120,7 +198,7 @@ body {
 }
 
 [data-sonner-toaster] [data-sonner-toast] [data-description] {
-  color: var(--toast-texto);
+  color: rgb(var(--muted));
   font-variant-numeric: tabular-nums;
 }
 
@@ -132,7 +210,7 @@ body {
   align-items: center;
   justify-content: center;
   border-radius: 9999px;
-  color: #0a0a0a;
+  color: rgb(var(--on-status));
   background: var(--toast-cor);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--toast-cor) 20%, transparent);
 }
@@ -142,10 +220,10 @@ body {
 }
 
 [data-sonner-toaster] [data-sonner-toast] [data-button] {
-  min-height: 36px;
+  min-height: 44px;
   padding: 0 12px;
   border: 1px solid var(--toast-cor);
-  color: var(--toast-titulo);
+  color: var(--toast-cor);
   background: transparent;
 }
 

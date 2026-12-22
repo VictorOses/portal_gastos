@@ -9,8 +9,8 @@ interface LoginScreenProps {
   onAuthenticated: (session: Session) => void;
 }
 
-const inputClass = "w-full bg-raised border border-line rounded-xl px-4 py-3 placeholder:text-gray-400 focus:outline-none focus:border-accent transition-colors";
-const labelClass = "block text-xs font-medium text-gray-400 uppercase tracking-wider mb-1.5 ml-1";
+const inputClass = "w-full bg-raised border border-edge rounded-xl px-4 py-3 placeholder:text-muted focus:outline-none focus:border-accent transition-colors";
+const labelClass = "block text-xs font-medium text-muted uppercase tracking-wider mb-1.5 ml-1";
 
 // Cadastro não é público (só quem já está logado cria conta nova, no menu ⋯ → Criar conta).
 export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
@@ -47,31 +47,31 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
   };
 
   return (
-    <div className="min-h-screen bg-canvas flex items-center justify-center p-4 font-sans text-white">
+    <div className="min-h-screen bg-canvas flex items-center justify-center p-4 font-sans text-ink">
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         className="w-full max-w-md bg-surface border border-line rounded-2xl p-8 shadow-2xl"
       >
         <div className="flex flex-col items-center mb-8">
-          <div className="w-16 h-16 bg-accent-solid rounded-2xl flex items-center justify-center mb-4 shadow-[0_0_24px_rgba(79,70,229,0.4)]">
-            <Wallet className="text-white w-8 h-8" aria-hidden="true" />
+          <div className="w-16 h-16 bg-accent-solid rounded-2xl flex items-center justify-center mb-4 shadow-lift">
+            <Wallet className="text-on-accent w-8 h-8" aria-hidden="true" />
           </div>
           <h1 className="text-2xl font-bold tracking-tighter font-display uppercase">Portal de Gastos</h1>
-          <p className="text-gray-400 text-[11px] font-bold uppercase tracking-[0.2em] mt-2">Controle Financeiro Pessoal</p>
+          <p className="text-muted text-sm mt-2">Controle Financeiro Pessoal</p>
         </div>
 
         {demoCredentials && (
-          <div className="mb-6 p-3 rounded-xl border border-sky-400/30 bg-sky-400/5 text-xs text-gray-300">
-            <p className="font-bold text-sky-300 mb-1">
+          <div className="mb-6 p-3 rounded-xl border border-info/30 bg-info/5 text-xs text-soft">
+            <p className="font-bold text-info mb-1">
               {isMockApi ? 'Modo offline (sem API)' : 'Modo demonstração (sem MySQL)'}
             </p>
             <p>
               {isMockApi
                 ? 'Os dados ficam só neste navegador. '
                 : 'Os dados ficam na memória da API e somem quando ela é desligada. '}
-              Use <strong className="text-white">{demoCredentials.email}</strong> /{' '}
-              <strong className="text-white">{demoCredentials.password}</strong>.
+              Use <strong className="text-ink">{demoCredentials.email}</strong> /{' '}
+              <strong className="text-ink">{demoCredentials.password}</strong>.
             </p>
             <button
               type="button"
@@ -79,7 +79,7 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
                 setForm({ email: demoCredentials.email, password: demoCredentials.password });
                 setError('');
               }}
-              className="mt-2 text-sky-300 hover:text-sky-200 font-bold underline underline-offset-2"
+              className="mt-1 min-h-[44px] text-info font-bold underline underline-offset-2"
             >
               Preencher com o usuário de teste
             </button>
@@ -115,19 +115,19 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
                 type="button"
                 onClick={() => setShowPassword(s => !s)}
                 aria-label={showPassword ? 'Esconder senha' : 'Mostrar senha'}
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-gray-400 hover:text-white rounded-lg"
+                className="absolute right-0.5 top-1/2 -translate-y-1/2 w-11 h-11 flex items-center justify-center text-muted hover:text-ink rounded-lg"
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
             </div>
           </div>
 
-          {error && <p role="alert" className="text-sm text-rose-400">{error}</p>}
+          {error && <p role="alert" className="text-sm text-bad">{error}</p>}
 
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full flex items-center justify-center gap-2 bg-accent-solid hover:bg-accent-solid-hover disabled:opacity-60 disabled:cursor-wait text-white font-bold py-3 rounded-xl transition-all transform active:scale-[0.98] mt-2"
+            className="w-full flex items-center justify-center gap-2 bg-accent-solid hover:bg-accent-solid-hover disabled:opacity-60 disabled:cursor-wait text-on-accent font-bold py-3 rounded-xl transition-all transform active:scale-[0.98] mt-2"
           >
             {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
             Entrar no Portal

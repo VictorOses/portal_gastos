@@ -3,8 +3,8 @@ import { Check, X } from 'lucide-react';
 import { cn, formatCurrency } from '../lib/utils';
 import { Entry, entryTotal, shortDate } from '../lib/reconcile';
 
-export const primaryButtonClass = "min-h-[44px] min-w-[120px] px-3 bg-accent-solid hover:bg-accent-solid-hover disabled:opacity-60 text-white text-sm font-bold rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-accent";
-const smallButtonClass = "min-h-[44px] px-3 bg-raised border border-line hover:bg-zinc-800 disabled:opacity-60 text-sm font-bold rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+export const primaryButtonClass = "min-h-[44px] min-w-[120px] px-3 bg-accent-solid hover:bg-accent-solid-hover disabled:opacity-60 text-on-accent text-sm font-bold rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+const smallButtonClass = "min-h-[44px] px-3 bg-raised border border-line hover:bg-line disabled:opacity-60 text-sm font-bold rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
 interface EntryCardProps {
   /** Cartão de origem, no painel com várias faturas */
@@ -34,27 +34,27 @@ export const EntryCard: React.FC<EntryCardProps> = ({ source, entry, isGrid, bus
   const selector = status === 'pending' && onToggle && (
     <button type="button" role="checkbox" aria-checked={isSelected} aria-label={`Selecionar ${title}`} onClick={onToggle}
       className="w-11 h-11 -m-2.5 mr-0 flex items-center justify-center shrink-0 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
-      <span className={cn("w-[22px] h-[22px] flex items-center justify-center rounded-md border-2", isSelected ? "bg-accent-solid border-accent-solid" : "border-zinc-600")}>
+      <span className={cn("w-[22px] h-[22px] flex items-center justify-center rounded-md border-2", isSelected ? "bg-accent-solid border-accent-solid text-on-accent" : "border-edge")}>
         {isSelected && <Check className="w-4 h-4" aria-hidden="true" />}
       </span>
     </button>
   );
 
   const badge = {
-    pending: { text: 'Não registrado', tone: 'text-rose-300 bg-rose-400/10' },
+    pending: { text: 'Não registrado', tone: 'text-bad bg-bad/10' },
     partial: {
       text: (group?.difference ?? 0) > 0 ? `Faltam ${formatCurrency(group!.difference)}` : `Sobram no app ${formatCurrency(Math.abs(group?.difference ?? 0))}`,
-      tone: 'text-amber-300 bg-amber-400/10',
+      tone: 'text-warn bg-warn/10',
     },
-    possible: { text: 'É a mesma compra?', tone: 'text-amber-300 bg-amber-400/10' },
-    found: { text: 'Conferido', tone: 'text-emerald-300 bg-emerald-400/10' },
+    possible: { text: 'É a mesma compra?', tone: 'text-warn bg-warn/10' },
+    found: { text: 'Conferido', tone: 'text-ok bg-ok/10' },
   }[status];
 
   return (
     <li className={cn("relative flex flex-col min-w-0 p-3 bg-surface border rounded-2xl transition-colors", isSelected ? "border-accent bg-accent/5" : "border-line")}>
       {canIgnore && (
         <button type="button" onClick={onIgnore} aria-label={`Ignorar ${title}`} title="Ignorar nesta importação"
-          className="absolute top-0 right-0 w-11 h-11 flex items-center justify-center rounded-2xl text-gray-400 hover:text-white hover:bg-raised focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+          className="absolute top-0 right-0 w-11 h-11 flex items-center justify-center rounded-2xl text-muted hover:text-ink hover:bg-raised focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
           <X className="w-4 h-4" aria-hidden="true" />
         </button>
       )}
@@ -62,24 +62,24 @@ export const EntryCard: React.FC<EntryCardProps> = ({ source, entry, isGrid, bus
         {selector}
         <span className={cn("font-bold tabular-nums whitespace-nowrap", isGrid ? "ml-auto" : "order-last", canIgnore && "mr-8")}>{formatCurrency(total)}</span>
         <div className={cn("min-w-0", isGrid ? "order-last basis-full mt-1" : "flex-1")}>
-          {source && <p className="text-[11px] font-bold uppercase tracking-wider text-accent-soft break-words">{source}</p>}
+          {source && <p className="text-xs font-bold uppercase tracking-wider text-accent break-words">{source}</p>}
           <p className="text-sm font-bold break-words">{title}</p>
-          <p className="text-xs text-gray-400">{when}{first.installment && ` · parcela ${first.installment}`}</p>
-          {status === 'partial' && group && <p className="text-xs text-gray-400">No app: {formatCurrency(group.appTotal)}</p>}
-          {status === 'possible' && match && <p className="text-xs text-gray-300 break-words">No app: “{match.description}” · {formatCurrency(match.value)}</p>}
-          {status === 'possible' && first.reason && <p className="text-xs text-gray-400">{first.reason}</p>}
-          {status !== 'found' && first.link?.appName && <p className="text-xs text-gray-400 break-words">Vínculo: {first.link.appName}</p>}
-          {status === 'found' && (group || match) && <p className="text-xs text-gray-400 break-words">No app: {group?.description ?? match?.description}</p>}
-          <span className={cn("inline-block mt-1.5 px-2 py-0.5 rounded-full text-[11px] font-bold", badge.tone)}>{badge.text}</span>
+          <p className="text-xs text-muted">{when}{first.installment && ` · parcela ${first.installment}`}</p>
+          {status === 'partial' && group && <p className="text-xs text-muted">No app: {formatCurrency(group.appTotal)}</p>}
+          {status === 'possible' && match && <p className="text-xs text-soft break-words">No app: “{match.description}” · {formatCurrency(match.value)}</p>}
+          {status === 'possible' && first.reason && <p className="text-xs text-muted">{first.reason}</p>}
+          {status !== 'found' && first.link?.appName && <p className="text-xs text-muted break-words">Vínculo: {first.link.appName}</p>}
+          {status === 'found' && (group || match) && <p className="text-xs text-muted break-words">No app: {group?.description ?? match?.description}</p>}
+          <span className={cn("inline-block mt-1.5 px-2 py-0.5 rounded-full text-xs font-bold", badge.tone)}>{badge.text}</span>
         </div>
       </div>
 
       {purchases.length > 1 && (
         <details>
-          <summary className="min-h-[36px] flex items-center cursor-pointer text-xs font-bold text-gray-400">Ver as {purchases.length} compras</summary>
+          <summary className="min-h-[44px] flex items-center cursor-pointer text-xs font-bold text-muted">Ver as {purchases.length} compras</summary>
           <ul className="space-y-1">
             {purchases.map(p => (
-              <li key={p.line} className="flex flex-wrap justify-between gap-x-2 text-xs text-gray-400">
+              <li key={p.line} className="flex flex-wrap justify-between gap-x-2 text-xs text-muted">
                 <span className="min-w-0 break-words">{shortDate(p.date)} · {p.description}</span>
                 <span className="tabular-nums whitespace-nowrap">{formatCurrency(p.value)}</span>
               </li>
@@ -89,8 +89,8 @@ export const EntryCard: React.FC<EntryCardProps> = ({ source, entry, isGrid, bus
       )}
 
       {status === 'possible' && (
-        <label className="flex items-center gap-2 min-h-[44px] mt-1 text-xs text-gray-300 cursor-pointer">
-          <input type="checkbox" className="w-5 h-5 shrink-0 accent-indigo-600" checked={remember} onChange={e => setRemember(e.target.checked)} />
+        <label className="flex items-center gap-2 min-h-[44px] mt-1 text-xs text-soft cursor-pointer">
+          <input type="checkbox" className="w-5 h-5 shrink-0 accent-accent-solid" checked={remember} onChange={e => setRemember(e.target.checked)} />
           Lembrar este vínculo
         </label>
       )}
@@ -124,7 +124,7 @@ export function SimpleLine({ title, value, detail }: { title: string; value: num
     <div className="flex items-start justify-between gap-3 py-2.5">
       <div className="min-w-0">
         <p className="text-sm break-words">{title}</p>
-        <p className="text-xs text-gray-400">{detail}</p>
+        <p className="text-xs text-muted">{detail}</p>
       </div>
       <span className="text-sm font-bold tabular-nums whitespace-nowrap">{formatCurrency(value)}</span>
     </div>
@@ -149,7 +149,7 @@ export const IgnoredList: React.FC<{ items: IgnoredItem[] }> = ({ items }) => it
             detail={[source, entry.purchases.some(p => p.link?.ignore) && 'sempre', entry.purchases.length > 1 ? `${entry.purchases.length} compras` : shortDate(entry.purchases[0].date)].filter(Boolean).join(' · ')}
           />
         </div>
-        <button type="button" onClick={onRestore} className="min-h-[44px] px-2 text-sm font-bold text-accent-soft rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+        <button type="button" onClick={onRestore} className="min-h-[44px] px-2 text-sm font-bold text-accent underline decoration-edge underline-offset-4 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
           Restaurar
         </button>
       </li>

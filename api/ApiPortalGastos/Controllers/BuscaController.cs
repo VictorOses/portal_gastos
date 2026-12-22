@@ -12,8 +12,8 @@ namespace ApiPortalGastos.Controllers;
 public class BuscaController(BuscaService busca) : ControllerBase
 {
     /// <summary>
-    /// Gastos de "de" até "ate" (yyyy-MM, até 24 meses) cuja descrição, item de grupo ou tag bate com o termo
-    /// (sem diferenciar acento nem maiúscula). Devolve o total, o total de cada mês e os lançamentos encontrados.
+    /// Gastos de "de" até "ate" (yyyy-MM, até 24 meses) cuja descrição, item de grupo, tag ou valor bate com o termo
+    /// (palavras em qualquer ordem, sem diferenciar acento nem maiúscula). Devolve o total, o total de cada mês e os lançamentos encontrados.
     /// </summary>
     [HttpGet]
     public async Task<ActionResult<BuscaResultadoDto>> Buscar(

@@ -130,7 +130,7 @@ export function Section({
 
   /** Tag como etiqueta (texto + ícone, não depende de cor) */
   const renderTag = (name: string) => (
-    <span className="inline-flex items-center gap-1 px-1.5 rounded-md bg-white/5 border border-white/10 text-gray-300">
+    <span className="inline-flex items-center gap-1 px-1.5 rounded-md bg-ink/5 border border-ink/10 text-soft">
       <TagIcon className="w-3 h-3" aria-hidden="true" />
       <span className="sr-only">Tag: </span>{name}
     </span>
@@ -171,12 +171,12 @@ export function Section({
             <span className="text-sm font-medium truncate max-w-full">
               {item.description}
               {item.totalInstallments && (
-                <span className="ml-2 text-[11px] text-gray-400">
+                <span className="ml-2 text-xs text-muted">
                   ({item.currentInstallment}/{item.totalInstallments})
                 </span>
               )}
             </span>
-            <span className="text-[11px] text-gray-400 flex items-center gap-1.5 flex-wrap">
+            <span className="text-xs text-muted flex items-center gap-1.5 flex-wrap">
               <time dateTime={item.date}>{format(parseISO(item.date), 'dd/MM')}</time>
               {tagName(item.tagId) && renderTag(tagName(item.tagId)!)}
               {isGroup && (
@@ -205,7 +205,7 @@ export function Section({
             </span>
           </button>
           <div className="flex items-center shrink-0 pr-1">
-            <span className={cn("text-sm font-bold mr-1 tabular-nums", isIncome ? "text-emerald-400" : "text-white")}>
+            <span className={cn("text-sm font-bold mr-1 tabular-nums", isIncome ? "text-ok" : "text-ink")}>
               {formatCurrency(item.value)}
             </span>
             {isGroup && (
@@ -216,7 +216,7 @@ export function Section({
                 aria-controls={listId}
                 aria-label={isExpanded ? `Esconder itens de ${item.description}` : `Ver itens de ${item.description}`}
                 title={isExpanded ? 'Esconder itens' : 'Ver itens'}
-                className="w-11 h-11 flex items-center justify-center rounded-xl text-gray-400 hover:text-white hover:bg-white/10 transition-colors"
+                className="w-11 h-11 flex items-center justify-center rounded-xl text-muted hover:text-ink hover:bg-ink/10 transition-colors"
               >
                 <ChevronDown className={cn("w-4 h-4 transition-transform", isExpanded && "rotate-180")} />
               </button>
@@ -226,7 +226,7 @@ export function Section({
               onClick={() => setEditingId(item.id)}
               aria-label={`Editar ${item.description}`}
               title="Editar"
-              className="hidden sm:flex w-11 h-11 items-center justify-center rounded-xl text-gray-400 hover:text-white hover:bg-white/10 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 transition-all"
+              className="hidden sm:flex w-11 h-11 items-center justify-center rounded-xl text-muted hover:text-ink hover:bg-ink/10 transition-all"
             >
               <Pencil className="w-4 h-4" />
             </button>
@@ -235,7 +235,7 @@ export function Section({
               onClick={() => onRemove(item.id)}
               aria-label={`Excluir ${item.description}`}
               title="Excluir"
-              className="w-11 h-11 flex items-center justify-center rounded-xl text-gray-400 hover:text-red-500 hover:bg-red-500/10 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 transition-all"
+              className="w-11 h-11 flex items-center justify-center rounded-xl text-muted hover:text-bad hover:bg-bad/10 transition-all"
             >
               <Trash2 className="w-4 h-4" />
             </button>
@@ -243,17 +243,17 @@ export function Section({
         </div>
 
         {isGroup && isExpanded && (
-          <ul id={listId} aria-label={`Itens de ${item.description}`} className="ml-4 mr-2 mb-2 pl-3 border-l border-zinc-700 space-y-1">
+          <ul id={listId} aria-label={`Itens de ${item.description}`} className="ml-4 mr-2 mb-2 pl-3 border-l border-line space-y-1">
             {groupItems.map(groupItem => (
               <li key={groupItem.id} className="flex items-center justify-between gap-2 text-xs py-1">
                 <span className="flex items-center gap-2 min-w-0">
-                  <time dateTime={groupItem.date} className="text-gray-400 shrink-0 tabular-nums">
+                  <time dateTime={groupItem.date} className="text-muted shrink-0 tabular-nums">
                     {format(parseISO(groupItem.date), 'dd/MM')}
                   </time>
-                  <span className="text-gray-300 truncate">{groupItem.description}</span>
-                  {tagName(groupItem.tagId) && <span className="text-[11px] shrink-0">{renderTag(tagName(groupItem.tagId)!)}</span>}
+                  <span className="text-soft truncate">{groupItem.description}</span>
+                  {tagName(groupItem.tagId) && <span className="text-xs shrink-0">{renderTag(tagName(groupItem.tagId)!)}</span>}
                 </span>
-                <span className="text-gray-300 tabular-nums shrink-0">{formatCurrency(groupItem.value)}</span>
+                <span className="text-soft tabular-nums shrink-0">{formatCurrency(groupItem.value)}</span>
               </li>
             ))}
           </ul>
@@ -263,7 +263,7 @@ export function Section({
   };
 
   return (
-    <section aria-label={label} className={cn("card-elevated bg-surface border rounded-2xl overflow-hidden transition-colors", isOpen ? "border-zinc-700" : "border-line")}>
+    <section aria-label={label} className={cn("card-elevated bg-surface border rounded-2xl overflow-hidden transition-colors", isOpen ? "border-accent/40" : "border-line")}>
       <div className="flex items-stretch">
       {dragHandle}
       <h3 className="flex-1 min-w-0">
@@ -280,15 +280,15 @@ export function Section({
           </span>
           <span className="flex-1 min-w-0">
             <span className="block text-sm font-bold font-display truncate">{label}</span>
-            <span className="block text-xs text-gray-400 truncate">
+            <span className="block text-xs text-muted truncate">
               {countLabel}{meta && ` · ${meta}`}
             </span>
           </span>
-          <span className={cn("font-bold font-display text-base tabular-nums", isIncome && "text-emerald-400")}>
+          <span className={cn("font-bold font-display text-base tabular-nums", isIncome && "text-ok")}>
             {formatCurrency(total)}
           </span>
           <span className={cn("w-7 h-7 rounded-full bg-raised flex items-center justify-center shrink-0 transition-transform", isOpen && "rotate-180")} aria-hidden="true">
-            <ChevronDown className="w-4 h-4 text-gray-300" />
+            <ChevronDown className="w-4 h-4 text-soft" />
           </span>
         </button>
       </h3>
@@ -311,7 +311,7 @@ export function Section({
                 <button
                   type="button"
                   onClick={onAddClick}
-                  className="flex-1 min-h-[44px] py-2.5 border border-dashed border-zinc-700 rounded-xl text-gray-400 hover:text-white hover:border-gray-500 hover:bg-raised transition-all flex items-center justify-center gap-2 text-xs font-medium"
+                  className="flex-1 min-h-[44px] py-2.5 border border-dashed border-edge rounded-xl text-muted hover:text-ink hover:border-edge hover:bg-raised transition-all flex items-center justify-center gap-2 text-xs font-medium"
                 >
                   <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                   Adicionar em {label}
@@ -322,7 +322,7 @@ export function Section({
                     onClick={() => void share()}
                     aria-label={`Compartilhar lançamentos de ${label}`}
                     title="Compartilhar"
-                    className="shrink-0 w-11 min-h-[44px] flex items-center justify-center border border-dashed border-zinc-700 rounded-xl text-gray-400 hover:text-white hover:border-gray-500 hover:bg-raised transition-all"
+                    className="shrink-0 w-11 min-h-[44px] flex items-center justify-center border border-dashed border-edge rounded-xl text-muted hover:text-ink hover:border-edge hover:bg-raised transition-all"
                   >
                     <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
@@ -331,14 +331,14 @@ export function Section({
 
               {items.length > SEARCH_THRESHOLD && (
                 <div className="relative mb-1">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" aria-hidden="true" />
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted" aria-hidden="true" />
                   <input
                     type="search"
                     value={query}
                     onChange={e => setQuery(e.target.value)}
                     placeholder={`Buscar em ${label.toLowerCase()}`}
                     aria-label={`Buscar lançamentos em ${label}`}
-                    className="w-full bg-canvas border border-line rounded-lg pl-9 pr-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:border-accent transition-colors"
+                    className="w-full bg-canvas border border-edge rounded-lg pl-9 pr-3 py-2 text-sm placeholder:text-muted focus:outline-none focus:border-accent transition-colors"
                   />
                 </div>
               )}
@@ -348,10 +348,10 @@ export function Section({
               </AnimatePresence>
 
               {items.length === 0 && (
-                <p className="py-4 text-center text-gray-400 text-xs">Nenhum registro neste mês</p>
+                <p className="py-4 text-center text-muted text-xs">Nenhum registro neste mês</p>
               )}
               {items.length > 0 && filteredItems.length === 0 && (
-                <p className="py-4 text-center text-gray-400 text-xs">Nenhum lançamento encontrado para "{query}"</p>
+                <p className="py-4 text-center text-muted text-xs">Nenhum lançamento encontrado para "{query}"</p>
               )}
             </div>
           </motion.div>

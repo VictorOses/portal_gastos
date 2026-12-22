@@ -9,42 +9,26 @@
 export const AVAILABLE_HIGH = 2000;
 export const AVAILABLE_MEDIUM = 1000;
 export const INSTALLMENT_CHOICES = [1, 2, 3, 6, 10, 12];
-/** Meses anteriores usados na média de gastos do dia a dia */
-export const HISTORY_MONTHS = 3;
 
 export type Verdict = 'fits' | 'tight' | 'no';
 
 /** "Disponível para guardar" de um mês, antes da compra simulada */
 export interface MonthRoom {
   monthKey: string;
-  /** Salário do mês (nos futuros sem salário, o do mês atual) */
-  salary: number;
+  /** Salário e outras entradas do mês (sem o que veio do anterior) */
+  income: number;
+  /** O que fica na conta do mês anterior */
+  carryOver: number;
+  reserve: number;
   /** Recorrentes e parcelas já assumidas */
   committed: number;
-  /** Nos meses futuros é estimado: salário menos reserva, compromissos e gasto médio do dia a dia */
+  /** Gasto do dia a dia descontado (no mês atual, só o dos dias que faltam) */
+  everyday: number;
+  /** Nos meses futuros é estimado (ver estimates.ts) */
   available: number;
 }
 
 const cents = (value: number) => Math.round(value * 100) / 100;
-
-/**
- * Média do que foi gasto fora de recorrentes e parcelas. Meses sem gasto ficam de fora.
- * Sem histórico, usa o que já foi gasto no mês atual.
- */
-export function everydayAverage(history: { expenses: number; committed: number }[], current: { expenses: number; committed: number }) {
-  const used = history.filter(m => m.expenses > 0);
-  const everyday = (m: { expenses: number; committed: number }) => Math.max(0, m.expenses - m.committed);
-  if (used.length === 0) return { value: cents(everyday(current)), months: 0 };
-  return { value: cents(used.reduce((total, m) => total + everyday(m), 0) / used.length), months: used.length };
-}
-
-export function futureRoom(
-  month: { monthKey: string; salary: number; committed: number },
-  { salary, reserve, everyday }: { salary: number; reserve: number; everyday: number },
-): MonthRoom {
-  const own = month.salary > 0 ? month.salary : salary;
-  return { monthKey: month.monthKey, salary: own, committed: month.committed, available: cents(own - reserve - month.committed - everyday) };
-}
 
 export interface Evaluation {
   verdict: Verdict;

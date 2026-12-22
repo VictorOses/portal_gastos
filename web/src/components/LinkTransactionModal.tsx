@@ -46,7 +46,7 @@ export function LinkTransactionModal({ isOpen, onClose, purchase, transactions, 
       icon={Link2}
     >
       <div className="p-6 space-y-3">
-        <label htmlFor="link-transaction-search" className="block text-xs font-semibold text-gray-300">
+        <label htmlFor="link-transaction-search" className="block text-xs font-semibold text-soft">
           Buscar lançamento do mês
         </label>
         <input
@@ -56,11 +56,11 @@ export function LinkTransactionModal({ isOpen, onClose, purchase, transactions, 
           value={search}
           onChange={e => setSearch(e.target.value)}
           placeholder="Ex.: conta de luz"
-          className="w-full min-h-[44px] bg-canvas border border-line rounded-xl px-4 py-3 placeholder:text-gray-400 focus:outline-none focus:border-accent transition-colors"
+          className="w-full min-h-[44px] bg-canvas border border-edge rounded-xl px-4 py-3 placeholder:text-muted focus:outline-none focus:border-accent transition-colors"
         />
 
         {list.length === 0 ? (
-          <p className="text-sm text-gray-300 py-4 text-center">Nenhum lançamento encontrado neste mês.</p>
+          <p className="text-sm text-soft py-4 text-center">Nenhum lançamento encontrado neste mês.</p>
         ) : (
           <ul className="space-y-2 max-h-[50vh] overflow-y-auto">
             {list.map(t => {
@@ -74,9 +74,9 @@ export function LinkTransactionModal({ isOpen, onClose, purchase, transactions, 
                   >
                     <span className="min-w-0">
                       <span className="block font-bold truncate">{t.description}</span>
-                      {same && <span className="text-xs font-bold text-emerald-300">mesmo valor</span>}
+                      {same && <span className="text-xs font-bold text-ok">mesmo valor</span>}
                     </span>
-                    <span className={cn('font-bold font-display tabular-nums whitespace-nowrap', same && 'text-emerald-300')}>
+                    <span className={cn('font-bold font-display tabular-nums whitespace-nowrap', same && 'text-ok')}>
                       {formatCurrency(t.value)}
                     </span>
                   </button>
@@ -89,7 +89,7 @@ export function LinkTransactionModal({ isOpen, onClose, purchase, transactions, 
         <button
           type="button"
           onClick={onClose}
-          className="w-full min-h-[44px] text-gray-300 hover:text-white text-sm transition-colors rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="w-full min-h-[44px] text-soft hover:text-ink text-sm transition-colors rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           Cancelar
         </button>

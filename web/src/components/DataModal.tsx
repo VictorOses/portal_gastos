@@ -77,16 +77,16 @@ export function DataModal({ isOpen, onClose, onExport, onImport, lastBackupAt, b
       title="Backup dos dados"
       description="Baixe um arquivo com tudo ou restaure de um backup."
       icon={DatabaseBackup}
-      iconClassName="bg-accent-solid text-white"
+      iconClassName="bg-accent-solid text-on-accent"
     >
       <div className="p-6 space-y-5">
               {pending ? (
                 <div role="alertdialog" aria-labelledby="replace-title" className="space-y-4">
-                  <div className="flex items-start gap-3 p-4 rounded-2xl border border-rose-500/30 bg-rose-500/5">
-                    <TriangleAlert className="w-5 h-5 text-rose-400 shrink-0" aria-hidden="true" />
+                  <div className="flex items-start gap-3 p-4 rounded-2xl border border-bad/30 bg-bad/5">
+                    <TriangleAlert className="w-5 h-5 text-bad shrink-0" aria-hidden="true" />
                     <div className="space-y-1">
                       <p id="replace-title" className="font-bold text-sm">Substituir os dados da sua conta?</p>
-                      <p className="text-xs text-gray-300">
+                      <p className="text-xs text-soft">
                         Sua conta já tem dados. Importar {pending.label} vai <strong>apagar</strong> os meses, lançamentos e
                         cartões atuais e usar os do backup. Se quiser, baixe um backup antes.
                       </p>
@@ -97,7 +97,7 @@ export function DataModal({ isOpen, onClose, onExport, onImport, lastBackupAt, b
                       type="button"
                       onClick={() => startImport(pending.state, pending.label, true)}
                       disabled={busy !== null}
-                      className="w-full flex items-center justify-center gap-2 bg-rose-500 hover:bg-rose-600 disabled:opacity-60 text-white font-bold py-3 rounded-xl transition-colors"
+                      className="w-full flex items-center justify-center gap-2 bg-bad hover:bg-bad/90 disabled:opacity-60 text-on-status font-bold py-3 rounded-xl transition-colors"
                     >
                       {busy === 'import' && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
                       Substituir dados
@@ -106,7 +106,7 @@ export function DataModal({ isOpen, onClose, onExport, onImport, lastBackupAt, b
                       type="button"
                       onClick={() => setPending(null)}
                       disabled={busy !== null}
-                      className="w-full py-2.5 text-gray-400 hover:text-white text-sm transition-colors rounded-xl"
+                      className="w-full min-h-[44px] text-muted hover:text-ink text-sm transition-colors rounded-xl"
                     >
                       Cancelar
                     </button>
@@ -114,7 +114,7 @@ export function DataModal({ isOpen, onClose, onExport, onImport, lastBackupAt, b
                 </div>
               ) : (
                 <>
-                  <p className="text-sm text-gray-300">
+                  <p className="text-sm text-soft">
                     Seus dados ficam salvos na sua conta. O backup gera um arquivo <strong>.json</strong> com tudo,
                     que pode ser restaurado depois nesta ou em outra conta.
                   </p>
@@ -123,8 +123,8 @@ export function DataModal({ isOpen, onClose, onExport, onImport, lastBackupAt, b
                     <div className="p-4 rounded-2xl border border-accent/30 bg-accent/5 space-y-3">
                       <div className="flex items-start gap-3">
                         <MonitorUp className="w-5 h-5 text-accent shrink-0" aria-hidden="true" />
-                        <p className="text-xs text-gray-300">
-                          Encontramos <strong className="text-white">{browserMonths} mês(es)</strong> salvos apenas neste
+                        <p className="text-xs text-soft">
+                          Encontramos <strong className="text-ink">{browserMonths} mês(es)</strong> salvos apenas neste
                           navegador (versão anterior do app).
                           {browserDataMigratedAt && (
                             <> Já enviados em {format(new Date(browserDataMigratedAt), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}.</>
@@ -135,7 +135,7 @@ export function DataModal({ isOpen, onClose, onExport, onImport, lastBackupAt, b
                         type="button"
                         onClick={() => startImport(browserData, 'os dados deste navegador')}
                         disabled={busy !== null}
-                        className="w-full flex items-center justify-center gap-2 bg-accent-solid hover:bg-accent-solid-hover disabled:opacity-60 text-white font-bold py-2.5 rounded-xl transition-colors text-sm"
+                        className="w-full flex items-center justify-center gap-2 bg-accent-solid hover:bg-accent-solid-hover disabled:opacity-60 text-on-accent font-bold py-2.5 rounded-xl transition-colors text-sm"
                       >
                         {busy === 'import' && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
                         {browserDataMigratedAt ? 'Enviar novamente para minha conta' : 'Enviar para minha conta'}
@@ -143,9 +143,9 @@ export function DataModal({ isOpen, onClose, onExport, onImport, lastBackupAt, b
                     </div>
                   )}
 
-                  <p className="text-xs text-gray-400">
+                  <p className="text-xs text-muted">
                     {lastBackupAt
-                      ? <>Último backup baixado neste navegador: <strong className="text-white">{format(new Date(lastBackupAt), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}</strong></>
+                      ? <>Último backup baixado neste navegador: <strong className="text-ink">{format(new Date(lastBackupAt), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}</strong></>
                       : 'Nenhum backup baixado neste navegador ainda.'}
                   </p>
 
@@ -154,7 +154,7 @@ export function DataModal({ isOpen, onClose, onExport, onImport, lastBackupAt, b
                       type="button"
                       onClick={handleExport}
                       disabled={busy !== null}
-                      className="w-full flex items-center justify-center gap-2 bg-raised border border-line hover:border-zinc-700 hover:bg-zinc-800 disabled:opacity-60 font-bold py-3 rounded-xl transition-colors"
+                      className="w-full flex items-center justify-center gap-2 bg-raised border border-line hover:border-edge hover:bg-line disabled:opacity-60 font-bold py-3 rounded-xl transition-colors"
                     >
                       {busy === 'export'
                         ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
@@ -165,7 +165,7 @@ export function DataModal({ isOpen, onClose, onExport, onImport, lastBackupAt, b
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
                       disabled={busy !== null}
-                      className="w-full flex items-center justify-center gap-2 bg-raised border border-line hover:border-zinc-700 hover:bg-zinc-800 disabled:opacity-60 font-bold py-3 rounded-xl transition-colors"
+                      className="w-full flex items-center justify-center gap-2 bg-raised border border-line hover:border-edge hover:bg-line disabled:opacity-60 font-bold py-3 rounded-xl transition-colors"
                     >
                       <Upload className="w-4 h-4" aria-hidden="true" />
                       Restaurar de um arquivo
@@ -177,7 +177,7 @@ export function DataModal({ isOpen, onClose, onExport, onImport, lastBackupAt, b
                       className="hidden"
                       onChange={handleFileChange}
                     />
-                    {fileError && <p role="alert" className="text-xs text-rose-300 text-center">{fileError}</p>}
+                    {fileError && <p role="alert" className="text-xs text-bad text-center">{fileError}</p>}
                   </div>
                 </>
               )}

@@ -24,8 +24,8 @@ function Line({ title, detail, value, valueClass, last }: {
     <div className="flex justify-between gap-3 py-2 border-t border-line text-sm">
       <span className="min-w-0">
         {title}
-        {last && <span className="ml-1.5 text-xs font-bold text-emerald-300">última</span>}
-        {detail && <span className="block text-xs text-gray-400">{detail}</span>}
+        {last && <span className="ml-1.5 text-xs font-bold text-ok">última</span>}
+        {detail && <span className="block text-xs text-muted">{detail}</span>}
       </span>
       <span className={cn("font-bold tabular-nums whitespace-nowrap", valueClass)}>{value}</span>
     </div>
@@ -72,12 +72,12 @@ export function ForecastPanel({ month }: { month: MonthView }) {
     <section className="card-elevated bg-surface border border-line rounded-3xl p-5 md:p-6" aria-labelledby="forecast-title">
       <div className="flex items-start justify-between gap-3 mb-4">
         <div className="flex items-center gap-3 min-w-0">
-          <span className="w-9 h-9 rounded-xl bg-accent/15 text-accent-soft flex items-center justify-center shrink-0">
+          <span className="w-9 h-9 rounded-xl bg-accent/15 text-accent flex items-center justify-center shrink-0">
             <CalendarRange className="w-4 h-4" aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <h3 id="forecast-title" className="text-sm font-bold font-display text-gray-100">Próximos meses</h3>
-            <p className="text-xs text-gray-400 mt-0.5">Já comprometido em parcelas e recorrentes</p>
+            <h3 id="forecast-title" className="text-sm font-bold font-display text-ink">Próximos meses</h3>
+            <p className="text-xs text-muted mt-0.5">Já comprometido em parcelas e recorrentes</p>
           </div>
         </div>
         <div className="flex gap-1 bg-canvas border border-line rounded-xl p-1 shrink-0" role="group" aria-label="Quantidade de meses">
@@ -90,7 +90,7 @@ export function ForecastPanel({ month }: { month: MonthView }) {
               className={cn(
                 "min-w-[44px] min-h-[44px] rounded-lg text-sm font-bold transition-colors",
                 focusClass,
-                range === n ? "bg-accent-solid text-white" : "text-gray-400 hover:text-white",
+                range === n ? "bg-accent-solid text-on-accent" : "text-muted hover:text-ink",
               )}
             >
               {n}
@@ -100,21 +100,21 @@ export function ForecastPanel({ month }: { month: MonthView }) {
       </div>
 
       {error ? (
-        <p className="text-sm text-rose-400 py-8 text-center">Não foi possível carregar os próximos meses.</p>
+        <p className="text-sm text-bad py-8 text-center">Não foi possível carregar os próximos meses.</p>
       ) : !current ? (
-        <p className="text-sm text-gray-400 py-8 text-center" role="status">Carregando…</p>
+        <p className="text-sm text-muted py-8 text-center" role="status">Carregando…</p>
       ) : (
         <>
           {isEmpty && (
-            <p className="text-sm text-gray-400 pb-3">
+            <p className="text-sm text-muted pb-3">
               Nada comprometido por enquanto. Parcelas e lançamentos marcados como recorrentes aparecem aqui.
             </p>
           )}
 
-          <p className="flex flex-wrap gap-x-4 gap-y-1 pb-2 text-xs text-gray-400">
+          <p className="flex flex-wrap gap-x-4 gap-y-1 pb-2 text-xs text-muted">
             <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-accent-solid" aria-hidden="true" />Recorrente</span>
-            <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-accent" aria-hidden="true" />Parcelas</span>
-            <span className="flex items-center gap-1.5"><span className="w-3 border-t-2 border-dashed border-orange-400" aria-hidden="true" />Salário (referência)</span>
+            <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-accent-tint" aria-hidden="true" />Parcelas</span>
+            <span className="flex items-center gap-1.5"><span className="w-3 border-t-2 border-dashed border-cat-extra" aria-hidden="true" />Salário (referência)</span>
           </p>
 
           <ul>
@@ -131,23 +131,23 @@ export function ForecastPanel({ month }: { month: MonthView }) {
                     className={cn(
                       "w-full min-h-[44px] flex items-center gap-2 pr-2 border-l-2 rounded-xl text-left transition-colors",
                       focusClass,
-                      i === currentIndex ? "bg-raised border-accent pl-2" : "border-transparent pl-2 hover:bg-white/5",
+                      i === currentIndex ? "bg-raised border-accent pl-2" : "border-transparent pl-2 hover:bg-ink/5",
                     )}
                   >
-                    <span className="w-12 shrink-0 text-xs font-semibold text-gray-300 capitalize">{monthName(m.monthKey, 'MMM/yy')}</span>
+                    <span className="w-12 shrink-0 text-xs font-semibold text-soft capitalize">{monthName(m.monthKey, 'MMM/yy')}</span>
                     <span className="relative flex-1 min-w-0 flex h-4 rounded overflow-hidden bg-canvas" aria-hidden="true">
                       <span className="h-full bg-accent-solid" style={{ width: `${(recurringCents / max) * 100}%` }} />
-                      <span className="h-full bg-accent" style={{ width: `${(installmentsCents / max) * 100}%` }} />
+                      <span className="h-full bg-accent-tint" style={{ width: `${(installmentsCents / max) * 100}%` }} />
                       {m.salary > 0 && (
                         <span
-                          className="absolute top-0 bottom-0 w-0 border-l-2 border-dashed border-orange-400 -translate-x-px"
+                          className="absolute top-0 bottom-0 w-0 border-l-2 border-dashed border-cat-extra -translate-x-px"
                           style={{ left: `${(m.salary / max) * 100}%` }}
                         />
                       )}
                     </span>
                     <span className="shrink-0 text-xs font-bold tabular-nums">{formatCurrency(m.total)}</span>
                     <ChevronRight
-                      className={cn("w-3.5 h-3.5 shrink-0 text-accent-soft transition-opacity", i === currentIndex ? "opacity-100" : "opacity-0")}
+                      className={cn("w-3.5 h-3.5 shrink-0 text-accent transition-opacity", i === currentIndex ? "opacity-100" : "opacity-0")}
                       aria-hidden="true"
                     />
                   </button>
@@ -182,7 +182,7 @@ export function ForecastPanel({ month }: { month: MonthView }) {
                 title="Estimativa de sobra"
                 detail={`Com o salário de ${monthName(month.monthKey, 'MMMM')} (${formatCurrency(month.salary)}), sem os gastos do dia a dia`}
                 value={formatCurrency(leftover)}
-                valueClass={leftover < 0 ? "text-rose-300" : "text-emerald-300"}
+                valueClass={leftover < 0 ? "text-bad" : "text-ok"}
               />
             )}
           </div>
@@ -196,7 +196,7 @@ export function ForecastPanel({ month }: { month: MonthView }) {
                     title={`${monthName(monthKey, 'MMM/yy')} · ${item.description}`}
                     detail={`a partir de ${format(addMonths(monthKeyToDate(monthKey), 1), 'MMMM', { locale: ptBR })}`}
                     value={`libera ${formatCurrency(item.value)}`}
-                    valueClass="text-emerald-300"
+                    valueClass="text-ok"
                   />
                 </div>
               ))}

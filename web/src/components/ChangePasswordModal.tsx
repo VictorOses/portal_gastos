@@ -18,13 +18,13 @@ type Erros = Partial<Record<Campo, string>>;
 const ORDEM_CAMPOS: Campo[] = ['senhaAtual', 'novaSenha', 'confirmacao'];
 const MINIMO_SENHA = 8; // regra real do backend
 
-const inputClass = "w-full min-h-[44px] bg-canvas border border-line rounded-xl px-4 py-3 placeholder:text-gray-400 focus:outline-none focus:border-accent transition-colors";
-const labelClass = "block text-xs font-semibold text-gray-300 mb-1.5";
+const inputClass = "w-full min-h-[44px] bg-canvas border border-edge rounded-xl px-4 py-3 placeholder:text-muted focus:outline-none focus:border-accent transition-colors";
+const labelClass = "block text-xs font-semibold text-soft mb-1.5";
 
 const NIVEIS_FORCA = [
-  { rotulo: 'Fraca', texto: 'text-rose-300', barra: 'bg-rose-400' },
-  { rotulo: 'Média', texto: 'text-amber-300', barra: 'bg-amber-400' },
-  { rotulo: 'Forte', texto: 'text-emerald-300', barra: 'bg-emerald-400' },
+  { rotulo: 'Fraca', texto: 'text-bad', barra: 'bg-bad' },
+  { rotulo: 'Média', texto: 'text-warn', barra: 'bg-warn' },
+  { rotulo: 'Forte', texto: 'text-ok', barra: 'bg-ok' },
 ] as const;
 
 /**
@@ -132,7 +132,7 @@ export function ChangePasswordModal({ isOpen, onClose }: ChangePasswordModalProp
             onChange={e => atualizarCampo('senhaAtual', e.target.value)}
           />
           {erros.senhaAtual && (
-            <p id="senhaAtual-erro" role="alert" className="text-sm text-rose-300 mt-1.5">{erros.senhaAtual}</p>
+            <p id="senhaAtual-erro" role="alert" className="text-sm text-bad mt-1.5">{erros.senhaAtual}</p>
           )}
         </div>
 
@@ -164,11 +164,11 @@ export function ChangePasswordModal({ isOpen, onClose }: ChangePasswordModalProp
               </p>
             </div>
           ) : null}
-          <p id="change-password-new-hint" className="text-xs text-gray-400 mt-1.5">
+          <p id="change-password-new-hint" className="text-xs text-muted mt-1.5">
             Mínimo de {MINIMO_SENHA} caracteres. Misture letras maiúsculas e minúsculas, números e símbolos para uma senha mais forte.
           </p>
           {erros.novaSenha && (
-            <p id="novaSenha-erro" role="alert" className="text-sm text-rose-300 mt-1.5">{erros.novaSenha}</p>
+            <p id="novaSenha-erro" role="alert" className="text-sm text-bad mt-1.5">{erros.novaSenha}</p>
           )}
         </div>
 
@@ -186,7 +186,7 @@ export function ChangePasswordModal({ isOpen, onClose }: ChangePasswordModalProp
             onChange={e => atualizarCampo('confirmacao', e.target.value)}
           />
           {erros.confirmacao && (
-            <p id="confirmacao-erro" role="alert" className="text-sm text-rose-300 mt-1.5">{erros.confirmacao}</p>
+            <p id="confirmacao-erro" role="alert" className="text-sm text-bad mt-1.5">{erros.confirmacao}</p>
           )}
         </div>
 
@@ -194,7 +194,7 @@ export function ChangePasswordModal({ isOpen, onClose }: ChangePasswordModalProp
           <button
             type="submit"
             disabled={isSaving}
-            className="w-full min-h-[44px] flex items-center justify-center gap-2 bg-accent-solid hover:bg-accent-solid-hover disabled:opacity-60 disabled:cursor-wait text-white font-bold py-3 rounded-xl transition-all active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="w-full min-h-[44px] flex items-center justify-center gap-2 bg-accent-solid hover:bg-accent-solid-hover disabled:opacity-60 disabled:cursor-wait text-on-accent font-bold py-3 rounded-xl transition-all active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             {isSaving && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
             {isSaving ? 'Salvando…' : 'Alterar senha'}
@@ -202,7 +202,7 @@ export function ChangePasswordModal({ isOpen, onClose }: ChangePasswordModalProp
           <button
             type="button"
             onClick={onClose}
-            className="w-full min-h-[44px] text-gray-300 hover:text-white text-sm transition-colors rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="w-full min-h-[44px] text-soft hover:text-ink text-sm transition-colors rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             Cancelar
           </button>

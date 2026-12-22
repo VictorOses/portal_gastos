@@ -266,6 +266,8 @@ public class BackupServiceTests
         Assert.Equal("portal-de-gastos", exportado.App);
         var setembro = exportado.Data!.MonthlyData["2026-09"];
         Assert.Contains(setembro.Transactions, t => t.Category == "credit" && t.Date == "2026-09-20");
-        Assert.Single(exportado.Data.Cards);
+        // O cartão removido também vai, marcado como inativo
+        Assert.Equal(2, exportado.Data.Cards.Count);
+        Assert.Single(exportado.Data.Cards, c => c.Active != false);
     }
 }

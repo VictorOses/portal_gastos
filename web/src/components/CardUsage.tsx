@@ -10,8 +10,8 @@ interface CardUsageProps {
 export function CardUsage({ card, used }: CardUsageProps) {
   if (card.limit <= 0) {
     return (
-      <p className="text-xs text-gray-400">
-        Fatura do mês: <span className="font-bold text-white">{formatCurrency(used)}</span> • sem limite cadastrado
+      <p className="text-xs text-muted">
+        Fatura do mês: <span className="font-bold text-ink">{formatCurrency(used)}</span> • sem limite cadastrado
       </p>
     );
   }
@@ -22,14 +22,14 @@ export function CardUsage({ card, used }: CardUsageProps) {
   return (
     <div className="space-y-1.5">
       <div className="flex items-baseline justify-between gap-2 text-xs">
-        <span className="text-gray-400">
-          Fatura do mês: <span className="font-bold text-white">{formatCurrency(used)}</span> de {formatCurrency(card.limit)}
+        <span className="text-muted">
+          Fatura do mês: <span className="font-bold text-ink">{formatCurrency(used)}</span> de {formatCurrency(card.limit)}
         </span>
         <span className={cn(
           "font-bold tabular-nums shrink-0",
-          level === 'ok' && "text-gray-300",
-          level === 'warning' && "text-amber-400",
-          level === 'critical' && "text-rose-400",
+          level === 'ok' && "text-soft",
+          level === 'warning' && "text-warn",
+          level === 'critical' && "text-bad",
         )}>
           {percent.toFixed(0)}%{level === 'critical' && ' • atenção'}
         </span>
@@ -45,9 +45,9 @@ export function CardUsage({ card, used }: CardUsageProps) {
         <div
           className={cn(
             "h-full rounded-full transition-all",
-            level === 'ok' && "bg-purple-500",
-            level === 'warning' && "bg-amber-400",
-            level === 'critical' && "bg-rose-500",
+            level === 'ok' && "bg-cat-credit",
+            level === 'warning' && "bg-warn",
+            level === 'critical' && "bg-bad",
           )}
           style={{ width: `${Math.min(percent, 100)}%` }}
         />

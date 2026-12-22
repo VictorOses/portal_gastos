@@ -23,8 +23,8 @@ const OPTIONS: { id: InvoiceCategory; label: string }[] = [
 ];
 
 const NEW_NAME = 'novo';
-const inputClass = "w-full min-h-[44px] bg-canvas border border-line rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-accent transition-colors";
-const labelClass = "block text-xs font-semibold text-gray-300 mb-1.5";
+const inputClass = "w-full min-h-[44px] bg-canvas border border-edge rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-accent transition-colors";
+const labelClass = "block text-xs font-semibold text-soft mb-1.5";
 
 /** Ensina qual é o nome, no app, de uma descrição que vem na fatura. Não altera lançamentos. */
 export function ReconcileLinkModal({ state, entry, transactions, hiddenCategories, onClose }: ReconcileLinkModalProps) {
@@ -93,7 +93,7 @@ export function ReconcileLinkModal({ state, entry, transactions, hiddenCategorie
               <div role="group" aria-label="Categoria sugerida" className="grid grid-cols-3 gap-2">
                 {offered.map(o => (
                   <button key={o.id} type="button" aria-pressed={category === o.id} onClick={() => setCategory(o.id)}
-                    className={cn("min-h-[44px] px-2 rounded-xl border text-sm font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-accent", category === o.id ? "bg-accent/15 border-accent text-white" : "bg-canvas border-line text-gray-400")}>
+                    className={cn("min-h-[44px] px-2 rounded-xl border text-sm font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-accent", category === o.id ? "bg-accent/15 border-accent text-ink" : "bg-canvas border-line text-muted")}>
                     {o.label}
                   </button>
                 ))}
@@ -103,11 +103,11 @@ export function ReconcileLinkModal({ state, entry, transactions, hiddenCategorie
         )}
 
         <label className="flex items-center gap-3 min-h-[44px] text-sm cursor-pointer">
-          <input type="checkbox" className="w-5 h-5 accent-indigo-600" checked={remember} onChange={e => setRemember(e.target.checked)} />
+          <input type="checkbox" className="w-5 h-5 accent-accent-solid" checked={remember} onChange={e => setRemember(e.target.checked)} />
           Lembrar nas próximas faturas
         </label>
 
-        <button type="submit" disabled={!appName} className="w-full min-h-[48px] bg-accent-solid hover:bg-accent-solid-hover disabled:opacity-60 text-white font-bold rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+        <button type="submit" disabled={!appName} className="w-full min-h-[48px] bg-accent-solid hover:bg-accent-solid-hover disabled:opacity-60 text-on-accent font-bold rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
           Salvar vínculo
         </button>
       </form>

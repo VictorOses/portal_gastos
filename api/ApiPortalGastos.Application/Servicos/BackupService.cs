@@ -33,7 +33,7 @@ public class BackupService(IAppDbContext db)
     public async Task<BackupArquivo> ExportarAsync(Guid usuarioId, CancellationToken ct)
     {
         var cartoes = await db.Cartoes.AsNoTracking()
-            .Where(c => c.UsuarioId == usuarioId && c.Ativo)
+            .Where(c => c.UsuarioId == usuarioId)
             .OrderBy(c => c.CriadoEm)
             .ToListAsync(ct);
         var meses = await db.Meses.AsNoTracking()
@@ -44,8 +44,13 @@ public class BackupService(IAppDbContext db)
             .Where(t => t.UsuarioId == usuarioId)
             .OrderBy(t => t.CriadoEm)
             .ToListAsync(ct);
+        var ocultas = await db.CategoriasOcultas.AsNoTracking().Where(c => c.UsuarioId == usuarioId).ToListAsync(ct);
+        var apelidos = await db.ApelidosDeLoja.AsNoTracking()
+            .Where(a => a.UsuarioId == usuarioId)
+            .OrderBy(a => a.CriadoEm)
+            .ToListAsync(ct);
 
-        var resolvedor = new ResolvedorDeMeses(meses);
+        var resolvedor = new ResolvedorDeMeses(meses, ocultas);
         var categoriaParaFront = CategoriasDoFront.ToDictionary(kv => kv.Value, kv => kv.Key);
 
         return new BackupArquivo
@@ -61,12 +66,22 @@ public class BackupService(IAppDbContext db)
                     Name = c.Nome,
                     Limit = c.Limite,
                     ClosingDay = c.DiaFechamento,
+                    Active = c.Ativo ? null : false,
                 }).ToList(),
                 Tags = tags.Select(t => new TagBackup
                 {
                     Id = t.Id.ToString(),
                     Name = t.Nome,
                     Active = t.Ativa ? null : false,
+                }).ToList(),
+                HiddenCategories = ocultas.ToDictionary(o => categoriaParaFront[o.Categoria], o => o.APartirDe),
+                StoreAliases = apelidos.Select(a => new ApelidoBackup
+                {
+                    Description = a.Descricao,
+                    NameInApp = a.NomeNoApp,
+                    Category = a.Categoria is { } categoria ? categoriaParaFront[categoria] : null,
+                    TagId = a.TagId?.ToString(),
+                    Ignore = a.Ignorar ? true : null,
                 }).ToList(),
                 MonthlyData = meses.OrderBy(m => m.Competencia, StringComparer.Ordinal).ToDictionary(
                     m => m.Competencia,
@@ -75,6 +90,8 @@ public class BackupService(IAppDbContext db)
                         Month = m.Competencia,
                         Salary = m.Salario,
                         CarryOverBalance = resolvedor.Resolver(m.Competencia).SaldoAnterior,
+                        PreviousBalance = m.SaldoAnteriorInformado,
+                        Note = m.Nota,
                         TargetReserve = m.ReservaDesejada,
                         SharedPercent = m.PercentualCompartilhado,
                         Transactions = m.Lancamentos.OrderBy(l => l.Data).Select(l => new LancamentoBackup
@@ -120,6 +137,9 @@ public class BackupService(IAppDbContext db)
         var tags = estado.Tags is null ? null : MapearTags(usuarioId, estado.Tags);
         var idsDasTags = tags?.ToDictionary(t => t.IdNoBackup, t => t.Tag.Id) ?? [];
         var meses = MapearMeses(usuarioId, estado, idsDosCartoes, cartoes, idsDasTags, ignorados);
+        // Backups antigos não trazem estes dois: a conta mantém os que já tem
+        var ocultas = estado.HiddenCategories is null ? null : MapearOcultas(usuarioId, estado.HiddenCategories, ignorados);
+        var apelidos = estado.StoreAliases is null ? null : MapearApelidos(usuarioId, estado.StoreAliases, idsDasTags, ignorados);
 
         if (temDados)
         {
@@ -132,12 +152,78 @@ public class BackupService(IAppDbContext db)
             db.Tags.RemoveRange(await db.Tags.Where(t => t.UsuarioId == usuarioId).ToListAsync(ct));
             db.Tags.AddRange(tags.Select(t => t.Tag));
         }
+        if (ocultas is not null) await SubstituirOcultasAsync(usuarioId, ocultas, ct);
+        if (apelidos is not null)
+        {
+            db.ApelidosDeLoja.RemoveRange(await db.ApelidosDeLoja.Where(a => a.UsuarioId == usuarioId).ToListAsync(ct));
+            db.ApelidosDeLoja.AddRange(apelidos);
+        }
         db.Cartoes.AddRange(cartoes);
         db.Meses.AddRange(meses);
         // Um único SaveChanges: apagar os dados antigos e gravar os novos acontece numa só transação
         await db.SaveChangesAsync(ct);
 
         return new ImportacaoResultadoDto(meses.Count, meses.Sum(m => m.Lancamentos.Count), cartoes.Count(c => c.Ativo), ignorados);
+    }
+
+    /// <summary>Atualiza no lugar as que já existem: a chave é (usuário, categoria), então apagar e recriar colidiria.</summary>
+    private async Task SubstituirOcultasAsync(Guid usuarioId, List<CategoriaOculta> novas, CancellationToken ct)
+    {
+        var atuais = await db.CategoriasOcultas.Where(c => c.UsuarioId == usuarioId).ToListAsync(ct);
+        db.CategoriasOcultas.RemoveRange(atuais.Where(a => novas.All(n => n.Categoria != a.Categoria)));
+        foreach (var nova in novas)
+        {
+            var atual = atuais.FirstOrDefault(a => a.Categoria == nova.Categoria);
+            if (atual is null) db.CategoriasOcultas.Add(nova);
+            else atual.AlterarInicio(nova.APartirDe);
+        }
+    }
+
+    private static CategoriaLancamento LerCategoria(string categoria) =>
+        CategoriasDoFront.TryGetValue(categoria, out var valor)
+            ? valor
+            : throw new RegraDeNegocioException($"categoria desconhecida \"{categoria}\".");
+
+    private static List<CategoriaOculta> MapearOcultas(Guid usuarioId, Dictionary<string, string> doBackup, List<string> ignorados)
+    {
+        var ocultas = new List<CategoriaOculta>();
+        foreach (var (categoria, aPartirDe) in doBackup)
+        {
+            try
+            {
+                ocultas.Add(new CategoriaOculta(usuarioId, LerCategoria(categoria), aPartirDe));
+            }
+            catch (RegraDeNegocioException e)
+            {
+                ignorados.Add($"Categoria escondida \"{categoria}\": {e.Message}");
+            }
+        }
+        return ocultas;
+    }
+
+    private static List<ApelidoDeLoja> MapearApelidos(
+        Guid usuarioId, List<ApelidoBackup> doBackup, Dictionary<string, Guid> idsDasTags, List<string> ignorados)
+    {
+        var apelidos = new List<ApelidoDeLoja>();
+        foreach (var a in doBackup)
+        {
+            try
+            {
+                var apelido = new ApelidoDeLoja(usuarioId, a.Description);
+                if (!string.IsNullOrWhiteSpace(a.NameInApp))
+                {
+                    apelido.Vincular(a.NameInApp, a.Category is null ? null : LerCategoria(a.Category), ResolverTag(a.TagId, idsDasTags));
+                }
+                if (a.Ignore == true) apelido.IgnorarSempre();
+                apelidos.Add(apelido);
+            }
+            catch (RegraDeNegocioException e)
+            {
+                ignorados.Add($"Nome da conciliação \"{a.Description}\": {e.Message}");
+            }
+        }
+        // Só existe um vínculo por loja
+        return apelidos.DistinctBy(a => a.Chave).ToList();
     }
 
     private static (List<Cartao> Cartoes, Dictionary<string, Guid> Ids) MapearCartoes(Guid usuarioId, EstadoBackup estado)
@@ -149,6 +235,7 @@ public class BackupService(IAppDbContext db)
             try
             {
                 var cartao = new Cartao(usuarioId, c.Name, c.Limit, Math.Clamp(c.ClosingDay, 1, 31));
+                if (c.Active == false) cartao.Inativar();
                 cartoes.Add(cartao);
                 ids[c.Id] = cartao.Id;
             }
@@ -195,6 +282,8 @@ public class BackupService(IAppDbContext db)
             {
                 mes = new MesFinanceiro(usuarioId, competencia, m.Salary, m.TargetReserve,
                     m.SharedPercent ?? MesFinanceiro.PercentualCompartilhadoPadrao);
+                mes.DefinirSaldoAnteriorInformado(m.PreviousBalance);
+                mes.DefinirNota(m.Note);
             }
             catch (RegraDeNegocioException e)
             {
@@ -205,10 +294,7 @@ public class BackupService(IAppDbContext db)
             {
                 try
                 {
-                    if (!CategoriasDoFront.TryGetValue(t.Category, out var categoria))
-                    {
-                        throw new RegraDeNegocioException($"categoria desconhecida \"{t.Category}\".");
-                    }
+                    var categoria = LerCategoria(t.Category);
                     var cartaoId = ResolverCartao(usuarioId, t.CardId, idsDosCartoes, cartoes);
                     // Entradas nunca têm cartão no app; descarta vínculos inconsistentes
                     if (categoria == CategoriaLancamento.Receita) cartaoId = null;
@@ -232,7 +318,7 @@ public class BackupService(IAppDbContext db)
     }
 
     /// <summary>
-    /// Lançamentos de cartões que já tinham sido excluídos no front ganham um cartão inativo
+    /// Lançamentos de cartões que não vieram no arquivo (backups antigos não traziam os removidos) ganham um cartão inativo
     /// "Cartão removido", para não perder o vínculo nem a regra de que crédito exige cartão.
     /// </summary>
     private static Guid? ResolverCartao(Guid usuarioId, string? cardId, Dictionary<string, Guid> ids, List<Cartao> cartoes)

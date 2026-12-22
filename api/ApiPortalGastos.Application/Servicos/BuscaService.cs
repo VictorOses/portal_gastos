@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using ApiPortalGastos.Application.Abstracoes;
 using ApiPortalGastos.Application.Dtos;
 using ApiPortalGastos.Application.Financas;
@@ -14,11 +15,14 @@ namespace ApiPortalGastos.Application.Servicos;
 /// Busca de gastos em vários meses ("quanto gastei com médico este ano?"). Só lê dados.
 /// Usa a mesma resolução de meses do resto do app: meses derivados (parcelas e recorrentes copiados) entram,
 /// categorias escondidas e entradas ficam de fora, e nos compartilhados conta só a parte do usuário.
+/// Todas as palavras precisam bater, em qualquer ordem, na descrição ou na tag; ou então o valor ("89,90").
 /// </summary>
-public class BuscaService(IAppDbContext db)
+public partial class BuscaService(IAppDbContext db)
 {
     public const int TermoMinimo = 2;
     public const int TermoMaximo = 60;
+
+    private static readonly HashSet<string> Conectivos = ["de", "da", "do", "das", "dos", "e"];
 
     public async Task<BuscaResultadoDto> BuscarAsync(Guid usuarioId, string? termo, string de, string ate, CancellationToken ct)
     {
@@ -36,12 +40,13 @@ public class BuscaService(IAppDbContext db)
         var ocultas = await db.CategoriasOcultas.AsNoTracking().Where(c => c.UsuarioId == usuarioId).ToListAsync(ct);
         // Tags removidas (inativas) continuam com nome: lançamentos antigos ainda as usam
         var tags = await db.Tags.AsNoTracking().Where(t => t.UsuarioId == usuarioId)
-            .ToDictionaryAsync(t => t.Id, t => Normalizar(t.Nome), ct);
+            .ToDictionaryAsync(t => t.Id, t => Normalizar(t.Nome).Split(' ').ToHashSet(), ct);
         var resolvedor = new ResolvedorDeMeses(meses, ocultas);
 
         var procurado = Normalizar(texto);
-        bool TagBate(Guid? tagId) => tagId.HasValue && tags.TryGetValue(tagId.Value, out var nome) && nome == procurado;
-        bool TextoBate(string descricao) => Normalizar(descricao).Contains(procurado, StringComparison.Ordinal);
+        var palavras = Palavras(procurado);
+        var valorBate = TesteDeValor(procurado);
+        bool TagBate(Guid? tagId, string palavra) => tagId.HasValue && tags.TryGetValue(tagId.Value, out var nome) && nome.Contains(palavra);
 
         var encontrados = new List<BuscaLancamentoDto>();
         var porMes = new List<BuscaMesDto>();
@@ -53,25 +58,35 @@ public class BuscaService(IAppDbContext db)
 
             foreach (var l in mes.Lancamentos.Where(l => l.EhGasto && mes.Contabiliza(l.Categoria)))
             {
-                decimal valor;
+                decimal MinhaParte(decimal valorCheio) => l.Categoria == CategoriaLancamento.Compartilhado
+                    ? Math.Round(valorCheio * fator, 2, MidpointRounding.AwayFromZero)
+                    : valorCheio;
+
+                var descricao = Normalizar(l.Descricao);
+                var valor = l.Valor;
                 IReadOnlyList<string> itens = [];
-                if (TextoBate(l.Descricao) || TagBate(l.TagId))
+                var bateInteiro = palavras.All(descricao.Contains) || valorBate(l.Valor) || valorBate(MinhaParte(l.Valor));
+                if (!bateInteiro && l.Itens.Count == 0)
                 {
-                    valor = l.Valor;
+                    if (!palavras.All(p => descricao.Contains(p) || TagBate(l.TagId, p))) continue;
                 }
-                else
+                else if (!bateInteiro)
                 {
-                    // Num grupo, um item sem tag própria herda a do grupo (que aqui já sabemos que não bate)
-                    var batem = l.Itens.Where(i => TextoBate(i.Descricao) || TagBate(i.TagId)).ToList();
+                    // Num grupo conta só os itens que batem; item sem tag própria usa a do grupo
+                    var batem = l.Itens
+                        .Select(i => (Item: i, Texto: Normalizar(i.Descricao)))
+                        .Where(i => valorBate(i.Item.Valor)
+                            || palavras.All(p => descricao.Contains(p) || i.Texto.Contains(p) || TagBate(i.Item.TagId ?? l.TagId, p)))
+                        .ToList();
                     if (batem.Count == 0) continue;
-                    valor = batem.Sum(i => i.Valor);
-                    itens = batem.Select(i => i.Descricao).ToList();
+                    valor = batem.Sum(i => i.Item.Valor);
+                    // Todos os itens entraram só pela tag: é o grupo inteiro, não há item a destacar
+                    var grupoInteiro = batem.Count == l.Itens.Count
+                        && !batem.Any(i => valorBate(i.Item.Valor) || palavras.Any(i.Texto.Contains));
+                    if (!grupoInteiro) itens = batem.Select(i => i.Item.Descricao).ToList();
                 }
 
-                if (l.Categoria == CategoriaLancamento.Compartilhado)
-                {
-                    valor = Math.Round(valor * fator, 2, MidpointRounding.AwayFromZero);
-                }
+                valor = MinhaParte(valor);
                 totalDoMes += valor;
                 encontrados.Add(new BuscaLancamentoDto(l.Id, competencia, l.Data, l.Descricao, l.Categoria, valor, l.CartaoId, l.TagId, itens));
             }
@@ -109,6 +124,30 @@ public class BuscaService(IAppDbContext db)
         }
         return competencias;
     }
+
+    /// <summary>Palavras procuradas, sem "de", "da"… (a não ser que só haja elas).</summary>
+    private static string[] Palavras(string procurado)
+    {
+        var todas = procurado.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var relevantes = todas.Where(p => !Conectivos.Contains(p)).ToArray();
+        return relevantes.Length > 0 ? relevantes : todas;
+    }
+
+    /// <summary>"89,90" e "R$ 1.234,56" procuram o valor exato; "89", qualquer valor de 89,00 a 89,99.</summary>
+    private static Func<decimal, bool> TesteDeValor(string procurado)
+    {
+        var partes = FormatoDeValor().Match(procurado);
+        if (!partes.Success || !decimal.TryParse(partes.Groups[1].Value.Replace(".", ""), NumberStyles.None, CultureInfo.InvariantCulture, out var inteiro))
+        {
+            return _ => false;
+        }
+        if (!partes.Groups[2].Success) return valor => decimal.Truncate(valor) == inteiro;
+        var exato = inteiro + decimal.Parse(partes.Groups[2].Value.PadRight(2, '0'), CultureInfo.InvariantCulture) / 100m;
+        return valor => valor == exato;
+    }
+
+    [GeneratedRegex(@"^(?:r\$ ?)?([0-9]{1,3}(?:\.[0-9]{3})+|[0-9]+)(?:[.,]([0-9]{1,2}))?$")]
+    private static partial Regex FormatoDeValor();
 
     /// <summary>Sem acento, em minúsculas e com espaços simples: "Médico " e "medico" são a mesma coisa.</summary>
     private static string Normalizar(string texto)

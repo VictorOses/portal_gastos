@@ -29,7 +29,7 @@ export function ReconcileView(props: ReconcileViewProps) {
   if (cards.length === 0) {
     return (
       <Panel monthLabel={monthLabel}>
-        <p className="text-sm text-gray-300">Cadastre um cartão (menu → Cartões) para conferir uma fatura.</p>
+        <p className="text-sm text-soft">Cadastre um cartão (menu → Cartões) para conferir uma fatura.</p>
       </Panel>
     );
   }
@@ -55,8 +55,8 @@ export const Panel: React.FC<{ monthLabel: string; children: React.ReactNode }> 
         <FileSearch className="w-5 h-5 text-accent" aria-hidden="true" />
         Conciliação de fatura
       </h2>
-      <p className="text-sm text-gray-400 mt-1">
-        Faturas pagas em <strong className="text-white capitalize">{monthLabel}</strong> (troque o mês no topo).
+      <p className="text-sm text-muted mt-1">
+        Faturas pagas em <strong className="text-ink capitalize">{monthLabel}</strong> (troque o mês no topo).
         Nada é gravado sem você confirmar.
       </p>
     </div>

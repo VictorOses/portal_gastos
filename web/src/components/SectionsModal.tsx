@@ -25,7 +25,7 @@ interface SectionsModalProps {
   onResetMonth: () => Promise<boolean>;
 }
 
-const moveButtonClass = "w-11 h-11 flex items-center justify-center rounded-lg text-gray-300 hover:text-white hover:bg-white/10 disabled:opacity-30 disabled:hover:bg-transparent transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70";
+const moveButtonClass = "w-11 h-11 flex items-center justify-center rounded-lg text-soft hover:text-ink hover:bg-ink/10 disabled:opacity-30 disabled:hover:bg-transparent transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70";
 
 /** Escolhe quais seções aparecem (e contam no saldo) a partir do mês exibido */
 export function SectionsModal({ isOpen, onClose, monthName, hidden, order, onMove, counts, onChange, monthSaved, onResetMonth }: SectionsModalProps) {
@@ -61,9 +61,9 @@ export function SectionsModal({ isOpen, onClose, monthName, hidden, order, onMov
       icon={SlidersHorizontal}
     >
       <div>
-        <p className="px-5 pt-4 text-sm text-gray-300">
-          Use as setas (ou arraste pela alça na tela inicial) para mudar a ordem. Seções escondidas somem da tela e <strong className="text-white">param de contar no saldo</strong> a partir
-          de <span className="capitalize text-white">{monthName}</span>. Os meses anteriores não mudam e os lançamentos ficam guardados.
+        <p className="px-5 pt-4 text-sm text-soft">
+          Use as setas (ou arraste pela alça na tela inicial) para mudar a ordem. Seções escondidas somem da tela e <strong className="text-ink">param de contar no saldo</strong> a partir
+          de <span className="capitalize text-ink">{monthName}</span>. Os meses anteriores não mudam e os lançamentos ficam guardados.
         </p>
 
         <ul className="p-3 space-y-1 mt-2">
@@ -98,13 +98,13 @@ export function SectionsModal({ isOpen, onClose, monthName, hidden, order, onMov
                     <Icon className="w-4 h-4" />
                   </span>
                   <span className="flex-1 min-w-0">
-                    <span className={cn("block text-sm font-bold", !visible && "text-gray-400")}>{label}</span>
-                    <span className="block text-xs text-gray-400">
+                    <span className={cn("block text-sm font-bold", !visible && "text-muted")}>{label}</span>
+                    <span className="block text-xs text-muted">
                       {visible ? 'Visível' : 'Escondida — não conta no saldo'}
                       {count > 0 && ` · ${count} ${count === 1 ? 'registro' : 'registros'} neste mês`}
                     </span>
                   </span>
-                  {saving === category && <Loader2 className="w-4 h-4 animate-spin text-gray-300" aria-hidden="true" />}
+                  {saving === category && <Loader2 className="w-4 h-4 animate-spin text-soft" aria-hidden="true" />}
                   <input
                     type="checkbox"
                     role="switch"
@@ -118,12 +118,12 @@ export function SectionsModal({ isOpen, onClose, monthName, hidden, order, onMov
                     aria-hidden="true"
                     className={cn(
                       "relative w-11 h-6 rounded-full transition-colors shrink-0 peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-surface peer-disabled:opacity-60",
-                      visible ? "bg-accent-solid" : "bg-zinc-600"
+                      visible ? "bg-accent-solid" : "bg-edge"
                     )}
                   >
                     <span className={cn(
-                      "absolute top-1 left-1 w-4 h-4 rounded-full bg-white transition-transform",
-                      visible && "translate-x-5"
+                      "absolute top-1 left-1 w-4 h-4 rounded-full transition-transform",
+                      visible ? "translate-x-5 bg-on-accent" : "bg-white"
                     )} />
                   </span>
                 </label>
@@ -132,13 +132,13 @@ export function SectionsModal({ isOpen, onClose, monthName, hidden, order, onMov
           })}
         </ul>
 
-        <p className="px-5 pb-5 text-xs text-gray-400">
+        <p className="px-5 pb-5 text-xs text-muted">
           Ao mostrar uma seção de novo, os lançamentos dela voltam a contar em todos os meses.
         </p>
 
         {monthSaved && (
-          <div className="mx-5 mb-5 p-4 rounded-2xl border border-rose-500/30 bg-rose-500/5">
-            <p className="text-xs font-bold text-rose-300 flex items-center gap-1.5 mb-3">
+          <div className="mx-5 mb-5 p-4 rounded-2xl border border-bad/30 bg-bad/5">
+            <p className="text-xs font-bold text-bad flex items-center gap-1.5 mb-3">
               <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
               Zona de risco
             </p>
@@ -146,12 +146,12 @@ export function SectionsModal({ isOpen, onClose, monthName, hidden, order, onMov
               type="button"
               onClick={() => void resetMonth()}
               disabled={resetting}
-              className="w-full min-h-[44px] px-4 rounded-xl border border-rose-500/50 text-rose-300 text-sm font-bold hover:bg-rose-500/10 disabled:opacity-60 transition-colors flex items-center justify-center gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/60"
+              className="w-full min-h-[44px] px-4 rounded-xl border border-bad/50 text-bad text-sm font-bold hover:bg-bad/10 disabled:opacity-60 transition-colors flex items-center justify-center gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-bad/60"
             >
               {resetting && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
               Apagar dados de <span className="capitalize">{monthName}</span>
             </button>
-            <p className="text-xs text-gray-400 mt-2">
+            <p className="text-xs text-muted mt-2">
               Apaga salário, reserva e lançamentos salvos deste mês. Ele volta a ser derivado automaticamente do mês anterior.
             </p>
           </div>

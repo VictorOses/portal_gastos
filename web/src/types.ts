@@ -223,6 +223,10 @@ export interface MonthlyData {
   month: string; // YYYY-MM
   salary: number;
   carryOverBalance: number;
+  /** Quanto sobrou no mês anterior, digitado pelo usuário (ausente = cálculo automático) */
+  previousBalance?: number | null;
+  /** Anotação do mês */
+  note?: string | null;
   targetReserve: number;
   /** Ausente em backups antigos (= 60%) */
   sharedPercent?: number;
@@ -230,9 +234,14 @@ export interface MonthlyData {
 }
 
 export interface AppState {
-  cards: CreditCard[];
+  /** active false = cartão removido (ausente em backups antigos) */
+  cards: (CreditCard & { active?: boolean | null })[];
   /** Ausente em backups antigos */
   tags?: { id: string; name: string; active?: boolean }[];
+  /** Categoria escondida → primeiro mês em que deixa de contar. Ausente em backups antigos */
+  hiddenCategories?: Partial<Record<Category, string>> | null;
+  /** Nomes aprendidos na conciliação: só passam pelo front a caminho da API */
+  storeAliases?: unknown[] | null;
   monthlyData: Record<string, MonthlyData>;
 }
 

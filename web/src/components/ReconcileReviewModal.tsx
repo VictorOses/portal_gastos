@@ -43,11 +43,11 @@ const effectiveCategory = (form: NewEntryForm, offered: typeof OPTIONS) => {
   return categories.some(o => o.id === form.category) ? form.category : categories[0]?.id;
 };
 
-const inputClass = "w-full min-h-[44px] bg-canvas border border-line rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-accent transition-colors";
-const labelClass = "block text-xs font-semibold text-gray-300 mb-1.5";
+const inputClass = "w-full min-h-[44px] bg-canvas border border-edge rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-accent transition-colors";
+const labelClass = "block text-xs font-semibold text-soft mb-1.5";
 const choiceClass = (active: boolean) => cn(
   "min-h-[44px] px-2 rounded-xl border text-sm font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-  active ? "bg-accent/15 border-accent text-white" : "bg-canvas border-line text-gray-400 hover:text-white",
+  active ? "bg-accent/15 border-accent text-ink" : "bg-canvas border-line text-muted hover:text-ink",
 );
 
 export function ReconcileReviewModal({
@@ -130,15 +130,15 @@ export function ReconcileReviewModal({
       <div className="p-6 space-y-4">
         {completing && (target
           ? <Completion entry={completing} transaction={target} monthKey={monthKey} />
-          : <p role="alert" className="text-sm text-rose-300">Este lançamento não está mais no mês. Feche e confira de novo.</p>)}
+          : <p role="alert" className="text-sm text-bad">Este lançamento não está mais no mês. Feche e confira de novo.</p>)}
 
         {!completing && offered.length === 0 && (
-          <p role="alert" className="text-sm text-amber-300">Cartão, Compartilhados e Extras estão escondidos neste mês. Mostre uma dessas seções para incluir.</p>
+          <p role="alert" className="text-sm text-warn">Cartão, Compartilhados e Extras estão escondidos neste mês. Mostre uma dessas seções para incluir.</p>
         )}
 
         {!completing && joinable.length > 1 && (
           <label className="flex items-center gap-3 min-h-[48px] px-3 border border-accent/60 rounded-xl text-sm font-bold cursor-pointer">
-            <input type="checkbox" className="w-5 h-5 accent-indigo-600" checked={isJoined} onChange={e => setIsJoined(e.target.checked)} />
+            <input type="checkbox" className="w-5 h-5 accent-accent-solid" checked={isJoined} onChange={e => setIsJoined(e.target.checked)} />
             Agrupar as {joinable.length} selecionadas em um só
           </label>
         )}
@@ -157,7 +157,7 @@ export function ReconcileReviewModal({
         ))}
 
         <label className="flex items-center gap-3 min-h-[44px] text-sm cursor-pointer">
-          <input type="checkbox" className="w-5 h-5 accent-indigo-600" checked={remember} onChange={e => setRemember(e.target.checked)} />
+          <input type="checkbox" className="w-5 h-5 accent-accent-solid" checked={remember} onChange={e => setRemember(e.target.checked)} />
           Lembrar {completing || visibleForms.length === 1 ? 'este vínculo' : 'estes vínculos'}
         </label>
 
@@ -165,7 +165,7 @@ export function ReconcileReviewModal({
           type="button"
           onClick={confirm}
           disabled={!isValid || isSaving}
-          className="w-full min-h-[48px] flex items-center justify-center gap-2 bg-accent-solid hover:bg-accent-solid-hover disabled:opacity-60 text-white font-bold rounded-xl transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="w-full min-h-[48px] flex items-center justify-center gap-2 bg-accent-solid hover:bg-accent-solid-hover disabled:opacity-60 text-on-accent font-bold rounded-xl transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           {isSaving && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
           {isSaving ? 'Gravando…' : `Confirmar ${formatCurrency(total)}`}
@@ -192,7 +192,7 @@ function Completion({ entry, transaction, monthKey }: { entry: Entry; transactio
         <AmountLine label="Fica" value={sumValues([transaction.value, difference])} strong />
       </div>
       {!transaction.items?.length && (
-        <p className="text-xs text-gray-400">O lançamento vira um grupo, com o valor atual como primeiro item.</p>
+        <p className="text-xs text-muted">O lançamento vira um grupo, com o valor atual como primeiro item.</p>
       )}
     </div>
   );
@@ -200,7 +200,7 @@ function Completion({ entry, transaction, monthKey }: { entry: Entry; transactio
 
 function AmountLine({ label, value, strong }: { label: string; value: number; strong?: boolean }) {
   return (
-    <div className={cn("flex justify-between gap-3 text-sm", strong ? "font-bold" : "text-gray-300")}>
+    <div className={cn("flex justify-between gap-3 text-sm", strong ? "font-bold" : "text-soft")}>
       <span className="min-w-0 break-words">{label}</span>
       <span className="tabular-nums whitespace-nowrap">{formatCurrency(value)}</span>
     </div>
@@ -228,7 +228,7 @@ const FormCard: React.FC<FormCardProps> = ({ form, monthKey, offered, sharedPerc
   return (
     <div className="border border-line rounded-xl p-4 space-y-3">
       <div className="flex justify-between gap-3 text-sm">
-        <span className="text-gray-400">
+        <span className="text-muted">
           {purchases.length > 1 ? `${purchases.length} compras` : shortDate(purchases[0].date)}
           {installment && ` · parcela ${installment}`}
         </span>
@@ -264,9 +264,9 @@ const FormCard: React.FC<FormCardProps> = ({ form, monthKey, offered, sharedPerc
 
       <TagPicker tags={tags} value={form.tagId} onChange={tagId => onChange({ tagId })} onCreate={onCreateTag} />
 
-      {moved && <p className="text-xs text-gray-400">Compra de outro mês entra no dia 01, com a data original na descrição.</p>}
+      {moved && <p className="text-xs text-muted">Compra de outro mês entra no dia 01, com a data original na descrição.</p>}
       {form.category === 'shared' && (
-        <p className="text-xs text-gray-400">Sua parte ({sharedPercent}%): {formatCurrency(value * sharedPercent / 100)}.</p>
+        <p className="text-xs text-muted">Sua parte ({sharedPercent}%): {formatCurrency(value * sharedPercent / 100)}.</p>
       )}
     </div>
   );

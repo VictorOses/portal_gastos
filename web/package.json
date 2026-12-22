@@ -9,7 +9,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test": "node --test tests/estimates.test.mjs tests/note.test.mjs tests/cardBrand.test.mjs tests/search.test.mjs tests/theme.test.mjs"
   },
   "dependencies": {
     "@vitejs/plugin-react": "^5.0.4",

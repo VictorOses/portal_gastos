@@ -38,10 +38,10 @@ export function BalanceSummary({
 
   // Status mediante o "Disponível para guardar": verde ≥ 2k, amarelo entre 1k e 2k, vermelho < 1k
   const status = available >= AVAILABLE_HIGH
-    ? { level: 'alta' as const, label: 'Sobra alta para guardar', icon: CheckCircle2, text: 'text-emerald-300', bg: 'bg-emerald-500/10', bar: 'bg-emerald-500', border: 'border-emerald-500/20', glow: 'from-emerald-500/10' }
+    ? { level: 'alta' as const, label: 'Sobra alta para guardar', icon: CheckCircle2, text: 'text-ok', bg: 'bg-ok/10', bar: 'bg-ok', border: 'border-ok/20', glow: 'from-ok/10' }
     : available >= AVAILABLE_MEDIUM
-    ? { level: 'media' as const, label: 'Sobra média para guardar', icon: AlertCircle, text: 'text-yellow-300', bg: 'bg-yellow-500/10', bar: 'bg-yellow-500', border: 'border-yellow-500/20', glow: 'from-yellow-500/10' }
-    : { level: 'baixa' as const, label: 'Sobra baixa para guardar', icon: AlertTriangle, text: 'text-rose-300', bg: 'bg-rose-500/10', bar: 'bg-rose-500', border: 'border-rose-500/25', glow: 'from-rose-500/10' };
+    ? { level: 'media' as const, label: 'Sobra média para guardar', icon: AlertCircle, text: 'text-warn', bg: 'bg-warn/10', bar: 'bg-warn', border: 'border-warn/20', glow: 'from-warn/10' }
+    : { level: 'baixa' as const, label: 'Sobra baixa para guardar', icon: AlertTriangle, text: 'text-bad', bg: 'bg-bad/10', bar: 'bg-bad', border: 'border-bad/25', glow: 'from-bad/10' };
   const StatusIcon = status.icon;
 
   const startEditingReserve = () => {
@@ -79,13 +79,13 @@ export function BalanceSummary({
       <div className="relative space-y-5">
         <div>
           <div className="flex items-center gap-2">
-            <h2 id="balance-title" className="text-xs font-bold text-gray-300 uppercase tracking-widest font-display">Disponível para guardar</h2>
+            <h2 id="balance-title" className="text-xs font-bold text-soft uppercase tracking-widest font-display">Disponível para guardar</h2>
             <button
               type="button"
               onClick={onToggleHideValues}
               aria-label={hideValues ? 'Mostrar valores' : 'Esconder valores'}
               title={hideValues ? 'Mostrar valores' : 'Esconder valores'}
-              className="w-11 h-11 -m-3 flex items-center justify-center rounded-xl text-gray-400 hover:text-white hover:bg-white/5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+              className="w-11 h-11 -m-3 flex items-center justify-center rounded-xl text-muted hover:text-ink hover:bg-ink/5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
             >
               {hideValues ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
             </button>
@@ -101,7 +101,7 @@ export function BalanceSummary({
               <StatusIcon className="w-4 h-4" aria-hidden="true" />
               {status.label}
             </p>
-            <p className={cn("text-sm text-gray-400", totals.balance < 0 && !hideValues && "text-rose-400")}>
+            <p className={cn("text-sm text-muted", totals.balance < 0 && !hideValues && "text-bad")}>
               Saldo do mês: <AnimatedNumber value={totals.balance} mask={hideValues} />
             </p>
           </div>
@@ -109,9 +109,9 @@ export function BalanceSummary({
             <button
               type="button"
               onClick={onAskPurchase}
-              className="mt-4 w-full min-h-[48px] flex items-center justify-center gap-2 rounded-xl border border-line bg-raised hover:border-zinc-600 text-sm font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+              className="mt-4 w-full min-h-[48px] flex items-center justify-center gap-2 rounded-xl border border-line bg-raised hover:border-edge text-sm font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
             >
-              <ShoppingBag className="w-4 h-4 text-accent-soft" aria-hidden="true" />
+              <ShoppingBag className="w-4 h-4 text-accent" aria-hidden="true" />
               Posso comprar?
             </button>
           )}
@@ -124,26 +124,26 @@ export function BalanceSummary({
               style={{ width: `${Math.min(Math.max(spentPercent, 0), 100)}%` }}
             />
           </div>
-          <p className="text-xs text-gray-400">
-            Você gastou <strong className="text-gray-200">{spentPercent.toFixed(1)}%</strong> da receita
+          <p className="text-xs text-muted">
+            Você gastou <strong className="text-ink">{spentPercent.toFixed(1)}%</strong> da receita
           </p>
         </div>
 
         <dl className="grid grid-cols-1 lg:grid-cols-3 gap-2">
           <div className="flex flex-wrap items-center justify-between lg:flex-col lg:items-start lg:justify-start gap-x-3 gap-y-1 rounded-2xl bg-canvas/70 border border-line px-3.5 py-3">
-            <dt className="flex items-center gap-1.5 text-xs text-gray-400">
-              <ArrowDownToLine className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+            <dt className="flex items-center gap-1.5 text-xs text-muted">
+              <ArrowDownToLine className="w-3.5 h-3.5 text-ok" aria-hidden="true" />
               Receita
             </dt>
-            <dd className="font-bold font-display tabular-nums text-emerald-400">{mask(totals.income)}</dd>
-            <dd className="w-full text-xs text-gray-400" id="carry-over-label">
+            <dd className="font-bold font-display tabular-nums text-ok">{mask(totals.income)}</dd>
+            <dd className="w-full text-xs text-muted" id="carry-over-label">
               {isEditingCarryOver ? (
                 <span className="inline-flex items-center gap-1.5 flex-wrap">
                   inclui
                   <CurrencyInput
                     autoFocus
                     aria-labelledby="carry-over-label"
-                    className="w-24 font-bold bg-transparent border-b border-accent focus:outline-none text-gray-200"
+                    className="w-24 font-bold bg-transparent border-b border-accent focus:outline-none text-ink"
                     value={carryOverDraft}
                     onChange={setCarryOverDraft}
                     onBlur={commitCarryOver}
@@ -159,27 +159,29 @@ export function BalanceSummary({
                   type="button"
                   onClick={startEditingCarryOver}
                   aria-label={`Editar quanto sobrou no mês anterior (${formatCurrency(carryOverBalance)}, ${carryOverBalanceInformed ? 'informado por você' : 'estimado pelo app'})`}
-                  className="group inline-flex items-center gap-1 min-h-[32px] hover:text-accent-soft transition-colors rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+                  className="group inline-flex items-center gap-1 min-h-[44px] -my-2 text-left hover:text-accent transition-colors rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
                 >
-                  inclui {mask(carryOverBalance)} do mês anterior
-                  {!carryOverBalanceInformed && <span className="italic">(estimado)</span>}
-                  <Pencil className="w-3 h-3 text-gray-400 group-hover:text-accent-soft transition-colors" aria-hidden="true" />
+                  <span>
+                    inclui {mask(carryOverBalance)} do mês anterior
+                    {!carryOverBalanceInformed && <span className="italic"> (estimado)</span>}
+                  </span>
+                  <Pencil className="w-3 h-3 shrink-0 text-muted group-hover:text-accent transition-colors" aria-hidden="true" />
                 </button>
               )}
             </dd>
           </div>
 
           <div className="flex items-center justify-between lg:flex-col lg:items-start lg:justify-start gap-x-3 gap-y-1 rounded-2xl bg-canvas/70 border border-line px-3.5 py-3">
-            <dt className="flex items-center gap-1.5 text-xs text-gray-400">
-              <ArrowUpRight className="w-3.5 h-3.5 text-rose-400" aria-hidden="true" />
+            <dt className="flex items-center gap-1.5 text-xs text-muted">
+              <ArrowUpRight className="w-3.5 h-3.5 text-bad" aria-hidden="true" />
               Gastos
             </dt>
             <dd className="font-bold font-display tabular-nums">{mask(totals.expenses)}</dd>
           </div>
 
           <div className="flex items-center justify-between lg:flex-col lg:items-start lg:justify-start gap-x-3 gap-y-1 rounded-2xl bg-canvas/70 border border-line px-3.5 py-3">
-            <dt className="flex items-center gap-1.5 text-xs text-gray-400" id="reserve-label">
-              <PiggyBank className="w-3.5 h-3.5 text-accent-soft" aria-hidden="true" />
+            <dt className="flex items-center gap-1.5 text-xs text-muted" id="reserve-label">
+              <PiggyBank className="w-3.5 h-3.5 shrink-0 text-accent" aria-hidden="true" />
               Quanto deixar em conta
             </dt>
             <dd>
@@ -201,10 +203,10 @@ export function BalanceSummary({
                   type="button"
                   onClick={startEditingReserve}
                   aria-label={`Editar quanto deixar em conta (${formatCurrency(targetReserve)})`}
-                  className="group inline-flex items-center gap-1.5 min-h-[32px] font-bold font-display tabular-nums hover:text-accent-soft transition-colors rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+                  className="group inline-flex items-center gap-1.5 min-h-[44px] -my-2 font-bold font-display tabular-nums hover:text-accent transition-colors rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
                 >
                   {mask(targetReserve)}
-                  <Pencil className="w-3.5 h-3.5 text-gray-400 group-hover:text-accent-soft transition-colors" aria-hidden="true" />
+                  <Pencil className="w-3.5 h-3.5 shrink-0 text-muted group-hover:text-accent transition-colors" aria-hidden="true" />
                 </button>
               )}
             </dd>

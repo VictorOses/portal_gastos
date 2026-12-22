@@ -4,6 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0a0a0a" />
+    <script>
+      // Tema antes da primeira pintura, para a tela não piscar (mesma regra de src/lib/theme.ts)
+      (function () {
+        var escolha = null;
+        try { escolha = localStorage.getItem('portal_gastos_tema'); } catch (e) {}
+        var claro = escolha === 'light' || (escolha === 'auto' && !matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = claro ? 'light' : 'dark';
+        if (claro) document.querySelector('meta[name="theme-color"]').content = '#f5f6fb';
+      })();
+    </script>
     <link rel="icon" href="/favicon-32.png" type="image/png" />
     <link rel="apple-touch-icon" href="/icon-180.png" />
     <link rel="manifest" href="/manifest.json" />

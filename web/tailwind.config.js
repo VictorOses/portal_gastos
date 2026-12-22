@@ -1,3 +1,9 @@
+/**
+ * Cor do tema: o valor fica em src/index.css (um para o modo claro, outro para o escuro), em "R G B",
+ * para o Tailwind conseguir aplicar transparência (ex.: bg-ok/10).
+ */
+const token = name => `rgb(var(--${name}) / <alpha-value>)`;
+
 /** @type {import('tailwindcss').Config} */
 export default {
   content: [
@@ -12,25 +18,60 @@ export default {
         mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       },
       colors: {
-        // Superfícies do tema escuro (fundo -> card -> elevado) e bordas.
-        // Um lugar só para ajustar a paleta inteira.
-        canvas: '#0a0a0a',
-        surface: '#141414',
-        raised: '#1c1c1c',
-        line: '#262626',
-        // Cor de destaque (substitui o amarelo). Índigo: não se confunde com as cores de categoria
-        // (amarelo Fixos, roxo Cartão, ciano PIX, laranja Extras, rosa Compartilhados, verde Entradas).
-        // DEFAULT (#818cf8) = texto, ícones, foco e indicadores sobre fundo escuro (contraste > 7:1).
-        // solid (#4f46e5) = fundo de botão primário com texto branco (contraste 6.3:1, AA).
+        // Superfícies (fundo -> card -> elevado), divisórias e borda de campos/controles
+        canvas: token('canvas'),
+        surface: token('surface'),
+        raised: token('raised'),
+        line: token('line'),
+        edge: token('edge'),
+        overlay: 'var(--overlay)',
+        // Textos: principal, intermediário e secundário
+        ink: token('ink'),
+        soft: token('soft'),
+        muted: token('muted'),
+        // Destaque (índigo). DEFAULT = texto, ícones e foco; solid = fundo de botão, com texto on-accent
         accent: {
-          DEFAULT: '#818cf8',
-          soft: '#a5b4fc',
-          solid: '#4f46e5',
-          'solid-hover': '#4338ca',
+          DEFAULT: token('accent'),
+          solid: token('accent-solid'),
+          'solid-hover': token('accent-solid-hover'),
+          // Segunda cor de barras empilhadas, bem mais clara que solid nos dois modos
+          tint: token('accent-tint'),
+        },
+        'on-accent': token('on-accent'),
+        // Situação: nunca sozinhas, sempre com ícone ou texto. on-status = texto sobre o fundo cheio
+        ok: token('ok'),
+        warn: token('warn'),
+        bad: token('bad'),
+        info: token('info'),
+        'on-status': token('on-status'),
+        // Categorias (ver src/lib/categories.ts)
+        cat: {
+          fixed: token('cat-fixed'),
+          credit: token('cat-credit'),
+          pix: token('cat-pix'),
+          shared: token('cat-shared'),
+          extra: token('cat-extra'),
+          income: token('cat-income'),
+        },
+        // Só para o desenho do iPhone (IphoneScreen.tsx)
+        ios: {
+          bg: token('ios-bg'),
+          cell: token('ios-cell'),
+          sep: token('ios-sep'),
+          label: token('ios-label'),
+          label2: token('ios-label2'),
+          blue: token('ios-blue'),
+          green: token('ios-green'),
+          red: token('ios-red'),
+          orange: token('ios-orange'),
+          off: token('ios-off'),
+          metal: token('ios-metal'),
+          frame: token('ios-frame'),
+          mark: token('ios-mark'),
         },
       },
       boxShadow: {
-        lift: '0 12px 32px -8px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.35)',
+        lift: 'var(--shadow-lift)',
       },
     },
   },

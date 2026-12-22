@@ -1,5 +1,6 @@
 import { format } from 'date-fns';
 import { AppState, Category, CategoriaGasto, CreditCard, HistoryPoint, Insights, MonthView, SearchResult, Session, Tag, Transaction, TransactionDraft, TransactionItem } from '../types';
+import { createMatcher } from './search';
 import { ApiError, ImportResult } from './apiError';
 import type { PortalApi } from './api';
 
@@ -128,25 +129,36 @@ const expenses = (m: ResolvedMonth) =>
 /** Só a reserva (ou o saldo do próprio mês, se for menor) fica para o mês seguinte */
 const carryToNext = (m: ResolvedMonth) => Math.min(ownIncome(m) - expenses(m), m.targetReserve);
 
+/** ID determinístico: o mesmo antes e depois de o mês ser salvo */
+const derivedId = (monthKey: string, id: string) => `${monthKey}-${id.slice(-36)}`;
+
+const hasNextInstallment = (t: Transaction) =>
+  (t.category === 'credit' || t.category === 'shared')
+  && !!t.currentInstallment && !!t.totalInstallments && t.currentInstallment < t.totalInstallments;
+
+/**
+ * Como o lançamento continua no mês seguinte (mesmo dia do mês, inclusive os itens de grupos): parcela em aberto
+ * vira a próxima; fixo ou compartilhado marcado como recorrente é repetido. null = não continua.
+ */
+function continueIn(t: Transaction, monthKey: string): Transaction | null {
+  const next = hasNextInstallment(t);
+  if (!next && !((t.category === 'fixed' || t.category === 'shared') && t.recurring)) return null;
+  return {
+    ...t,
+    id: derivedId(monthKey, t.id),
+    date: sameDayIn(t.date, monthKey),
+    currentInstallment: next ? t.currentInstallment! + 1 : t.currentInstallment,
+    items: t.items?.map(i => ({ ...i, id: derivedId(monthKey, i.id), date: sameDayIn(i.date, monthKey) })),
+  };
+}
+
 function deriveTransactions(monthKey: string, prev: ResolvedMonth | null): Transaction[] {
   if (!prev) return [];
-  // ID determinístico: o mesmo antes e depois de o mês ser salvo
-  const derivedId = (id: string) => `${monthKey}-${id.slice(-36)}`;
-  // Copia com mesmo dia do mês, inclusive os itens de grupos
-  const copy = (t: Transaction): Transaction => ({
-    ...t,
-    id: derivedId(t.id),
-    date: sameDayIn(t.date, monthKey),
-    items: t.items?.map(i => ({ ...i, id: derivedId(i.id), date: sameDayIn(i.date, monthKey) })),
-  });
-  const installments = prev.transactions
-    .filter(t => (t.category === 'credit' || t.category === 'shared')
-      && t.currentInstallment && t.totalInstallments && t.currentInstallment < t.totalInstallments)
-    .map(t => ({ ...copy(t), currentInstallment: t.currentInstallment! + 1 }));
-  // Fixos e compartilhados marcados como recorrentes (continuam recorrentes no mês seguinte).
-  // Só repete o que foi marcado — nenhuma categoria copia automaticamente sem essa marcação.
-  const recurring = prev.transactions.filter(t => (t.category === 'fixed' || t.category === 'shared') && t.recurring).map(copy);
-  return [...recurring, ...installments];
+  const copy = (list: Transaction[]) => list.map(t => continueIn(t, monthKey)).filter((t): t is Transaction => t !== null);
+  return [
+    ...copy(prev.transactions.filter(t => !hasNextInstallment(t))),
+    ...copy(prev.transactions.filter(hasNextInstallment)),
+  ];
 }
 
 function createResolver(months: Record<string, MockMonth>, hiddenCategories: MockUserData['hiddenCategories'] = {}) {
@@ -247,6 +259,61 @@ function toMonthView(m: ResolvedMonth, cards: MockCard[]): MonthView {
     ),
     hiddenCategories: [...m.hidden],
   };
+}
+
+// ---------- Continuação nos meses já salvos (espelho do PropagadorDeLancamentos.cs) ----------
+
+/** Bancos arredondam as parcelas: alguns centavos de diferença ainda são a mesma compra */
+const INSTALLMENT_DIFFERENCE = 0.05;
+
+/** Conteúdo sem os IDs, para saber se a cópia foi editada à mão */
+const contentOf = (t: Transaction) => JSON.stringify([
+  t.category, t.description, t.value, t.date, t.cardId ?? null, t.currentInstallment ?? null, t.totalInstallments ?? null,
+  !!t.recurring, t.tagId ?? null,
+  (t.items ?? []).map(i => JSON.stringify([i.date, i.description, i.value, i.tagId ?? null])).sort(),
+]);
+
+/**
+ * Leva a inclusão (before nulo), a correção ou a exclusão (after nulo) aos meses seguintes já salvos.
+ * Cópia que o usuário editou ou apagou à mão não é tocada, e a propagação para ali.
+ */
+function propagate(months: Record<string, MockMonth>, monthKey: string, before: Transaction | null, after: Transaction | null) {
+  const lastSaved = Object.keys(months).sort().pop();
+  const resolve = createResolver(months);
+  while (lastSaved && monthKey < lastSaved) {
+    const previousKey = monthKey;
+    monthKey = shiftMonthKey(monthKey, 1);
+    before = before && continueIn(before, monthKey);
+    after = after && continueIn(after, monthKey);
+    const id = (after ?? before)?.id;
+    if (!id) return;
+
+    const month = months[monthKey];
+    if (!month) continue;
+    const copy = month.transactions.find(t => t.id === id);
+    if (!copy) {
+      // Já deveria estar aqui e não está: o usuário apagou
+      if (before || !after) return;
+      const added = after;
+      // O usuário pode já ter lançado por conta própria (cópias de outros lançamentos não valem)
+      const copiesOfOthers = new Set(resolve(previousKey).transactions.map(t => derivedId(monthKey, t.id)));
+      const alreadyThere = month.transactions.some(t => !copiesOfOthers.has(t.id)
+        && t.category === added.category
+        && t.description.toLowerCase() === added.description.toLowerCase()
+        && t.currentInstallment === added.currentInstallment
+        && t.totalInstallments === added.totalInstallments
+        && (!added.currentInstallment
+          || (t.cardId === added.cardId && roundCents(Math.abs(t.value - added.value)) <= INSTALLMENT_DIFFERENCE)));
+      if (alreadyThere) return;
+      month.transactions = [...month.transactions, added];
+    } else {
+      if (!before || contentOf(copy) !== contentOf(before)) return;
+      const updated = after;
+      month.transactions = updated
+        ? month.transactions.map(t => (t.id === id ? updated : t))
+        : month.transactions.filter(t => t.id !== id);
+    }
+  }
 }
 
 // ---------- Insights (espelho do InsightsService.cs) ----------
@@ -514,7 +581,7 @@ const normalizeDate = (value: string, monthKey: string) => {
   return date.startsWith(monthKey) ? date : sameDayIn(date, monthKey);
 };
 
-function importState(state: AppState): { data: MockUserData; result: ImportResult } {
+function importState(state: AppState): { data: Omit<MockUserData, 'hiddenCategories'>; hidden?: MockUserData['hiddenCategories']; result: ImportResult } {
   const now = Date.now();
   const cards: MockCard[] = state.cards.map((c, i) => {
     const card = { name: c.name, limit: c.limit, closingDay: Math.min(Math.max(c.closingDay || 1, 1), 31) };
@@ -523,7 +590,7 @@ function importState(state: AppState): { data: MockUserData; result: ImportResul
     } catch (e) {
       throw new ApiError(400, `Cartão "${c.name}": ${(e as Error).message}`);
     }
-    return { ...card, id: c.id, active: true, createdAt: now + i };
+    return { ...card, id: c.id, active: c.active !== false, createdAt: now + i };
   });
 
   const ignored: string[] = [];
@@ -536,7 +603,7 @@ function importState(state: AppState): { data: MockUserData; result: ImportResul
     for (const t of m.transactions) {
       try {
         let cardId = t.category === 'income' ? undefined : t.cardId || undefined;
-        // Cartão já excluído na versão antiga: vira "Cartão removido" (inativo)
+        // Cartão que não veio no arquivo (backups antigos não traziam os removidos): vira "Cartão removido" (inativo)
         if (cardId && !cards.some(c => c.id === cardId)) {
           cards.push({ id: cardId, name: 'Cartão removido', limit: 0, closingDay: 1, active: false, createdAt: now + cards.length });
         }
@@ -557,11 +624,17 @@ function importState(state: AppState): { data: MockUserData; result: ImportResul
         ignored.push(`${monthKey} • "${t.description}": ${(e as Error).message}`);
       }
     }
+    const note = m.note?.trim() || undefined;
+    if (note && note.length > NOTA_TAMANHO_MAXIMO) {
+      throw new ApiError(400, `Mês ${monthKey}: A anotação pode ter no máximo ${NOTA_TAMANHO_MAXIMO} caracteres.`);
+    }
     months[monthKey] = {
       salary: Math.max(m.salary, 0),
       targetReserve: Math.max(m.targetReserve ?? DEFAULT_RESERVE, 0),
       sharedPercent: Math.min(Math.max(m.sharedPercent ?? DEFAULT_SHARED_PERCENT, 0), 100),
       transactions,
+      previousBalance: m.previousBalance ?? undefined,
+      note,
     };
     transactionCount += transactions.length;
   }
@@ -577,8 +650,24 @@ function importState(state: AppState): { data: MockUserData; result: ImportResul
     }
   }
 
+  // Backup antigo não traz as categorias escondidas: quem chama mantém as da conta
+  let hidden: MockUserData['hiddenCategories'];
+  if (state.hiddenCategories) {
+    hidden = {};
+    for (const [category, from] of Object.entries(state.hiddenCategories)) {
+      try {
+        if (!CATEGORIES.includes(category as Category)) throw new ApiError(400, `categoria desconhecida "${category}".`);
+        validateMonthKey(from);
+        hidden[category as Category] = from;
+      } catch (e) {
+        ignored.push(`Categoria escondida "${category}": ${(e as Error).message}`);
+      }
+    }
+  }
+
   return {
     data: { cards, months, tags },
+    hidden,
     result: { meses: Object.keys(months).length, lancamentos: transactionCount, cartoes: cards.filter(c => c.active).length, ignorados: ignored },
   };
 }
@@ -846,6 +935,7 @@ export function createMockApi(getToken: () => string | null, onUnauthorized: () 
       ensureActiveCard(data, draft.cardId);
       ensureTags(data, draft);
       materialize(data, monthKey).transactions.push(transaction);
+      propagate(data.months, monthKey, null, transaction);
       return viewMonth(data, monthKey);
     }),
 
@@ -858,13 +948,16 @@ export function createMockApi(getToken: () => string | null, onUnauthorized: () 
       ensureActiveCard(data, draft.cardId, current.cardId);
       ensureTags(data, draft, current);
       month.transactions[index] = updated;
+      propagate(data.months, monthKey, current, updated);
       return viewMonth(data, monthKey);
     }),
 
     deleteTransaction: (monthKey, id) => withUser(data => {
       const month = materialize(data, monthKey);
-      if (!month.transactions.some(t => t.id === id)) throw new ApiError(404, 'Lançamento não encontrado neste mês.');
+      const removed = month.transactions.find(t => t.id === id);
+      if (!removed) throw new ApiError(404, 'Lançamento não encontrado neste mês.');
       month.transactions = month.transactions.filter(t => t.id !== id);
+      propagate(data.months, monthKey, removed, null);
       return viewMonth(data, monthKey);
     }),
 
@@ -903,7 +996,7 @@ export function createMockApi(getToken: () => string | null, onUnauthorized: () 
       return firstActive === -1 ? [] : points.slice(firstActive);
     }),
 
-    // Mesma regra de BuscaService na API
+    // Mesma regra de BuscaService na API (createMatcher)
     searchExpenses: (term, from, to) => withUser(data => {
       const text = term.trim();
       if (text.length < 2 || text.length > 60) throw new ApiError(400, 'Digite de 2 a 60 caracteres para buscar.');
@@ -913,11 +1006,7 @@ export function createMockApi(getToken: () => string | null, onUnauthorized: () 
         keys.push(key);
         if (keys.length > 24) throw new ApiError(400, 'Busque em no máximo 24 meses de uma vez.');
       }
-      const norm = (s: string) => s.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ');
-      const wanted = norm(text);
-      const tagNames = new Map(userTags(data).map(t => [t.id, norm(t.name)]));
-      const tagMatches = (id?: string) => !!id && tagNames.get(id) === wanted;
-      const textMatches = (s: string) => norm(s).includes(wanted);
+      const match = createMatcher(text, new Map(userTags(data).map(t => [t.id, t.name])));
       const resolve = createResolver(data.months, data.hiddenCategories);
       const hits: SearchResult['hits'] = [];
       const byMonth = keys.map(monthKey => {
@@ -925,18 +1014,12 @@ export function createMockApi(getToken: () => string | null, onUnauthorized: () 
         let total = 0;
         for (const t of view.transactions) {
           if (t.category === 'income' || view.hiddenCategories.includes(t.category)) continue;
-          let value: number;
-          let items: string[] = [];
-          if (textMatches(t.description) || tagMatches(t.tagId)) value = t.value;
-          else {
-            const found = (t.items ?? []).filter(i => textMatches(i.description) || tagMatches(i.tagId));
-            if (found.length === 0) continue;
-            value = found.reduce((sum, i) => sum + i.value, 0);
-            items = found.map(i => i.description);
-          }
+          const found = match(t, view.sharedPercent);
+          if (!found) continue;
+          let { value } = found;
           if (t.category === 'shared') value = Math.round(value * view.sharedPercent) / 100;
           total += value;
-          hits.push({ id: t.id, monthKey, date: t.date, description: t.description, category: t.category, value, cardId: t.cardId, tagId: t.tagId, items });
+          hits.push({ id: t.id, monthKey, date: t.date, description: t.description, category: t.category, value, cardId: t.cardId, tagId: t.tagId, items: found.items });
         }
         return { monthKey, total };
       });
@@ -945,20 +1028,24 @@ export function createMockApi(getToken: () => string | null, onUnauthorized: () 
     }),
 
     exportBackup: () => withUser(data => {
-      const resolve = createResolver(data.months);
+      const resolve = createResolver(data.months, data.hiddenCategories);
       return {
         app: 'portal-de-gastos',
         version: 1,
         exportedAt: new Date().toISOString(),
         data: {
-          cards: data.cards.filter(c => c.active).map(publicCard),
+          cards: data.cards.map(c => ({ ...publicCard(c), active: c.active ? undefined : false })),
           tags: userTags(data).map(t => ({ id: t.id, name: t.name, active: t.active ? undefined : false })),
+          hiddenCategories: { ...data.hiddenCategories },
+          // storeAliases: os nomes da conciliação só existem na API
           monthlyData: Object.fromEntries(Object.entries(data.months).sort(([a], [b]) => a.localeCompare(b)).map(([monthKey, m]) => [
             monthKey,
             {
               month: monthKey,
               salary: m.salary,
               carryOverBalance: resolve(monthKey).carryOverBalance,
+              previousBalance: m.previousBalance,
+              note: m.note,
               targetReserve: m.targetReserve,
               sharedPercent: m.sharedPercent ?? DEFAULT_SHARED_PERCENT,
               transactions: m.transactions,
@@ -973,10 +1060,10 @@ export function createMockApi(getToken: () => string | null, onUnauthorized: () 
       if (hasData && !replace) {
         throw new ApiError(409, 'Sua conta já tem dados. Confirme a substituição para importar este backup.');
       }
-      const { data: imported, result } = importState(state);
+      const { data: imported, hidden, result } = importState(state);
       const userId = getToken()!.replace(/^mock-/, '');
-      // Como na API, as categorias escondidas são da conta e não vêm no backup
-      db.data[userId] = { ...imported, hiddenCategories: data.hiddenCategories, tags: imported.tags ?? data.tags };
+      // Como na API, o que o backup não traz (versões antigas) continua como está na conta
+      db.data[userId] = { ...imported, hiddenCategories: hidden ?? data.hiddenCategories, tags: imported.tags ?? data.tags };
       return result;
     }),
   };

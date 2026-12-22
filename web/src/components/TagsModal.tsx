@@ -14,8 +14,8 @@ interface TagsModalProps {
   onRemove: (id: string) => void;
 }
 
-const inputClass = "w-full min-h-[44px] bg-canvas border border-line rounded-xl px-4 py-2.5 text-sm placeholder:text-gray-400 focus:outline-none focus:border-accent transition-colors";
-const iconButtonClass = "w-11 h-11 flex items-center justify-center rounded-xl text-gray-300 hover:text-white hover:bg-white/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70";
+const inputClass = "w-full min-h-[44px] bg-canvas border border-edge rounded-xl px-4 py-2.5 text-sm placeholder:text-muted focus:outline-none focus:border-accent transition-colors";
+const iconButtonClass = "w-11 h-11 flex items-center justify-center rounded-xl text-soft hover:text-ink hover:bg-ink/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70";
 
 export function TagsModal({ isOpen, onClose, tags, onAdd, onRename, onRemove }: TagsModalProps) {
   const dialogRef = useModal<HTMLDivElement>(isOpen, onClose);
@@ -70,7 +70,7 @@ export function TagsModal({ isOpen, onClose, tags, onAdd, onRename, onRemove }: 
           <button
             type="submit"
             disabled={isAdding || !newName.trim()}
-            className="shrink-0 min-h-[44px] flex items-center gap-2 bg-accent-solid hover:bg-accent-solid-hover disabled:opacity-50 text-white text-sm font-bold px-4 rounded-xl transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="shrink-0 min-h-[44px] flex items-center gap-2 bg-accent-solid hover:bg-accent-solid-hover disabled:opacity-50 text-on-accent text-sm font-bold px-4 rounded-xl transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             {isAdding ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Plus className="w-4 h-4" aria-hidden="true" />}
             Criar
@@ -87,7 +87,7 @@ export function TagsModal({ isOpen, onClose, tags, onAdd, onRename, onRemove }: 
                     id={`rename-${tag.id}`}
                     autoFocus
                     maxLength={30}
-                    className="flex-1 min-h-[44px] bg-canvas border border-line rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:border-accent"
+                    className="flex-1 min-h-[44px] bg-canvas border border-edge rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:border-accent"
                     value={editing.name}
                     onChange={e => setEditing({ id: tag.id, name: e.target.value })}
                     onKeyDown={e => {
@@ -116,7 +116,7 @@ export function TagsModal({ isOpen, onClose, tags, onAdd, onRename, onRemove }: 
                 </form>
               ) : (
                 <>
-                  <span className="w-7 h-7 rounded-lg bg-accent/15 text-accent-soft flex items-center justify-center shrink-0" aria-hidden="true">
+                  <span className="w-7 h-7 rounded-lg bg-accent/15 text-accent flex items-center justify-center shrink-0" aria-hidden="true">
                     <TagIcon className="w-3.5 h-3.5" />
                   </span>
                   <span className="flex-1 text-sm font-medium truncate">{tag.name}</span>
@@ -134,7 +134,7 @@ export function TagsModal({ isOpen, onClose, tags, onAdd, onRename, onRemove }: 
                     onClick={() => onRemove(tag.id)}
                     aria-label={`Excluir tag ${tag.name}`}
                     title="Excluir"
-                    className="w-11 h-11 flex items-center justify-center rounded-xl text-gray-300 hover:text-rose-300 hover:bg-rose-500/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/60"
+                    className="w-11 h-11 flex items-center justify-center rounded-xl text-soft hover:text-bad hover:bg-bad/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-bad/60"
                   >
                     <Trash2 className="w-4 h-4" aria-hidden="true" />
                   </button>
@@ -143,7 +143,7 @@ export function TagsModal({ isOpen, onClose, tags, onAdd, onRename, onRemove }: 
             </li>
           ))}
           {activeTags.length === 0 && (
-            <li className="text-center text-gray-400 text-sm py-8">Nenhuma tag ainda. Crie a primeira acima.</li>
+            <li className="text-center text-muted text-sm py-8">Nenhuma tag ainda. Crie a primeira acima.</li>
           )}
         </ul>
       </div>

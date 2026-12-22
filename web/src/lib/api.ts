@@ -503,7 +503,7 @@ const httpApi = {
       balance: h.saldoFinal,
     })),
 
-  /** Busca gastos de "from" até "to" (yyyy-MM, até 24 meses) pela descrição, item de grupo ou tag */
+  /** Busca gastos de "from" até "to" (yyyy-MM, até 24 meses) pela descrição, item de grupo, tag ou valor */
   searchExpenses: async (term: string, from: string, to: string): Promise<SearchResult> => {
     const r = await request<BuscaResultadoDto>('GET', `/busca?termo=${encodeURIComponent(term)}&de=${from}&ate=${to}`);
     return {

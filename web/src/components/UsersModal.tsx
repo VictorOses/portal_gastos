@@ -22,10 +22,10 @@ type View =
   | { kind: 'reset'; user: ManagedUser; password?: string }
   | { kind: 'delete'; user: ManagedUser };
 
-const inputClass = "w-full min-h-[44px] bg-raised border border-line rounded-xl px-4 py-3 placeholder:text-gray-400 focus:outline-none focus:border-accent transition-colors";
-const labelClass = "block text-xs font-semibold text-gray-300 mb-1.5";
-const primaryButton = "w-full min-h-[44px] flex items-center justify-center gap-2 bg-accent-solid hover:bg-accent-solid-hover disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold py-3 rounded-xl transition-all active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent";
-const secondaryButton = "w-full min-h-[44px] text-gray-300 hover:text-white text-sm transition-colors rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70";
+const inputClass = "w-full min-h-[44px] bg-raised border border-edge rounded-xl px-4 py-3 placeholder:text-muted focus:outline-none focus:border-accent transition-colors";
+const labelClass = "block text-xs font-semibold text-soft mb-1.5";
+const primaryButton = "w-full min-h-[44px] flex items-center justify-center gap-2 bg-accent-solid hover:bg-accent-solid-hover disabled:opacity-60 disabled:cursor-not-allowed text-on-accent font-bold py-3 rounded-xl transition-all active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+const secondaryButton = "w-full min-h-[44px] text-soft hover:text-ink text-sm transition-colors rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70";
 
 /** Administração de contas (só administrador): lista, cria, redefine a senha e exclui. A API confere o perfil em cada ação. */
 export function UsersModal({ isOpen, onClose, currentUserId, onChangeOwnPassword }: UsersModalProps) {
@@ -124,41 +124,41 @@ function UserList({ users, loadError, currentUserId, onChangeOwnPassword, onRetr
       </button>
 
       {users === null && (
-        <p className="flex items-center justify-center gap-2 text-sm text-gray-400 py-6" role="status">
+        <p className="flex items-center justify-center gap-2 text-sm text-muted py-6" role="status">
           <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> Carregando usuários…
         </p>
       )}
 
       {loadError && (
-        <div role="alert" className="text-sm text-rose-300 border border-rose-500/30 bg-rose-500/10 rounded-xl px-3 py-2">
+        <div role="alert" className="text-sm text-bad border border-bad/30 bg-bad/10 rounded-xl px-3 py-2">
           {loadError}{' '}
-          <button type="button" onClick={onRetry} className="font-bold underline underline-offset-2">Tentar de novo</button>
+          <button type="button" onClick={onRetry} className="min-h-[44px] font-bold underline underline-offset-2">Tentar de novo</button>
         </div>
       )}
 
       {users !== null && !loadError && (
         <>
-          <p className="text-xs text-gray-400">{users.length} {users.length === 1 ? 'usuário cadastrado' : 'usuários cadastrados'}</p>
+          <p className="text-xs text-muted">{users.length} {users.length === 1 ? 'usuário cadastrado' : 'usuários cadastrados'}</p>
           <ul className="space-y-2">
             {users.map(u => {
               const isSelf = u.id === currentUserId;
               return (
                 <li key={u.id} className="bg-canvas border border-line rounded-2xl p-3.5 space-y-3">
                   <div className="flex items-center gap-3">
-                    <div aria-hidden="true" className="w-10 h-10 shrink-0 rounded-full bg-indigo-500/15 text-indigo-200 font-bold flex items-center justify-center">
+                    <div aria-hidden="true" className="w-10 h-10 shrink-0 rounded-full bg-accent/15 text-accent font-bold flex items-center justify-center">
                       {u.name.charAt(0).toUpperCase()}
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="font-bold break-words">
                         {u.name}
                         {u.isAdmin && (
-                          <span className="ml-2 inline-flex items-center gap-1 align-middle text-[11px] font-bold text-emerald-300 bg-emerald-400/10 rounded-full px-2 py-0.5">
+                          <span className="ml-2 inline-flex items-center gap-1 align-middle text-xs font-bold text-ok bg-ok/10 rounded-full px-2 py-0.5">
                             <ShieldCheck className="w-3 h-3" aria-hidden="true" /> admin
                           </span>
                         )}
-                        {isSelf && <span className="ml-2 text-[11px] font-bold text-gray-400">você</span>}
+                        {isSelf && <span className="ml-2 text-xs font-bold text-muted">você</span>}
                       </p>
-                      <p className="text-xs text-gray-400 break-all">{u.email} · desde {new Date(u.createdAt).toLocaleDateString('pt-BR')}</p>
+                      <p className="text-xs text-muted break-all">{u.email} · desde {new Date(u.createdAt).toLocaleDateString('pt-BR')}</p>
                     </div>
                   </div>
                   <div className="flex gap-2">
@@ -166,7 +166,7 @@ function UserList({ users, loadError, currentUserId, onChangeOwnPassword, onRetr
                     <button
                       type="button"
                       onClick={() => (isSelf ? onChangeOwnPassword() : onReset(u))}
-                      className="flex-1 min-h-[44px] rounded-xl border border-accent/60 text-sm font-bold text-accent-soft hover:bg-accent/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+                      className="flex-1 min-h-[44px] rounded-xl border border-accent/60 text-sm font-bold text-accent hover:bg-accent/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
                     >
                       {isSelf ? 'Alterar minha senha' : 'Redefinir senha'}
                     </button>
@@ -175,7 +175,7 @@ function UserList({ users, loadError, currentUserId, onChangeOwnPassword, onRetr
                       <button
                         type="button"
                         onClick={() => onDelete(u)}
-                        className="flex-1 min-h-[44px] rounded-xl border border-line bg-raised text-sm font-bold text-rose-300 hover:bg-rose-500/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/70"
+                        className="flex-1 min-h-[44px] rounded-xl border border-line bg-raised text-sm font-bold text-bad hover:bg-bad/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-bad/70"
                       >
                         Excluir
                       </button>
@@ -185,7 +185,7 @@ function UserList({ users, loadError, currentUserId, onChangeOwnPassword, onRetr
               );
             })}
           </ul>
-          <p className="text-xs text-gray-400">Administradores não podem ser excluídos por aqui, nem a sua própria conta.</p>
+          <p className="text-xs text-muted">Administradores não podem ser excluídos por aqui, nem a sua própria conta.</p>
         </>
       )}
     </div>
@@ -224,7 +224,7 @@ function CreateUserForm({ onCancel, onCreated }: { onCancel: () => void; onCreat
 
   return (
     <form className="space-y-4" onSubmit={handleSubmit} noValidate>
-      <p className="text-xs text-gray-400">Só administradores criam contas. Não há cadastro público.</p>
+      <p className="text-xs text-muted">Só administradores criam contas. Não há cadastro público.</p>
       <div>
         <label htmlFor="new-user-name" className={labelClass}>Nome</label>
         <input id="new-user-name" autoFocus autoComplete="off" className={inputClass} placeholder="Como a pessoa quer ser chamada"
@@ -252,7 +252,7 @@ function CreateUserForm({ onCancel, onCreated }: { onCancel: () => void; onCreat
               key={option.label}
               className={cn(
                 "min-h-[44px] flex flex-col justify-center rounded-xl border px-3 py-2 cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-accent/70",
-                isAdmin === option.value ? "border-accent bg-accent/10" : "border-line bg-raised hover:border-zinc-600",
+                isAdmin === option.value ? "border-accent bg-accent/10" : "border-line bg-raised hover:border-edge",
               )}
             >
               <input
@@ -263,13 +263,13 @@ function CreateUserForm({ onCancel, onCreated }: { onCancel: () => void; onCreat
                 onChange={() => setIsAdmin(option.value)}
               />
               <span className="text-sm font-bold">{option.label}</span>
-              <span className="text-[11px] text-gray-400">{option.hint}</span>
+              <span className="text-xs text-muted">{option.hint}</span>
             </label>
           ))}
         </div>
       </fieldset>
 
-      {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
+      {error && <p role="alert" className="text-sm text-bad">{error}</p>}
 
       <div className="flex flex-col gap-2 pt-1">
         <button type="submit" disabled={isSaving} className={primaryButton}>
@@ -317,16 +317,16 @@ function ResetPassword({ user, password, onGenerated, onDone }: {
   if (password) {
     return (
       <div className="space-y-4">
-        <p className="text-sm text-emerald-300" role="status">Senha de {user.name} redefinida. Passe esta senha para a pessoa:</p>
+        <p className="text-sm text-ok" role="status">Senha de {user.name} redefinida. Passe esta senha para a pessoa:</p>
         <div className="flex items-center gap-2 bg-canvas border border-line rounded-xl pl-4 pr-1.5 py-1.5">
           <code className="flex-1 min-w-0 break-all text-lg font-bold tracking-wide select-all">{password}</code>
           <button type="button" onClick={() => void copy()}
-            className="min-h-[44px] px-3 rounded-lg bg-raised hover:bg-zinc-700 text-sm font-bold flex items-center gap-1.5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70">
+            className="min-h-[44px] px-3 rounded-lg bg-raised hover:bg-line text-sm font-bold flex items-center gap-1.5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70">
             {copied ? <Check className="w-4 h-4" aria-hidden="true" /> : <Copy className="w-4 h-4" aria-hidden="true" />}
             {copied ? 'Copiado' : 'Copiar'}
           </button>
         </div>
-        <p className="text-sm text-amber-200 bg-amber-400/10 border border-amber-400/30 rounded-xl px-3 py-2">
+        <p className="text-sm text-warn bg-warn/10 border border-warn/30 rounded-xl px-3 py-2">
           Ela <b>não será mostrada de novo</b>. Peça para a pessoa trocar em <b>Alterar senha</b> no primeiro acesso.
         </p>
         <button type="button" onClick={onDone} className={primaryButton}>Concluir</button>
@@ -336,8 +336,8 @@ function ResetPassword({ user, password, onGenerated, onDone }: {
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-gray-300"><b>{user.name}</b> · <span className="break-all">{user.email}</span></p>
-      <p className="text-sm text-amber-200 bg-amber-400/10 border border-amber-400/30 rounded-xl px-3 py-2">
+      <p className="text-sm text-soft"><b>{user.name}</b> · <span className="break-all">{user.email}</span></p>
+      <p className="text-sm text-warn bg-warn/10 border border-warn/30 rounded-xl px-3 py-2">
         A senha atual deixa de valer. O app gera uma senha temporária e mostra <b>uma única vez</b>. Quem já está logado continua logado até a sessão expirar (24 h).
       </p>
       <div className="flex flex-col gap-2">
@@ -372,8 +372,8 @@ function DeleteUser({ user, onCancel, onDeleted }: { user: ManagedUser; onCancel
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-gray-300"><b>{user.name}</b> · <span className="break-all">{user.email}</span></p>
-      <p role="alert" className="text-sm text-rose-200 bg-rose-500/10 border border-rose-500/30 rounded-xl px-3 py-2">
+      <p className="text-sm text-soft"><b>{user.name}</b> · <span className="break-all">{user.email}</span></p>
+      <p role="alert" className="text-sm text-bad bg-bad/10 border border-bad/30 rounded-xl px-3 py-2">
         <b>Não dá para desfazer.</b> Apaga também todos os dados da pessoa: meses, lançamentos, cartões, tags, compras detectadas e a chave do atalho. Se precisar guardar algo, peça um backup antes.
       </p>
       <div>
@@ -386,7 +386,7 @@ function DeleteUser({ user, onCancel, onDeleted }: { user: ManagedUser; onCancel
           type="button"
           onClick={() => void remove()}
           disabled={!matches || isWorking}
-          className="w-full min-h-[44px] flex items-center justify-center gap-2 bg-rose-600 hover:bg-rose-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold py-3 rounded-xl transition-all active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-300"
+          className="w-full min-h-[44px] flex items-center justify-center gap-2 bg-bad hover:bg-bad/90 disabled:opacity-40 disabled:cursor-not-allowed text-on-status font-bold py-3 rounded-xl transition-all active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-bad"
         >
           {isWorking ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Trash2 className="w-4 h-4" aria-hidden="true" />}
           Excluir definitivamente

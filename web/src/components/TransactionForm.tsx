@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useState } from 'react';
-import { Plus, Loader2, Layers, Repeat, X } from 'lucide-react';
+import { AlertCircle, Plus, Loader2, Layers, Repeat, X } from 'lucide-react';
 import { format } from 'date-fns';
 import { cn, formatCurrency, parseAmount } from '../lib/utils';
 import { lastDayOfMonth } from '../lib/finance';
@@ -52,8 +52,8 @@ interface FormState {
   tagId: string;
 }
 
-const inputClass = "w-full bg-canvas border border-line rounded-lg px-3 py-2 text-sm placeholder:text-gray-400 focus:outline-none focus:border-white/30";
-const labelClass = "block text-[11px] text-gray-400 font-bold uppercase mb-1";
+const inputClass = "w-full min-h-[44px] bg-canvas border border-edge rounded-xl px-3 py-2 text-sm placeholder:text-muted focus:outline-none focus:border-accent";
+const labelClass = "block text-xs font-semibold text-soft mb-1.5";
 
 const defaultDate = (monthKey: string) => {
   const today = new Date();
@@ -223,8 +223,8 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
 
   /** Interruptor liga/desliga acessível (checkbox com role="switch") */
   const renderSwitch = (label: React.ReactNode, checked: boolean, onChange: (checked: boolean) => void) => (
-    <label className="flex items-center justify-between gap-3 cursor-pointer select-none">
-      <span className="flex items-center gap-2 text-sm text-gray-300">{label}</span>
+    <label className="flex items-center justify-between gap-3 min-h-[44px] cursor-pointer select-none">
+      <span className="flex items-center gap-2 text-sm text-soft">{label}</span>
       <input
         type="checkbox"
         role="switch"
@@ -237,12 +237,12 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
         aria-hidden="true"
         className={cn(
           "relative w-10 h-6 rounded-full transition-colors shrink-0 peer-focus-visible:ring-2 peer-focus-visible:ring-accent",
-          checked ? "bg-accent-solid" : "bg-zinc-600"
+          checked ? "bg-accent-solid" : "bg-edge"
         )}
       >
         <span className={cn(
-          "absolute top-1 left-1 w-4 h-4 rounded-full bg-white transition-transform",
-          checked && "translate-x-4 bg-black"
+          "absolute top-1 left-1 w-4 h-4 rounded-full transition-transform",
+          checked ? "translate-x-4 bg-on-accent" : "bg-white"
         )} />
       </span>
     </label>
@@ -253,7 +253,7 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
       <legend className={labelClass}>Itens do grupo</legend>
       <ul className="space-y-2">
         {form.items.map((row, index) => (
-          <li key={row.key} className="p-2 bg-[#0f0f0f] border border-line rounded-lg space-y-2">
+          <li key={row.key} className="p-2 bg-raised border border-line rounded-xl space-y-2">
             <div className="flex items-center gap-2">
               <input
                 autoFocus={row.key === focusRowKey}
@@ -268,7 +268,7 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
                 onClick={() => removeItemRow(row.key)}
                 aria-label={`Remover ${row.description || `${index + 1}º item`}`}
                 title="Remover item"
-                className="p-2 shrink-0 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-500/10 transition-colors"
+                className="w-11 h-11 flex items-center justify-center shrink-0 rounded-xl text-muted hover:text-bad hover:bg-bad/10 transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -286,7 +286,7 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
                 min={dateMin}
                 max={dateMax}
                 aria-label={`Data do ${index + 1}º item`}
-                className={cn(inputClass, "[color-scheme:dark]")}
+                className={inputClass}
                 value={row.date}
                 onChange={e => updateItemRow(row.key, 'date', e.target.value)}
               />
@@ -308,13 +308,13 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
       <button
         type="button"
         onClick={addItemRow}
-        className="w-full py-2 border border-dashed border-zinc-700 rounded-lg text-gray-400 hover:text-white hover:border-gray-500 transition-colors flex items-center justify-center gap-2 text-xs font-medium"
+        className="w-full min-h-[44px] border border-dashed border-edge rounded-xl text-muted hover:text-ink hover:border-accent transition-colors flex items-center justify-center gap-2 text-xs font-medium"
       >
         <Plus className="w-3.5 h-3.5" aria-hidden="true" />
         Adicionar item
       </button>
       <p className="flex justify-between text-sm" aria-live="polite">
-        <span className="text-gray-400">
+        <span className="text-muted">
           Total do grupo ({form.items.length} {form.items.length === 1 ? 'item' : 'itens'})
         </span>
         <strong>{formatCurrency(sumItems(form.items))}</strong>
@@ -343,7 +343,7 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
       </div>
 
       {renderSwitch(
-        <><Layers className="w-4 h-4 text-gray-400" aria-hidden="true" />Agrupar vários itens nesta linha</>,
+        <><Layers className="w-4 h-4 text-muted" aria-hidden="true" />Agrupar vários itens nesta linha</>,
         form.grouped,
         setGrouped,
       )}
@@ -367,7 +367,7 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
               type="date"
               min={dateMin}
               max={dateMax}
-              className={cn(inputClass, "[color-scheme:dark]")}
+              className={inputClass}
               value={form.date}
               onChange={e => updateField('date', e.target.value)}
             />
@@ -385,10 +385,10 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
           }}
           onCreate={onCreateTag}
         />
-        <p role="status" className="text-xs text-gray-400 mt-1.5 empty:mt-0">
+        <p role="status" className="text-xs text-muted mt-1.5 empty:mt-0">
           {suggestion && (
             <>
-              <span className="mr-1.5 rounded px-1.5 py-0.5 font-bold bg-amber-400/15 text-amber-300">sugerida</span>
+              <span className="mr-1.5 rounded px-1.5 py-0.5 font-bold bg-warn/15 text-warn">sugerida</span>
               {suggestion.reason}
             </>
           )}
@@ -414,14 +414,14 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
       {config.recurring && (
         <div className="space-y-1">
           {renderSwitch(
-            <><Repeat className="w-4 h-4 text-gray-400" aria-hidden="true" />Repetir nos próximos meses</>,
+            <><Repeat className="w-4 h-4 text-muted" aria-hidden="true" />Repetir nos próximos meses</>,
             form.recurring,
             recurring => {
               setForm(prev => ({ ...prev, recurring }));
               setError('');
             },
           )}
-          <p className="text-[11px] text-gray-400 pl-6">
+          <p className="text-xs text-muted pl-6">
             {form.recurring
               ? 'Será copiado para o mês seguinte com o mesmo valor e dia, até você desmarcar.'
               : 'Fica só neste mês.'}
@@ -442,7 +442,7 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
               value={form.currentInstallment}
               onChange={e => updateField('currentInstallment', e.target.value)}
             />
-            <span className="text-gray-400 text-sm" aria-hidden="true">de</span>
+            <span className="text-muted text-sm" aria-hidden="true">de</span>
             <input
               type="number"
               inputMode="numeric"
@@ -457,13 +457,13 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
         </fieldset>
       )}
       {error && (
-        <p role="alert" className="text-xs text-rose-400">{error}</p>
+        <p role="alert" className="flex items-center gap-1.5 text-sm font-semibold text-bad"><AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />{error}</p>
       )}
       <div className="flex gap-2">
         <button
           type="submit"
           disabled={isSaving}
-          className="flex-1 flex items-center justify-center gap-2 bg-white text-black text-sm font-bold py-2.5 rounded-lg hover:bg-gray-200 disabled:opacity-60 disabled:cursor-wait transition-colors"
+          className="flex-1 flex items-center justify-center gap-2 bg-accent-solid text-on-accent text-sm font-bold min-h-[48px] rounded-xl hover:bg-accent-solid-hover disabled:opacity-60 disabled:cursor-wait transition-colors"
         >
           {isSaving && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
           {isNew ? 'Adicionar' : 'Salvar'}
@@ -471,7 +471,7 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
         <button
           type="button"
           onClick={onCancel}
-          className="px-4 text-gray-400 text-sm hover:text-white transition-colors rounded-lg"
+          className="px-4 min-h-[48px] text-muted text-sm hover:text-ink transition-colors rounded-xl"
         >
           Cancelar
         </button>

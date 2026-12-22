@@ -25,7 +25,7 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
         <section aria-labelledby="settings-shortcut" className="space-y-3">
           <div>
             <h3 id="settings-shortcut" className="text-sm font-bold font-display">Atalho do iPhone</h3>
-            <p className="text-xs text-gray-400 mt-0.5">
+            <p className="text-xs text-muted mt-0.5">
               Avisa suas compras assim que o banco notifica. Elas aparecem no sino, para você revisar antes de contar no mês.
             </p>
           </div>

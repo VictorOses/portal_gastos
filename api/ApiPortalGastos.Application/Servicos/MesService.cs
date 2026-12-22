@@ -50,7 +50,7 @@ public class MesService(IAppDbContext db)
             if (request.PercentualCompartilhado.HasValue) mes.DefinirPercentualCompartilhado(request.PercentualCompartilhado.Value);
             if (request.SaldoAnteriorInformado.HasValue) mes.DefinirSaldoAnteriorInformado(request.SaldoAnteriorInformado.Value);
             if (request.Nota is not null) mes.DefinirNota(request.Nota);
-            return Task.CompletedTask;
+            return Task.FromResult<Mudanca?>(null);
         });
 
     public Task<MesDto> AdicionarLancamentoAsync(Guid usuarioId, string competencia, NovoLancamentoRequest request, CancellationToken ct) =>
@@ -59,9 +59,10 @@ public class MesService(IAppDbContext db)
             var categoria = request.Categoria ?? throw new RegraDeNegocioException("Informe a categoria.");
             await ValidarCartaoAsync(usuarioId, request.CartaoId, cartaoAtual: null, ct);
             await ValidarTagsAsync(usuarioId, TagsDe(request.TagId, request.Itens), tagsAtuais: [], ct);
-            mes.AdicionarLancamento(categoria, new DadosLancamento(
+            var novo = mes.AdicionarLancamento(categoria, new DadosLancamento(
                 request.Descricao, request.Valor, request.Data, request.CartaoId, request.ParcelaAtual, request.TotalParcelas,
                 ParaItens(request.Itens), request.Recorrente, request.TagId));
+            return new Mudanca(Antes: null, Depois: LancamentoResolvido.De(novo));
         });
 
     private static List<DadosItem>? ParaItens(IReadOnlyList<ItemLancamentoRequest>? itens) =>
@@ -77,28 +78,40 @@ public class MesService(IAppDbContext db)
                 ?? throw new NaoEncontradoException("Lançamento não encontrado neste mês.");
             await ValidarCartaoAsync(usuarioId, request.CartaoId, atual.CartaoId, ct);
             await ValidarTagsAsync(usuarioId, TagsDe(request.TagId, request.Itens), [atual.TagId, .. atual.Itens.Select(i => i.TagId)], ct);
-            mes.AtualizarLancamento(lancamentoId, new DadosLancamento(
+            var antes = LancamentoResolvido.De(atual);
+            var depois = mes.AtualizarLancamento(lancamentoId, new DadosLancamento(
                 request.Descricao, request.Valor, request.Data, request.CartaoId, request.ParcelaAtual, request.TotalParcelas,
                 ParaItens(request.Itens), request.Recorrente, request.TagId));
+            return new Mudanca(antes, LancamentoResolvido.De(depois));
         });
 
     public Task<MesDto> RemoverLancamentoAsync(Guid usuarioId, string competencia, Guid lancamentoId, CancellationToken ct) =>
         AlterarAsync(usuarioId, competencia, ct, mes =>
         {
+            var removido = mes.Lancamentos.FirstOrDefault(l => l.Id == lancamentoId);
             mes.RemoverLancamento(lancamentoId);
-            return Task.CompletedTask;
+            return Task.FromResult<Mudanca?>(new Mudanca(LancamentoResolvido.De(removido!), Depois: null));
         });
 
-    private async Task<MesDto> AlterarAsync(Guid usuarioId, string competencia, CancellationToken ct, Func<MesFinanceiro, Task> alteracao)
+    /// <summary>Lançamento antes e depois da alteração, para os meses seguintes já salvos acompanharem.</summary>
+    private sealed record Mudanca(LancamentoResolvido? Antes, LancamentoResolvido? Depois);
+
+    /// <param name="alteracao">Devolve o que mudou em um lançamento (nulo = a alteração é só deste mês).</param>
+    private async Task<MesDto> AlterarAsync(Guid usuarioId, string competencia, CancellationToken ct, Func<MesFinanceiro, Task<Mudanca?>> alteracao)
     {
         Competencia.Validar(competencia);
         var meses = await CarregarMesesAsync(usuarioId, rastrear: true, ct);
         var mes = meses.FirstOrDefault(m => m.Competencia == competencia) ?? Materializar(usuarioId, competencia, meses);
 
-        await alteracao(mes);
+        var todos = meses.Append(mes).Distinct().ToList();
+
+        if (await alteracao(mes) is { } mudanca)
+        {
+            PropagadorDeLancamentos.Propagar(competencia, mudanca.Antes, mudanca.Depois, todos);
+        }
         await db.SaveChangesAsync(ct);
 
-        var resolvedor = new ResolvedorDeMeses(meses.Append(mes).Distinct(), await CarregarOcultasAsync(usuarioId, ct));
+        var resolvedor = new ResolvedorDeMeses(todos, await CarregarOcultasAsync(usuarioId, ct));
         return await MontarDtoAsync(usuarioId, resolvedor.Resolver(competencia), ct);
     }
 

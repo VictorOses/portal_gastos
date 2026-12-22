@@ -32,7 +32,7 @@ export function ModalShell({
     <AnimatePresence>
       {isOpen && (
         <div
-          className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center sm:p-4 bg-black/75"
+          className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center sm:p-4 bg-overlay"
           onClick={e => e.target === e.currentTarget && onClose()}
         >
           <motion.div
@@ -53,24 +53,24 @@ export function ModalShell({
           >
             {/* Alça de folha: só aparece no celular, indica que dá para arrastar/fechar */}
             <div className="sm:hidden flex justify-center pt-2.5 pb-0.5 shrink-0" aria-hidden="true">
-              <span className="w-9 h-1.5 rounded-full bg-zinc-600/80" />
+              <span className="w-9 h-1.5 rounded-full bg-edge/80" />
             </div>
 
             <header className="flex items-start gap-3.5 px-6 pt-4 sm:pt-6 pb-5 border-b border-line shrink-0">
               {Icon && (
-                <span className={cn("w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 bg-accent/15 text-accent-soft ring-1 ring-accent/20", iconClassName)}>
+                <span className={cn("w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 bg-accent/15 text-accent ring-1 ring-accent/20", iconClassName)}>
                   <Icon className="w-5 h-5" aria-hidden={true} />
                 </span>
               )}
               <div className="min-w-0 flex-1 pt-0.5">
                 <h2 id={titleId} className="text-lg font-bold font-display leading-tight tracking-tight">{title}</h2>
-                {description && <p id={descriptionId} className="text-sm text-gray-400 mt-1 leading-snug">{description}</p>}
+                {description && <p id={descriptionId} className="text-sm text-muted mt-1 leading-snug">{description}</p>}
               </div>
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="Fechar"
-                className="w-11 h-11 -mr-1.5 -mt-1 flex items-center justify-center rounded-xl text-gray-400 hover:text-white hover:bg-white/10 active:scale-95 transition-all shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+                className="w-11 h-11 -mr-1.5 -mt-1 flex items-center justify-center rounded-xl text-muted hover:text-ink hover:bg-ink/10 active:scale-95 transition-all shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
               >
                 <X className="w-5 h-5" aria-hidden="true" />
               </button>

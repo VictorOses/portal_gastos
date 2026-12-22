@@ -39,7 +39,7 @@ export function BottomTabBar({ current, onChange, onOpenCards, onAdd }: BottomTa
         whileTap={{ scale: 0.92 }}
         className={cn(
           itemClass,
-          isActive ? "text-accent-soft" : "text-gray-400 hover:text-white"
+          isActive ? "text-accent" : "text-muted hover:text-ink"
         )}
       >
         {isActive && (
@@ -51,7 +51,7 @@ export function BottomTabBar({ current, onChange, onOpenCards, onAdd }: BottomTa
           />
         )}
         <Icon className="relative w-5 h-5" aria-hidden="true" />
-        <span className="relative text-[11px] font-semibold">{label}</span>
+        <span className="relative text-xs font-semibold">{label}</span>
       </motion.button>
     );
   };
@@ -75,7 +75,7 @@ export function BottomTabBar({ current, onChange, onOpenCards, onAdd }: BottomTa
               onClick={onAdd}
               aria-label="Novo lançamento"
               whileTap={{ scale: 0.9 }}
-              className="-mt-9 w-14 h-14 flex items-center justify-center rounded-2xl bg-accent-solid hover:bg-accent-solid-hover text-white shadow-lift ring-4 ring-canvas transition-colors focus:outline-none focus-visible:ring-accent"
+              className="-mt-9 w-14 h-14 flex items-center justify-center rounded-2xl bg-accent-solid hover:bg-accent-solid-hover text-on-accent shadow-lift ring-4 ring-canvas transition-colors focus:outline-none focus-visible:ring-accent"
             >
               <Plus className="w-6 h-6" aria-hidden="true" />
             </motion.button>
@@ -84,9 +84,9 @@ export function BottomTabBar({ current, onChange, onOpenCards, onAdd }: BottomTa
 
         {renderTab(dashboard)}
         {onOpenCards ? (
-          <button type="button" onClick={onOpenCards} aria-haspopup="dialog" className={cn(itemClass, "text-gray-400 hover:text-white")}>
+          <button type="button" onClick={onOpenCards} aria-haspopup="dialog" className={cn(itemClass, "text-muted hover:text-ink")}>
             <CreditCard className="w-5 h-5" aria-hidden="true" />
-            <span className="text-[11px] font-semibold">Cartões</span>
+            <span className="text-xs font-semibold">Cartões</span>
           </button>
         ) : (
           <div aria-hidden="true" />

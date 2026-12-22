@@ -4,20 +4,17 @@
  * aqui só se compara o mês exibido com os anteriores para estimar e explicar.
  */
 import { addMonths, format } from 'date-fns';
-import { MonthView, Tag, Transaction } from '../types';
+import { MonthView, Tag } from '../types';
 import { monthKeyToDate } from './finance';
 import { isLastInstallment, toForecastMonth } from './forecast';
 import { AVAILABLE_HIGH, AVAILABLE_MEDIUM } from './affordability';
+import { Estimates, HISTORY_MONTHS, MonthTime, daysInMonth, monthTime, spends, withSpending } from './estimates';
 
 export type Band = 'alta' | 'media' | 'baixa';
-/** Meses anteriores usados nas médias (só meses que já acabaram) */
-export const AVERAGE_MONTHS = 3;
 /** Meses no gráfico "Quanto você guardou", contando o exibido */
 export const SAVED_MONTHS = 6;
 /** Próximos meses estimados em "O que vem por aí" */
 export const UPCOMING_MONTHS = 3;
-/** Posição do mês exibido em relação a hoje */
-export type MonthTime = 'past' | 'current' | 'future';
 
 const cents = (value: number) => Math.round(value * 100) / 100;
 
@@ -26,65 +23,18 @@ export const bandOf = (available: number): Band =>
 
 export const shiftMonth = (monthKey: string, offset: number) => format(addMonths(monthKeyToDate(monthKey), offset), 'yyyy-MM');
 
-export const daysInMonth = (monthKey: string) => {
-  const [year, month] = monthKey.split('-').map(Number);
-  return new Date(year, month, 0).getDate();
-};
-
-export function monthTime(monthKey: string, today: Date): MonthTime {
-  const todayKey = format(today, 'yyyy-MM');
-  return monthKey < todayKey ? 'past' : monthKey > todayKey ? 'future' : 'current';
-}
-
 /** Base das médias: os últimos meses que já acabaram (um mês em andamento ou futuro puxaria a média para baixo) */
 export const averageBase = (previous: MonthView[], today: Date) =>
-  previous.filter(m => monthTime(m.monthKey, today) === 'past').slice(-AVERAGE_MONTHS);
+  previous.filter(m => monthTime(m.monthKey, today) === 'past').slice(-HISTORY_MONTHS);
 
 /** Mesmo "Disponível para guardar" do cartão de saldo */
 export const availableOf = (month: MonthView) => Math.max(0, month.totals.balance - month.targetReserve);
-
-const isInstallment = (t: Transaction) => (t.totalInstallments ?? 1) > 1;
-const isCommitted = (t: Transaction) => !!t.recurring || isInstallment(t);
-const counts = (t: Transaction, month: MonthView) => t.category !== 'income' && !month.hiddenCategories.includes(t.category);
-/** No compartilhado entra só a parte do usuário (mesma conta da API, em centavos) */
-const own = (value: number, t: Transaction, month: MonthView) =>
-  t.category === 'shared' ? Math.round(value * month.sharedPercent) / 100 : value;
-const dayOf = (date: string) => Number(date.slice(8, 10));
-
-/** Gastos que contam no saldo, cada um com o dia e a tag (nos agrupados, item a item) */
-interface Spend { day: number; value: number; tagId?: string; committed: boolean }
-
-function spends(month: MonthView): Spend[] {
-  const list: Spend[] = [];
-  for (const t of month.transactions) {
-    if (!counts(t, month)) continue;
-    const committed = isCommitted(t);
-    if (t.items && t.items.length > 0) {
-      for (const item of t.items) list.push({ day: dayOf(item.date), value: own(item.value, t, month), tagId: item.tagId ?? t.tagId, committed });
-    } else {
-      list.push({ day: dayOf(t.date), value: own(t.value, t, month), tagId: t.tagId, committed });
-    }
-  }
-  return list;
-}
-
-const sum = (list: Spend[]) => cents(list.reduce((total, s) => total + s.value, 0));
-/** Meses anteriores sem nenhum gasto (antes de começar a usar o app) não entram nas médias */
-const withSpending = (months: MonthView[]) => months.filter(m => spends(m).length > 0);
-
-/** Média do gasto do dia a dia (fora de recorrentes e parcelas) depois de um dia do mês */
-export function everydayAfterDay(previous: MonthView[], day: number) {
-  const used = withSpending(previous);
-  if (used.length === 0) return { value: 0, months: 0 };
-  const total = used.reduce((acc, m) => acc + sum(spends(m).filter(s => !s.committed && s.day > day)), 0);
-  return { value: cents(total / used.length), months: used.length };
-}
 
 export interface Closing {
   time: MonthTime;
   /** Disponível para guardar hoje (passado: como fechou) */
   now: number;
-  /** Quanto ainda deve sair no dia a dia até o fim do mês (só no mês atual) */
+  /** Quanto ainda deve sair no dia a dia até o fim do mês (futuro: no mês todo) */
   remaining: number;
   /** Estimativa de fechamento, já sem o mínimo de zero (negativo = vai faltar) */
   estimate: number;
@@ -93,39 +43,16 @@ export interface Closing {
   basedOn: number;
 }
 
-/**
- * Como o mês exibido vai fechar.
- * Atual: disponível de hoje menos o que costuma sair no dia a dia nos dias que faltam.
- * Futuro: salário (o do mês ou o último conhecido) menos reserva, compromissos e dia a dia médio.
- * Passado: o que sobrou de fato.
- */
-export function closingOf(month: MonthView, previous: MonthView[], today: Date): Closing {
+/** Como o mês exibido vai fechar (passado: o que sobrou de fato). As contas estão em estimates.ts. */
+export function closingOf(month: MonthView, estimates: Estimates, today: Date): Closing {
   const time = monthTime(month.monthKey, today);
   const now = availableOf(month);
-  if (time === 'past') return { time, now, remaining: 0, estimate: now, band: bandOf(now), daysLeft: 0, basedOn: 0 };
+  const estimated = estimates.months.get(month.monthKey);
+  if (time === 'past' || !estimated) return { time, now, remaining: 0, estimate: now, band: bandOf(now), daysLeft: 0, basedOn: 0 };
 
-  if (time === 'current') {
-    const day = today.getDate();
-    const remaining = everydayAfterDay(previous, day);
-    const estimate = cents(month.totals.balance - month.targetReserve - remaining.value);
-    return { time, now, remaining: remaining.value, estimate, band: bandOf(estimate), daysLeft: daysInMonth(month.monthKey) - day, basedOn: remaining.months };
-  }
-
-  const everyday = everydayAfterDay(previous, 0);
-  const estimate = futureAvailable(month, referenceSalary([month, ...[...previous].reverse()]), everyday.value);
-  return { time, now, remaining: everyday.value, estimate, band: bandOf(estimate), daysLeft: daysInMonth(month.monthKey), basedOn: everyday.months };
-}
-
-/** Salário do mês, ou o do mês mais recente que tem salário */
-export function referenceSalary(newestFirst: MonthView[]) {
-  return newestFirst.find(m => m.salary > 0)?.salary ?? 0;
-}
-
-/** Estimativa do disponível de um mês ainda não vivido (mesma conta do "Posso comprar?") */
-export function futureAvailable(month: MonthView, salary: number, everyday: number) {
-  const committed = toForecastMonth(month).total;
-  const income = month.salary > 0 ? month.salary : salary;
-  return cents(income - month.targetReserve - committed - everyday);
+  const day = time === 'current' ? today.getDate() : 0;
+  const { available: estimate, everyday: remaining } = estimated;
+  return { time, now, remaining, estimate, band: bandOf(estimate), daysLeft: daysInMonth(month.monthKey) - day, basedOn: estimates.basedOn };
 }
 
 export interface PacePoint { day: number; current?: number; usual?: number }
@@ -224,12 +151,10 @@ export function savedByMonth(months: MonthView[], closing: Closing): SavedMonth[
 export interface UpcomingMonth { monthKey: string; available: number; band: Band; committed: number }
 export interface FreedInstallments { monthKey: string; count: number; value: number }
 
-/** Próximos meses: disponível estimado e a próxima leva de parcelas que termina (base = meses da média) */
-export function upcomingOf(month: MonthView, next: MonthView[], base: MonthView[]) {
-  const salary = referenceSalary([month, ...[...base].reverse()]);
-  const everyday = everydayAfterDay(base, 0).value;
+/** Próximos meses: disponível estimado e a próxima leva de parcelas que termina */
+export function upcomingOf(month: MonthView, next: MonthView[], estimates: Estimates) {
   const months: UpcomingMonth[] = next.map(m => {
-    const available = futureAvailable(m, salary, everyday);
+    const available = estimates.months.get(m.monthKey)?.available ?? 0;
     return { monthKey: m.monthKey, available, band: bandOf(available), committed: toForecastMonth(m).total };
   });
 
@@ -241,5 +166,5 @@ export function upcomingOf(month: MonthView, next: MonthView[], base: MonthView[
       break;
     }
   }
-  return { months, freed, everyday, salary };
+  return { months, freed, everyday: estimates.everyday, salary: estimates.months.get(month.monthKey)?.salary ?? 0 };
 }

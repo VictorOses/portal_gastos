@@ -13,9 +13,13 @@ public sealed class BackupArquivo
     public List<CartaoBackup>? Cards { get; set; }
     public Dictionary<string, MesBackup>? MonthlyData { get; set; }
     public List<TagBackup>? Tags { get; set; }
+    public Dictionary<string, string>? HiddenCategories { get; set; }
+    public List<ApelidoBackup>? StoreAliases { get; set; }
 
     public EstadoBackup? Estado => Data ?? (Cards is not null && MonthlyData is not null
-        ? new EstadoBackup { Cards = Cards, MonthlyData = MonthlyData, Tags = Tags }
+        ? new EstadoBackup {
+            Cards = Cards, MonthlyData = MonthlyData, Tags = Tags, HiddenCategories = HiddenCategories, StoreAliases = StoreAliases,
+        }
         : null);
 }
 
@@ -25,6 +29,21 @@ public sealed class EstadoBackup
     public Dictionary<string, MesBackup> MonthlyData { get; set; } = [];
     /// <summary>Ausente em backups antigos (a conta mantém as tags que já tem).</summary>
     public List<TagBackup>? Tags { get; set; }
+    /// <summary>Categoria escondida → primeiro mês (yyyy-MM) em que deixa de contar. Ausente em backups antigos (a conta mantém as dela).</summary>
+    public Dictionary<string, string>? HiddenCategories { get; set; }
+    /// <summary>Nomes aprendidos na conciliação. Ausente em backups antigos (a conta mantém os dela).</summary>
+    public List<ApelidoBackup>? StoreAliases { get; set; }
+}
+
+public sealed class ApelidoBackup
+{
+    /// <summary>Descrição como vem na fatura.</summary>
+    public string Description { get; set; } = "";
+    public string? NameInApp { get; set; }
+    public string? Category { get; set; }
+    public string? TagId { get; set; }
+    /// <summary>true = a descrição é sempre ignorada na conciliação.</summary>
+    public bool? Ignore { get; set; }
 }
 
 public sealed class TagBackup
@@ -41,13 +60,20 @@ public sealed class CartaoBackup
     public string Name { get; set; } = "";
     public decimal Limit { get; set; }
     public int ClosingDay { get; set; }
+    /// <summary>false = cartão removido (mantido por causa dos lançamentos antigos).</summary>
+    public bool? Active { get; set; }
 }
 
 public sealed class MesBackup
 {
     public string Month { get; set; } = "";
     public decimal Salary { get; set; }
+    /// <summary>Só informativo: ao importar, é recalculado (ou vale o PreviousBalance).</summary>
     public decimal CarryOverBalance { get; set; }
+    /// <summary>Quanto sobrou na conta no mês anterior, digitado pelo usuário (ausente = cálculo automático).</summary>
+    public decimal? PreviousBalance { get; set; }
+    /// <summary>Anotação livre do mês.</summary>
+    public string? Note { get; set; }
     public decimal TargetReserve { get; set; }
     /// <summary>Sua parte nos gastos compartilhados (ausente em backups antigos = 60%).</summary>
     public decimal? SharedPercent { get; set; }

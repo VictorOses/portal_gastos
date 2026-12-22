@@ -12,7 +12,8 @@
     "dev:web": "pnpm --dir web dev",
     "build": "pnpm --dir web build && dotnet build api/ApiPortalGastos.sln",
     "lint": "pnpm --dir web lint",
-    "test": "dotnet test api/ApiPortalGastos.sln"
+    "test": "pnpm test:web && dotnet test api/ApiPortalGastos.sln",
+    "test:web": "pnpm --dir web test"
   },
   "devDependencies": {
     "concurrently": "9.2.1"

@@ -127,9 +127,9 @@ por IP, 429 ao estourar).
 | PUT/DELETE | `/api/meses/{yyyy-MM}/categorias-ocultas/{Categoria}` | Esconde a categoria a partir do mês / mostra de novo |
 | GET | `/api/meses/{yyyy-MM}/insights` | Tendência, categoria que mais mudou, gasto por tag, maiores lançamentos, projeção e evolução por categoria |
 | GET | `/api/historico?ate=yyyy-MM&quantidade=6` | Entradas, gastos e saldo dos últimos meses |
-| GET | `/api/busca?termo=uber&de=yyyy-MM&ate=yyyy-MM` | Busca gastos em até 24 meses pela descrição, item de grupo ou tag (sem acento/maiúscula); devolve total, total por mês e lançamentos. Nos compartilhados conta só a sua parte; entradas e categorias escondidas ficam de fora |
+| GET | `/api/busca?termo=uber&de=yyyy-MM&ate=yyyy-MM` | Busca gastos em até 24 meses pela descrição, item de grupo, tag ou valor (palavras em qualquer ordem, sem acento/maiúscula; `89,90` = valor exato, `89` = de 89,00 a 89,99); num grupo, conta só os itens que bateram, a menos que a descrição do grupo já baste; devolve total, total por mês e lançamentos. Nos compartilhados conta só a sua parte; entradas e categorias escondidas ficam de fora |
 | POST | `/api/faturas/analisar` | Confere a fatura (CSV do Nubank ou do C6; PDF do Santander; outros PDFs por leitura genérica. No Nubank e no C6 o total é lido do próprio PDF; nos demais, ou quando a soma não bate, exige `totalInformado` e responde `leituraGenerica: true`) com os lançamentos do cartão no mês escolhido e no anterior; não grava nada. Reconhece compras somadas em um lançamento ou grupo (`grupos`: consolidado ou parcial, com a diferença). Corpo: `cartaoId`, `competencia`, `conteudo` (CSV) ou `pdf` (Base64) e `totalInformado` (opcional). Os vínculos salvos e os de `vinculosDaConferencia` fazem a descrição da fatura ser comparada pelo nome usado no app; o valor continua precisando conferir |
-| GET / PUT | `/api/apelidos` | Vínculos entre uma descrição de fatura e o nome no app (`descricao`, `nomeNoApp`, `categoria`, `tagId`, `ignorar`). Um por loja (ignora acentos, números, `*` e `#`), para todos os cartões; não entram no backup |
+| GET / PUT | `/api/apelidos` | Vínculos entre uma descrição de fatura e o nome no app (`descricao`, `nomeNoApp`, `categoria`, `tagId`, `ignorar`). Um por loja (ignora acentos, números, `*` e `#`), para todos os cartões; entram no backup |
 | DELETE | `/api/apelidos/{id}` | Apaga um vínculo; não altera lançamentos |
 | POST | `/api/capturas` | **Sem cookie.** Usada pelo atalho do iPhone: cabeçalho `X-Chave-Captura` + corpo `{ "texto": "<corpo da notificação do banco>" }`. Só cria avisos (nunca lançamentos). Responde `Registrada`, `Duplicada` ou `Ignorada` (texto que não é uma compra conhecida não é guardado). Precisa de compra aprovada, valor, data, hora e loja; o final do cartão é opcional (fica vazio) e data sem ano é completada; 401 sem chave válida; limite de 60 chamadas/min por IP |
 | GET | `/api/compras-detectadas` | Avisos pendentes e os tratados nos últimos 7 dias (loja, valor, data, hora, final do cartão, status) |
@@ -148,6 +148,8 @@ Ver `ApiPortalGastos.Application/Financas/ResolvedorDeMeses.cs`:
 - Mês **nunca editado** não existe no banco: é derivado do anterior (gastos fixos e parcelas em aberto
   copiados, reserva herdada), em cadeia até o primeiro mês salvo. Na primeira alteração ele é gravado,
   mantendo os mesmos IDs que o front já recebeu.
+- Parcelas e recorrentes também chegam aos meses seguintes **já salvos** (`PropagadorDeLancamentos`): incluir, corrigir ou apagar
+  o original acompanha as cópias, exceto as que o usuário editou ou apagou à mão.
 - **Saldo anterior** é sempre recalculado = menor entre (salário + entradas − gastos do mês anterior) e a
   reserva desejada dele. Editar um mês passado atualiza os seguintes. O usuário pode **informar** esse valor
   manualmente (`saldoAnteriorInformado` no PATCH), substituindo o cálculo automático só para aquele mês.
@@ -165,6 +167,6 @@ Ver `ApiPortalGastos.Application/Financas/ResolvedorDeMeses.cs`:
 - **Categoria escondida** (`categorias_ocultas`, uma por usuário e categoria): a partir do mês escolhido, os lançamentos
   dela continuam salvos (e copiados para os meses seguintes), mas não contam nos totais, no saldo, no histórico nem no uso
   dos cartões. Meses anteriores não mudam. Mostrar de novo apaga o registro: volta a contar em todos os meses.
-  Não faz parte do backup.
+  Faz parte do backup.
 - **Anotação do mês** (`Nota`, até 1000 caracteres): texto livre, não entra em nenhum cálculo e não é
   copiada para o mês seguinte. `null`/omitido no PATCH não altera; string vazia apaga.

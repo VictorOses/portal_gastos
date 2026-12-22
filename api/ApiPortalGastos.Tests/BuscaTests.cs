@@ -76,6 +76,74 @@ public class BuscaTests
         Assert.Equal(saude.Id, encontrado.TagId);
     }
 
+    [Theory]
+    [InlineData("aeroporto uber", 1)]
+    [InlineData("transporte uber", 1)]
+    [InlineData("aeroporto de uber", 1)]
+    [InlineData("uber centro", 0)]
+    public async Task Palavras_batem_em_qualquer_ordem_na_descricao_ou_na_tag(string termo, int quantidade)
+    {
+        var transporte = await Tags().CriarAsync(_amb.UsuarioId, new TagRequest("Transporte"), _ct);
+        await Lancar("2026-04", Gasto(CategoriaLancamento.Pix, "Uber para o Aeroporto", 80, "2026-04-02", transporte.Id));
+
+        var resultado = await Busca().BuscarAsync(_amb.UsuarioId, termo, "2026-04", "2026-04", _ct);
+
+        Assert.Equal(quantidade, resultado.Quantidade);
+    }
+
+    [Theory]
+    [InlineData("1234,56", 1)]
+    [InlineData("R$ 1.234,56", 1)]
+    [InlineData("1234.56", 1)]
+    [InlineData("1.234", 1)]
+    [InlineData("1234,50", 0)]
+    [InlineData("123", 0)]
+    [InlineData("99999999999999999999999999999999999999", 0)]
+    public async Task Encontra_pelo_valor(string termo, int quantidade)
+    {
+        await Lancar("2026-04", Gasto(CategoriaLancamento.Pix, "Geladeira", 1234.56m, "2026-04-02"));
+
+        var resultado = await Busca().BuscarAsync(_amb.UsuarioId, termo, "2026-04", "2026-04", _ct);
+
+        Assert.Equal(quantidade, resultado.Quantidade);
+    }
+
+    [Theory]
+    [InlineData("100", 1)]
+    [InlineData("60,00", 1)]
+    [InlineData("40", 0)]
+    public async Task Compartilhado_e_encontrado_pelo_valor_cheio_ou_pela_parte_do_usuario(string termo, int quantidade)
+    {
+        await Lancar("2026-05", Gasto(CategoriaLancamento.Compartilhado, "Jantar", 100, "2026-05-04"));
+
+        var resultado = await Busca().BuscarAsync(_amb.UsuarioId, termo, "2026-05", "2026-05", _ct);
+
+        Assert.Equal(quantidade, resultado.Quantidade);
+        Assert.Equal(quantidade * 60, resultado.Total);
+    }
+
+    [Theory]
+    [InlineData("mercado", 70, "Arroz")]
+    [InlineData("saude", 30, "Remédio")]
+    [InlineData("compras remedio", 30, "Remédio")]
+    [InlineData("70", 70, "Arroz")]
+    [InlineData("compras", 100, null)]
+    public async Task Num_grupo_a_tag_conta_so_os_itens_dela(string termo, decimal total, string? item)
+    {
+        var mercado = await Tags().CriarAsync(_amb.UsuarioId, new TagRequest("Mercado"), _ct);
+        var saude = await Tags().CriarAsync(_amb.UsuarioId, new TagRequest("Saúde"), _ct);
+        await Lancar("2026-02", Gasto(CategoriaLancamento.GastoExtra, "Compras", 0, "2026-02-05", mercado.Id, itens:
+        [
+            new ItemLancamentoRequest("Arroz", 70, DateOnly.Parse("2026-02-05")),
+            new ItemLancamentoRequest("Remédio", 30, DateOnly.Parse("2026-02-05"), saude.Id),
+        ]));
+
+        var resultado = await Busca().BuscarAsync(_amb.UsuarioId, termo, "2026-02", "2026-02", _ct);
+
+        Assert.Equal(total, resultado.Total);
+        Assert.Equal(item is null ? [] : [item], Assert.Single(resultado.Lancamentos).Itens);
+    }
+
     [Fact]
     public async Task Compartilhado_conta_so_a_parte_do_usuario()
     {

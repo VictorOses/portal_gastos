@@ -15,8 +15,8 @@ interface SalaryModalProps {
   estimatedPreviousBalance?: number;
 }
 
-const inputClass = "w-full min-h-[56px] bg-canvas border border-line rounded-2xl px-4 py-4 text-lg font-bold text-white placeholder:text-gray-400 focus:outline-none focus:border-accent transition-colors";
-const labelClass = "block text-xs font-semibold text-gray-300 mb-1.5";
+const inputClass = "w-full min-h-[56px] bg-canvas border border-edge rounded-2xl px-4 py-4 text-lg font-bold text-ink placeholder:text-muted focus:outline-none focus:border-accent transition-colors";
+const labelClass = "block text-xs font-semibold text-soft mb-1.5";
 
 export function SalaryModal({ isOpen, onClose, onSave, monthName, estimatedPreviousBalance }: SalaryModalProps) {
   const [salary, setSalary] = useState('');
@@ -68,10 +68,10 @@ export function SalaryModal({ isOpen, onClose, onSave, monthName, estimatedPrevi
       description={`Para o mês de ${monthName}`}
       descriptionId="salary-modal-desc"
       icon={Wallet}
-      iconClassName="bg-emerald-500/15 text-emerald-300"
+      iconClassName="bg-ok/15 text-ok"
     >
       <div className="p-6">
-        <p className="text-gray-300 text-sm mb-5">
+        <p className="text-soft text-sm mb-5">
           Você ainda não definiu o salário deste mês. Ele e o saldo anterior formam a receita
           inicial, usada para calcular seu saldo e quanto sobra para guardar.
         </p>
@@ -102,20 +102,20 @@ export function SalaryModal({ isOpen, onClose, onSave, monthName, estimatedPrevi
               value={previousBalance}
               onChange={v => { setPreviousBalance(v); setError(''); }}
             />
-            <p className="text-xs text-gray-400 mt-1.5">
+            <p className="text-xs text-muted mt-1.5">
               {estimatedPreviousBalance !== undefined
                 ? `Pré-preenchido com a estimativa do app (${formatCurrency(estimatedPreviousBalance)}) — confirme ou corrija com o valor real da sua conta.`
                 : 'Deixe em branco para o app calcular sozinho.'}
             </p>
           </div>
 
-          {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
+          {error && <p role="alert" className="text-sm text-bad">{error}</p>}
 
           <div className="flex flex-col gap-2 pt-1">
             <button
               type="submit"
               disabled={isSaving}
-              className="w-full min-h-[52px] flex items-center justify-center gap-2 bg-accent-solid hover:bg-accent-solid-hover disabled:opacity-60 disabled:cursor-wait text-white font-bold py-3.5 rounded-2xl transition-all shadow-lg shadow-accent-solid/25 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="w-full min-h-[52px] flex items-center justify-center gap-2 bg-accent-solid hover:bg-accent-solid-hover disabled:opacity-60 disabled:cursor-wait text-on-accent font-bold py-3.5 rounded-2xl transition-all shadow-lg shadow-accent-solid/25 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               {isSaving && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
               Confirmar
@@ -123,7 +123,7 @@ export function SalaryModal({ isOpen, onClose, onSave, monthName, estimatedPrevi
             <button
               type="button"
               onClick={onClose}
-              className="w-full min-h-[44px] text-gray-300 hover:text-white text-sm transition-colors rounded-xl"
+              className="w-full min-h-[44px] text-soft hover:text-ink text-sm transition-colors rounded-xl"
             >
               Pular por enquanto
             </button>
