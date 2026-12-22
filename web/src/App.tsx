@@ -58,9 +58,8 @@ import { NewTransactionModal } from './components/NewTransactionModal';
 import { DetectedPurchasesModal } from './components/DetectedPurchasesModal';
 import { SettingsModal } from './components/SettingsModal';
 import { LinkTransactionModal } from './components/LinkTransactionModal';
-import { UpdateValueModal } from './components/UpdateValueModal';
 import { useDetectedMatches } from './hooks/useDetectedMatches';
-import { DetectedMatch, draftWithValue } from './lib/detectedMatch';
+import { DetectedMatch, draftWithValue, IncludePlan, planInclude } from './lib/detectedMatch';
 import { UserMenu } from './components/UserMenu';
 import { SectionsModal } from './components/SectionsModal';
 import { SortableItem } from './components/SortableItem';
@@ -244,7 +243,11 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
   };
   const [including, setIncluding] = useState<{ purchase: DetectedPurchase; link?: InvoiceLink } | null>(null);
   const [linking, setLinking] = useState<DetectedPurchase | null>(null);
-  const [updating, setUpdating] = useState<{ purchase: DetectedPurchase; match: DetectedMatch } | null>(null);
+  // Aviso sendo resolvido ('all' = vários de uma vez). Um por vez: dois lançamentos juntos disputariam o mesmo mês
+  const [resolving, setResolving] = useState<string | null>(null);
+  const isResolving = useRef(false);
+  // Cartão escolhido no aviso que veio sem final (com final, a escolha fica lembrada em cardByLast4)
+  const [chosenCards, setChosenCards] = useState<Record<string, string>>({});
   const detectedMatches = useDetectedMatches(detected.items, isDetectedOpen && !including);
   // O aviso traz só o final do cartão: a primeira vez o usuário escolhe o cartão, e o app lembra
   const [cardByLast4, setCardByLast4] = useLocalStorageState<Record<string, string>>(CARD_BY_LAST4_KEY, {});
@@ -379,8 +382,18 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
   const visibleCategories = sectionOrder.filter(c => !month?.hiddenCategories.includes(c));
 
   // Sem final (ex.: Itaú) não há como reconhecer o cartão: o usuário escolhe a cada compra
-  const cardOfDetected = (purchase: DetectedPurchase) =>
-    purchase.cardLast4 ? cards.find(c => c.id === cardByLast4[purchase.cardLast4]) : undefined;
+  const cardOfDetected = (purchase: DetectedPurchase) => {
+    const id = purchase.cardLast4 ? cardByLast4[purchase.cardLast4] : chosenCards[purchase.id];
+    return cards.find(c => c.id === id);
+  };
+
+  const chooseDetectedCard = (purchase: DetectedPurchase, card: CreditCard) => {
+    if (purchase.cardLast4) setCardByLast4(prev => ({ ...prev, [purchase.cardLast4]: card.id }));
+    else setChosenCards(prev => ({ ...prev, [purchase.id]: card.id }));
+    toast.success(`Cartão escolhido: ${card.name}`, {
+      description: purchase.cardLast4 ? `O app vai lembrar do final ${purchase.cardLast4}.` : 'Agora é só incluir.',
+    });
+  };
 
   const openDetected = () => {
     setIsDetectedOpen(true);
@@ -399,23 +412,110 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
     setIncluding({ purchase, link });
   };
 
-  /** Lançamento já existe com o mesmo valor: só marca o aviso como conferido */
-  const confirmMatch = async (purchase: DetectedPurchase, match: DetectedMatch) => {
-    if (!await detected.setStatus(purchase.id, 'included')) return;
-    toast.success('Compra conferida!', { description: match.kind === 'none' ? purchase.store : match.linkName });
+  /** Ignora novos toques até terminar e, no fim, compara de novo os avisos com os lançamentos */
+  const resolve = async (id: string, action: () => Promise<void>) => {
+    if (isResolving.current) return;
+    isResolving.current = true;
+    setResolving(id);
+    try {
+      await action();
+    } finally {
+      isResolving.current = false;
+      setResolving(null);
+      detectedMatches.reload();
+    }
   };
 
-  /** Troca o valor do lançamento pelo cobrado pelo banco e encerra o aviso */
-  const confirmUpdate = async () => {
-    if (!updating || updating.match.kind === 'none') return;
-    const { purchase, match } = updating;
-    const updated = await data.updateTransaction(purchase.date.slice(0, 7), match.transaction.id, draftWithValue(match.transaction, purchase.value));
-    if (!updated) return;
-    await detected.setStatus(purchase.id, 'included');
-    detectedMatches.reload();
-    setUpdating(null);
-    toast.info('Valor atualizado!', { description: details(match.linkName, `${money(match.transaction.value)} → ${money(purchase.value)}`) });
+  /** Lança a compra e encerra o aviso. Devolve o que o Desfazer precisa, ou null se falhou (já avisado) */
+  const includePlanned = async (purchase: DetectedPurchase, plan: IncludePlan) => {
+    const key = purchase.date.slice(0, 7);
+    let knownIds: Set<string>;
+    try {
+      knownIds = new Set((await api.getMonth(key)).transactions.map(t => t.id));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Não foi possível incluir a compra.');
+      return null;
+    }
+    const updated = await data.addTransaction(key, plan.category, plan.draft);
+    if (!updated) return null;
+    const transactionId = updated.transactions.find(t => !knownIds.has(t.id))?.id;
+    if (await detected.setStatus(purchase.id, 'included')) return { purchase, transactionId };
+    // O aviso continuou pendente: sem tirar o lançamento, a próxima tentativa o duplicaria
+    if (transactionId) await data.removeTransaction(key, transactionId);
+    return null;
   };
+
+  const undoDetected = (done: { purchase: DetectedPurchase; transactionId?: string }[]) => resolve('all', async () => {
+    for (const { purchase, transactionId } of done) {
+      if (transactionId && !await data.removeTransaction(purchase.date.slice(0, 7), transactionId)) continue;
+      await detected.setStatus(purchase.id, 'pending');
+    }
+  });
+
+  const quickInclude = (purchase: DetectedPurchase, plan: IncludePlan) => resolve(purchase.id, async () => {
+    const done = await includePlanned(purchase, plan);
+    if (!done) return;
+    toast.success('Compra incluída!', {
+      description: includedDetails(purchase, plan.draft),
+      action: done.transactionId && { label: 'Desfazer', onClick: () => void undoDetected([done]) },
+    });
+  });
+
+  /** Lançamento já existe com o mesmo valor: só marca o aviso como conferido */
+  const confirmMatch = (purchase: DetectedPurchase, match: DetectedMatch) => resolve(purchase.id, async () => {
+    if (!await detected.setStatus(purchase.id, 'included')) return;
+    toast.success('Compra conferida!', {
+      description: match.kind === 'none' ? purchase.store : match.linkName,
+      action: { label: 'Desfazer', onClick: () => void undoDetected([{ purchase }]) },
+    });
+  });
+
+  /** Troca o valor do lançamento pelo cobrado pelo banco e encerra o aviso */
+  const updateMatch = (purchase: DetectedPurchase, match: DetectedMatch) => resolve(purchase.id, async () => {
+    if (match.kind === 'none') return;
+    const { transaction } = match;
+    const setValue = (value: number) => data.updateTransaction(purchase.date.slice(0, 7), transaction.id, draftWithValue(transaction, value));
+    if (!await setValue(purchase.value)) return;
+    if (!await detected.setStatus(purchase.id, 'included')) return;
+    toast.info('Valor atualizado!', {
+      description: details(match.linkName, `${money(transaction.value)} → ${money(purchase.value)}`),
+      action: {
+        label: 'Desfazer',
+        onClick: () => void resolve(purchase.id, async () => {
+          if (await setValue(transaction.value)) await detected.setStatus(purchase.id, 'pending');
+        }),
+      },
+    });
+  });
+
+  /** Inclui as novas e confere as já lançadas, uma a uma; para no primeiro erro, e o que já foi feito fica */
+  const resolveAll = (ready: DetectedPurchase[]) => resolve('all', async () => {
+    const steps = ready
+      .map(purchase => ({ purchase, plan: planOf(purchase), same: detectedMatches.matches[purchase.id]?.kind === 'same' }))
+      .filter(step => step.same || step.plan);
+    const done: { purchase: DetectedPurchase; transactionId?: string }[] = [];
+    let included = 0;
+    for (const { purchase, plan, same } of steps) {
+      if (!same && plan) {
+        const result = await includePlanned(purchase, plan);
+        if (!result) break;
+        done.push(result);
+        included++;
+      } else {
+        if (!await detected.setStatus(purchase.id, 'included')) break;
+        done.push({ purchase });
+      }
+    }
+    if (done.length === 0) return;
+    const checked = done.length - included;
+    toast.success(done.length === 1 ? '1 compra resolvida!' : `${done.length} compras resolvidas!`, {
+      description: details(
+        included > 0 && `${included} ${included === 1 ? 'incluída' : 'incluídas'}`,
+        checked > 0 && `${checked} ${checked === 1 ? 'conferida' : 'conferidas'}`,
+      ),
+      action: { label: 'Desfazer', onClick: () => void undoDetected(done) },
+    });
+  });
 
   /** Guarda o vínculo loja -> lançamento (o mesmo da conciliação); o aviso passa a mostrar Conferir/Atualizar valor */
   const linkTransaction = async (transaction: Transaction) => {
@@ -443,23 +543,38 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
     });
   };
 
-  /** Lança a compra pelo fluxo normal e só então marca o aviso como incluído */
+  const includedDetails = (purchase: DetectedPurchase, draft: TransactionDraft) => {
+    const tagName = tags.find(t => t.id === draft.tagId)?.name;
+    const purchaseMonth = purchase.date.slice(0, 7);
+    return details(
+      draft.description,
+      money(draft.value),
+      cardNameOf(draft.cardId),
+      tagName && `tag ${tagName}`,
+      purchaseMonth !== monthKey && `em ${format(new Date(`${purchaseMonth}-01T12:00:00`), 'MMMM yyyy', { locale: ptBR })}`,
+    );
+  };
+
+  /** Como a compra entraria com um toque; null = precisa do formulário */
+  const planOf = (purchase: DetectedPurchase) => (detectedMatches.isLoaded(purchase)
+    ? planInclude(purchase, {
+      links: detectedMatches.links,
+      tagHistory: detectedMatches.tagHistory,
+      tags,
+      cards,
+      cardId: cardOfDetected(purchase)?.id,
+      categories: visibleCategories,
+    })
+    : null);
+
+  /** Lança a compra pelo formulário e só então marca o aviso como incluído */
   const includeDetected = async (category: Category, draft: TransactionDraft) => {
     if (!including) return false;
     const { purchase } = including;
     const purchaseMonth = purchase.date.slice(0, 7);
     const updated = await data.addTransaction(purchaseMonth, category, draft);
     if (!updated) return false;
-    const tagName = tags.find(t => t.id === draft.tagId)?.name;
-    toast.success('Compra incluída!', {
-      description: details(
-        draft.description,
-        money(draft.value),
-        cardNameOf(draft.cardId),
-        tagName && `tag ${tagName}`,
-        purchaseMonth !== monthKey && `em ${format(new Date(`${purchaseMonth}-01T12:00:00`), 'MMMM yyyy', { locale: ptBR })}`,
-      ),
-    });
+    toast.success('Compra incluída!', { description: includedDetails(purchase, draft) });
     if (draft.cardId && purchase.cardLast4) setCardByLast4(prev => ({ ...prev, [purchase.cardLast4]: draft.cardId as string }));
     await detected.setStatus(purchase.id, 'included');
     return true;
@@ -1079,19 +1194,25 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
 
       {/* O painel fica escondido enquanto a janela de inclusão está aberta e volta quando ela fecha */}
       <DetectedPurchasesModal
-        isOpen={isDetectedOpen && !including && !linking && !updating}
+        isOpen={isDetectedOpen && !including && !linking}
         onClose={() => setIsDetectedOpen(false)}
         purchases={detected.items}
         matches={detectedMatches.matches}
+        planOf={planOf}
+        resolving={resolving}
+        cards={cards}
+        tags={tags}
+        onChooseCard={chooseDetectedCard}
+        onResolveAll={list => void resolveAll(list)}
         onConfirmMatch={(p, m) => void confirmMatch(p, m)}
-        onUpdateMatch={(p, m) => setUpdating({ purchase: p, match: m })}
+        onUpdateMatch={(p, m) => void updateMatch(p, m)}
         onLink={p => setLinking(p)}
         monthKey={monthKey}
         available={month ? Math.max(0, month.totals.balance - month.targetReserve) : 0}
         hideValues={hideValues}
-        cardLabel={p => cardOfDetected(p)?.name ?? (p.cardLast4 ? `Cartão final ${p.cardLast4}` : 'Cartão não identificado')}
         cardName={p => cardOfDetected(p)?.name}
-        onInclude={p => void startInclude(p)}
+        onInclude={(p, plan) => void quickInclude(p, plan)}
+        onEdit={p => void startInclude(p)}
         onDiscard={p => void discardDetected(p)}
         onRestore={p => void detected.setStatus(p.id, 'pending')}
         onOpenSettings={() => {
@@ -1128,14 +1249,6 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
         purchase={linking}
         transactions={linking ? detectedMatches.transactionsOf(linking) : []}
         onChoose={t => void linkTransaction(t)}
-      />
-
-      <UpdateValueModal
-        isOpen={updating !== null}
-        onClose={() => setUpdating(null)}
-        purchase={updating?.purchase ?? null}
-        transaction={updating && updating.match.kind !== 'none' ? updating.match.transaction : null}
-        onConfirm={confirmUpdate}
       />
 
       <NewTransactionModal

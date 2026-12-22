@@ -1,25 +1,42 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../lib/api';
-import { DetectedMatch, findMatch } from '../lib/detectedMatch';
+import { matchAll } from '../lib/detectedMatch';
+import { TagUse } from '../lib/tagSuggestion';
 import { DetectedPurchase, InvoiceLink, Transaction } from '../types';
 
 /**
- * Para cada aviso pendente, procura o lançamento que o vínculo da loja aponta no mês da compra.
+ * Para cada aviso pendente, procura o lançamento que o vínculo da loja aponta no mês da compra, e carrega o que é
+ * preciso para incluir com um toque (vínculos e tags de costume).
  * Só consulta enquanto o painel está aberto (`enabled`); falhas são silenciosas: sem a consulta o aviso
- * continua com Incluir/Ignorar normais.
+ * é incluído pelo formulário.
  */
 export function useDetectedMatches(purchases: DetectedPurchase[], enabled: boolean) {
-  const [links, setLinks] = useState<InvoiceLink[]>([]);
+  const [links, setLinks] = useState<InvoiceLink[] | null>(null);
+  const [tagHistory, setTagHistory] = useState<TagUse[]>([]);
   const [months, setMonths] = useState<Record<string, Transaction[]>>({});
   const [version, setVersion] = useState(0);
 
   const pending = useMemo(() => purchases.filter(p => p.status === 'pending'), [purchases]);
   const monthKeys = [...new Set(pending.map(p => p.date.slice(0, 7)))].sort().join(',');
 
+  // Ao abrir, o que ficou da última vez não vale: um lançamento pode ter entrado enquanto o painel estava fechado
+  useEffect(() => {
+    if (!enabled) return;
+    setLinks(null);
+    setMonths({});
+  }, [enabled]);
+
   useEffect(() => {
     if (!enabled) return;
     let cancelled = false;
-    api.getInvoiceLinks().then(list => !cancelled && setLinks(list)).catch(() => {});
+    // A tag é só sugestão: sem o histórico, vale a do vínculo ou a das palavras conhecidas
+    Promise.all([api.getInvoiceLinks(), api.getTagHistory().catch(() => [])])
+      .then(([list, history]) => {
+        if (cancelled) return;
+        setTagHistory(history);
+        setLinks(list);
+      })
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -38,16 +55,14 @@ export function useDetectedMatches(purchases: DetectedPurchase[], enabled: boole
     };
   }, [enabled, monthKeys, version]);
 
-  const matches = useMemo(() => {
-    const result: Record<string, DetectedMatch> = {};
-    for (const purchase of pending) {
-      result[purchase.id] = findMatch(purchase, links, months[purchase.date.slice(0, 7)] ?? []);
-    }
-    return result;
-  }, [pending, links, months]);
+  const matches = useMemo(() => matchAll(purchases, links ?? [], months), [purchases, links, months]);
 
   return {
     matches,
+    links: links ?? [],
+    tagHistory,
+    /** Já dá para saber se a compra está lançada; antes disso nada é incluído sem o formulário */
+    isLoaded: (purchase: DetectedPurchase) => links !== null && !!months[purchase.date.slice(0, 7)],
     /** Lançamentos já carregados do mês da compra (para a escolha manual em Vincular) */
     transactionsOf: (purchase: DetectedPurchase) => months[purchase.date.slice(0, 7)] ?? [],
     /** Consulta de novo (depois de vincular ou atualizar um valor) */

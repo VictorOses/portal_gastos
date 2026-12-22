@@ -1,11 +1,12 @@
-import { useState } from 'react';
-import { Bell, Check, ChevronDown, ChevronRight, RefreshCw, X } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Bell, Check, ChevronDown, ChevronRight, Loader2, RefreshCw } from 'lucide-react';
 import { motion } from 'motion/react';
 import { format, subDays } from 'date-fns';
 import { cn, formatCurrency, friendlyStore } from '../lib/utils';
 import { useModal } from '../hooks/useModal';
-import { DetectedMatch } from '../lib/detectedMatch';
-import { DetectedPurchase } from '../types';
+import { CATEGORIES } from '../lib/categories';
+import { DetectedMatch, IncludePlan, isReady } from '../lib/detectedMatch';
+import { CreditCard, DetectedPurchase, Tag } from '../types';
 import { ModalShell } from './ModalShell';
 import { CardThumb } from './CardThumb';
 
@@ -13,21 +14,31 @@ interface DetectedPurchasesModalProps {
   isOpen: boolean;
   onClose: () => void;
   purchases: DetectedPurchase[];
-  /** Mês exibido e quanto ainda pode ser guardado nele (para mostrar o efeito de incluir tudo) */
+  /** Mês exibido e quanto ainda pode ser guardado nele (para mostrar o efeito de resolver tudo) */
   monthKey: string;
   available: number;
   hideValues: boolean;
-  /** Nome do cartão, se o usuário já ligou aquele final a um cartão */
-  cardLabel: (purchase: DetectedPurchase) => string;
-  /** Nome do cartão já ligado ao final (ausente = ainda não ligado, sem miniatura) */
+  cards: CreditCard[];
+  tags: Tag[];
+  /** Nome do cartão já ligado ao aviso (ausente = ainda não se sabe) */
   cardName: (purchase: DetectedPurchase) => string | undefined;
   /** Lançamento existente que o vínculo da loja aponta, por id do aviso (ausente = sem relação) */
   matches: Record<string, DetectedMatch>;
-  onInclude: (purchase: DetectedPurchase) => void;
+  /** Como a compra entraria com um toque; null = precisa do formulário */
+  planOf: (purchase: DetectedPurchase) => IncludePlan | null;
+  /** Id do aviso sendo resolvido, ou 'all' quando são vários */
+  resolving: string | null;
+  onChooseCard: (purchase: DetectedPurchase, card: CreditCard) => void;
+  /** Inclui direto, sem formulário */
+  onInclude: (purchase: DetectedPurchase, plan: IncludePlan) => void;
+  /** Abre o formulário preenchido, para mudar algo ou parcelar */
+  onEdit: (purchase: DetectedPurchase) => void;
   /** Já lançada com o mesmo valor: só marca o aviso como conferido */
   onConfirmMatch: (purchase: DetectedPurchase, match: DetectedMatch) => void;
-  /** Lançada com outro valor: o app pede confirmação e atualiza o lançamento */
+  /** Lançada com outro valor: atualiza o lançamento */
   onUpdateMatch: (purchase: DetectedPurchase, match: DetectedMatch) => void;
+  /** Resolve de uma vez as que não deixam dúvida */
+  onResolveAll: (purchases: DetectedPurchase[]) => void;
   /** Escolher, na mão, o lançamento que esta loja representa */
   onLink: (purchase: DetectedPurchase) => void;
   onDiscard: (purchase: DetectedPurchase) => void;
@@ -36,23 +47,29 @@ interface DetectedPurchasesModalProps {
   onOpenSettings: () => void;
 }
 
-// Arrastar o cartão da compra: distância (px) ou velocidade (px/s) mínimas para valer como gesto
+// Arrastar a linha da compra: distância (px) ou velocidade (px/s) mínimas para valer como gesto
 const SWIPE_DISTANCE = 100;
 const SWIPE_SPEED = 600;
+
+const FOCUS = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70';
 
 const shortDate = (date: string) => date.split('-').reverse().slice(0, 2).join('/');
 const sum = (list: DetectedPurchase[]) => Math.round(list.reduce((t, p) => t + p.value * 100, 0)) / 100;
 
 /** Compras avisadas pelo atalho do iPhone, aguardando revisão. Só contam no mês depois de incluídas. */
 export function DetectedPurchasesModal({
-  isOpen, onClose, purchases, monthKey, available, hideValues, cardLabel, cardName, matches,
-  onInclude, onConfirmMatch, onUpdateMatch, onLink, onDiscard, onRestore, onOpenSettings,
+  isOpen, onClose, purchases, monthKey, available, hideValues, cards, tags, cardName, matches, planOf, resolving,
+  onChooseCard, onInclude, onEdit, onConfirmMatch, onUpdateMatch, onResolveAll, onLink, onDiscard, onRestore, onOpenSettings,
 }: DetectedPurchasesModalProps) {
   const dialogRef = useModal<HTMLDivElement>(isOpen, onClose);
   const pending = purchases.filter(p => p.status === 'pending');
   const handled = purchases.filter(p => p.status !== 'pending');
   const mask = (value: number) => (hideValues ? '••••••' : formatCurrency(value));
   const [showHandled, setShowHandled] = useState(false);
+  // Uma compra por vez mostra Editar, Vincular e Ignorar
+  const [openId, setOpenId] = useState<string | null>(null);
+  // Soltar o arrasto em cima de um botão não pode valer como toque nele
+  const wasDragged = useRef(false);
 
   const today = format(new Date(), 'yyyy-MM-dd');
   const yesterday = format(subDays(new Date(), 1), 'yyyy-MM-dd');
@@ -60,17 +77,23 @@ export function DetectedPurchasesModal({
   // A lista já vem da mais nova para a mais antiga: os dias saem na mesma ordem
   const days = Array.from(new Set(pending.map(p => p.date)));
 
-  // Ação principal do cartão: o que o botão grande (e o arrastar para a direita) faz
+  // Ação principal da compra: o que o botão da linha (e o arrastar para a direita) faz
   const primaryLabel = (p: DetectedPurchase) => {
     const kind = matches[p.id]?.kind;
     return kind === 'same' ? 'Conferir' : kind === 'different' ? 'Atualizar valor' : 'Incluir';
   };
   const runPrimary = (p: DetectedPurchase) => {
     const match = matches[p.id];
-    if (match?.kind === 'same') onConfirmMatch(p, match);
-    else if (match?.kind === 'different') onUpdateMatch(p, match);
-    else onInclude(p);
+    if (match?.kind === 'same') return onConfirmMatch(p, match);
+    if (match?.kind === 'different') return onUpdateMatch(p, match);
+    const plan = planOf(p);
+    if (plan && !plan.needsCard) onInclude(p, plan);
+    else onEdit(p);
   };
+
+  const ready = pending.filter(p => isReady(matches[p.id], planOf(p)));
+  const readyNew = ready.filter(p => matches[p.id]?.kind !== 'same');
+  const readySame = ready.length - readyNew.length;
 
   // Efeito no disponível: compra nova pesa o valor todo; já lançada com o mesmo valor não pesa; com outro valor, só a diferença
   const effectOf = (p: DetectedPurchase) => {
@@ -79,101 +102,131 @@ export function DetectedPurchasesModal({
     if (match?.kind === 'different') return p.value - match.transaction.value;
     return p.value;
   };
-  const pendingInMonthList = pending.filter(p => p.date.startsWith(monthKey));
-  const pendingEffect = Math.round(pendingInMonthList.reduce((t, p) => t + effectOf(p) * 100, 0)) / 100;
-  const pendingInMonth = sum(pendingInMonthList);
+  const pendingInMonth = pending.filter(p => p.date.startsWith(monthKey));
+  const pendingEffect = Math.round(pendingInMonth.reduce((t, p) => t + effectOf(p) * 100, 0)) / 100;
   const afterAll = Math.max(0, available - pendingEffect);
 
   const renderPurchase = (p: DetectedPurchase) => {
     const match = matches[p.id];
+    const plan = planOf(p);
+    const isNew = !match || match.kind === 'none';
     const changed = match?.kind === 'different';
+    const similar = match?.kind === 'none' ? match.similar : undefined;
     const name = cardName(p);
     const store = friendlyStore(p.store);
-    // Sem final não há o que mostrar do cartão: o aviso pede a escolha na inclusão
-    const card = name ?? (p.cardLast4 ? cardLabel(p) : 'escolha o cartão ao incluir');
-    const difference = match?.kind === 'different' ? p.value - match.transaction.value : 0;
-    const PrimaryIcon = changed ? RefreshCw : Check;
+    const askCard = isNew && !!plan?.needsCard;
+    const isOpenRow = openId === p.id;
+    const isBusy = resolving === p.id;
+    const tagName = tags.find(t => t.id === plan?.draft.tagId)?.name;
+    const PrimaryIcon = isBusy ? Loader2 : changed ? RefreshCw : Check;
+    const tone = changed ? 'text-warn' : isNew ? 'text-ok' : 'text-soft';
+
+    const detail = match?.kind === 'same' ? `Já lançada em “${match.linkName}”`
+      : match?.kind === 'different' ? `“${match.linkName}” está em ${mask(match.transaction.value)}`
+      : similar ? `Pode já estar em “${similar}”`
+      : [
+        p.time,
+        // O que foge do comum aparece: outro nome (do vínculo) ou outra categoria que não o cartão de crédito
+        plan && plan.draft.description !== store && `“${plan.draft.description}”`,
+        plan && plan.category !== 'credit' && CATEGORIES[plan.category].label,
+        tagName,
+      ].filter(Boolean).join(' · ');
+
+    const actionClass = cn(
+      'min-h-[44px] rounded-xl border border-line bg-surface text-sm font-bold text-soft hover:text-ink hover:border-edge transition-colors disabled:opacity-50',
+      FOCUS,
+    );
 
     return (
       <li key={p.id} className="relative overflow-hidden rounded-2xl">
-        {/* Fundo revelado ao arrastar: direita = incluir, esquerda = ignorar */}
+        {/* Fundo revelado ao arrastar: direita = ação principal, esquerda = ignorar */}
         <div aria-hidden="true" className="absolute inset-0 flex items-center justify-between px-5 text-sm font-bold">
-          <span className={changed ? 'text-info' : 'text-ok'}>✓ {primaryLabel(p)}</span>
+          <span className={tone}>✓ {primaryLabel(p)}</span>
           <span className="text-soft">Ignorar ✕</span>
         </div>
         <motion.div
-          drag="x"
+          drag={resolving ? false : 'x'}
           dragConstraints={{ left: 0, right: 0 }}
           dragElastic={0.7}
           dragSnapToOrigin
+          onPointerDownCapture={() => { wasDragged.current = false; }}
+          onDragStart={() => { wasDragged.current = true; }}
+          onClickCapture={e => {
+            if (!wasDragged.current) return;
+            wasDragged.current = false;
+            e.preventDefault();
+            e.stopPropagation();
+          }}
           onDragEnd={(_, info) => {
             if (info.offset.x > SWIPE_DISTANCE || info.velocity.x > SWIPE_SPEED) runPrimary(p);
             else if (info.offset.x < -SWIPE_DISTANCE || info.velocity.x < -SWIPE_SPEED) onDiscard(p);
           }}
-          className={cn(
-            'relative bg-raised border border-line rounded-2xl p-3.5 space-y-3',
-            changed ? 'shadow-[inset_4px_0_0_rgb(var(--info))]' : 'shadow-[inset_4px_0_0_rgb(var(--ok))]',
-          )}
+          className="relative bg-raised border border-line rounded-2xl"
         >
-          <div className="flex items-start gap-3">
-            {name
-              ? <CardThumb name={name} />
-              : <span aria-hidden="true" className="shrink-0 w-11 h-7 rounded-md border border-dashed border-edge text-muted grid place-items-center text-xs font-bold">?</span>}
-            <div className="min-w-0 flex-1">
-              <p className="font-bold break-words">{store}</p>
-              <p className="text-xs text-muted">{p.time} · {card}</p>
-              <span className={cn(
-                'inline-block mt-1.5 rounded-full px-2 py-0.5 text-xs font-bold',
-                changed ? 'bg-info/15 text-info' : 'bg-ok/15 text-ok',
-              )}>
-                {changed ? 'Valor mudou' : match?.kind === 'same' ? 'Já lançada' : 'Nova'}
+          <div className="flex items-center gap-1 pr-2">
+            <button
+              type="button"
+              onClick={() => setOpenId(isOpenRow ? null : p.id)}
+              aria-expanded={isOpenRow}
+              className={cn('flex-1 min-w-0 min-h-[64px] flex items-center gap-3 pl-3 pr-1 py-2 text-left rounded-2xl', FOCUS)}
+            >
+              {name
+                ? <CardThumb name={name} className="w-11" />
+                : <span aria-hidden="true" className="shrink-0 w-11 h-7 rounded-md border border-dashed border-edge text-muted grid place-items-center text-xs font-bold">?</span>}
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-bold leading-snug break-words">{store}</span>
+                <span className={cn('block text-xs', changed || similar ? 'text-warn' : 'text-muted')}>{detail}</span>
+                {name && <span className="sr-only">Cartão {name}</span>}
               </span>
+              <span className="font-bold font-display tabular-nums whitespace-nowrap">{mask(p.value)}</span>
+            </button>
+            {!askCard && (
+              <button
+                type="button"
+                onClick={() => runPrimary(p)}
+                disabled={resolving !== null}
+                aria-label={`${primaryLabel(p)}: ${store}`}
+                title={primaryLabel(p)}
+                className={cn(
+                  'shrink-0 w-11 h-11 grid place-items-center rounded-xl transition-colors',
+                  tone,
+                  changed ? 'bg-warn/15 hover:bg-warn/25' : isNew ? 'bg-ok/15 hover:bg-ok/25' : 'bg-ink/10 hover:bg-ink/15',
+                  resolving && !isBusy && 'opacity-50',
+                  FOCUS,
+                )}
+              >
+                <PrimaryIcon className={cn('w-4 h-4', isBusy && 'animate-spin')} strokeWidth={3} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+
+          {askCard && (
+            <div role="group" aria-label={`Cartão da compra em ${store}`} className="px-3 pb-3">
+              <p className="text-xs text-soft">{p.cardLast4 ? `Final ${p.cardLast4}: qual é o cartão?` : 'Em qual cartão?'}</p>
+              <div className="mt-1.5 flex flex-wrap gap-2">
+                {cards.map(card => (
+                  <button
+                    key={card.id}
+                    type="button"
+                    onClick={() => onChooseCard(p, card)}
+                    className={cn('min-h-[44px] max-w-full flex items-center gap-2 pl-2 pr-3 rounded-xl border border-edge text-sm font-semibold text-left hover:bg-ink/5 transition-colors', FOCUS)}
+                  >
+                    <CardThumb name={card.name} size="sm" />
+                    <span className="min-w-0 break-words">{card.name}</span>
+                  </button>
+                ))}
+              </div>
             </div>
-            <p className="text-lg font-bold font-display tabular-nums whitespace-nowrap">{mask(p.value)}</p>
-          </div>
-
-          {match?.kind === 'same' && (
-            <p className="text-xs text-ok bg-ok/10 rounded-lg px-2.5 py-2">
-              Já está em “{match.linkName}” com o mesmo valor.
-            </p>
-          )}
-          {match?.kind === 'different' && (
-            <p className="text-xs text-warn bg-warn/10 rounded-lg px-2.5 py-2">
-              “{match.linkName}” está lançada em <strong>{mask(match.transaction.value)}</strong>.
-              O banco cobrou {mask(Math.abs(difference))} {difference > 0 ? 'a mais' : 'a menos'}.
-            </p>
           )}
 
-          <div className="grid grid-cols-[44px_1fr_1.6fr] gap-2">
-            <button
-              type="button"
-              onClick={() => onDiscard(p)}
-              aria-label={`Ignorar compra em ${store}`}
-              title="Ignorar"
-              className="min-h-[44px] grid place-items-center rounded-xl border border-line text-soft hover:text-ink hover:border-edge transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
-            >
-              <X className="w-4 h-4" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onLink(p)}
-              aria-label={`Vincular compra em ${store} a um lançamento existente`}
-              className="min-h-[44px] rounded-xl border border-line text-sm font-bold hover:border-edge transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
-            >
-              Vincular
-            </button>
-            <button
-              type="button"
-              onClick={() => runPrimary(p)}
-              className={cn(
-                'min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl text-sm font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70',
-                changed ? 'bg-info hover:bg-info/90 text-on-status' : 'bg-ok hover:bg-ok/90 text-on-status',
-              )}
-            >
-              <PrimaryIcon className="w-4 h-4" strokeWidth={3} aria-hidden="true" />
-              {primaryLabel(p)}
-            </button>
-          </div>
+          {isOpenRow && (
+            <div className="grid grid-cols-3 gap-1.5 px-2.5 pb-2.5">
+              {/* Já existe um lançamento: o formulário cria outro, e o nome do botão diz isso */}
+              <button type="button" disabled={resolving !== null} onClick={() => onEdit(p)} className={actionClass}>{isNew ? 'Editar' : 'Incluir nova'}</button>
+              <button type="button" disabled={resolving !== null} onClick={() => onLink(p)} className={actionClass}>Vincular</button>
+              <button type="button" disabled={resolving !== null} onClick={() => onDiscard(p)} className={actionClass}>Ignorar</button>
+            </div>
+          )}
         </motion.div>
       </li>
     );
@@ -186,29 +239,10 @@ export function DetectedPurchasesModal({
       onClose={onClose}
       titleId="detected-title"
       title="Compras detectadas"
-      description={pending.length > 0
-        ? `${pending.length} para revisar. Só contam no mês depois que você incluir.`
-        : 'Só contam no mês depois que você incluir.'}
+      description={pending.length > 0 ? `${pending.length} para revisar · ${mask(sum(pending))}` : 'Nada para revisar'}
       icon={Bell}
     >
-      <div className="p-6 space-y-5">
-        {pending.length > 0 && (
-          <div className="rounded-2xl border border-ok/30 bg-ok/10 p-4">
-            <p className="text-xs text-soft">Total a revisar</p>
-            <p className="text-3xl font-bold font-display tabular-nums text-ok">{mask(sum(pending))}</p>
-            {pendingInMonth > 0 && (
-              <div className="mt-3 pt-3 border-t border-ok/30 flex items-center justify-between gap-3 text-xs text-soft">
-                <p>Disponível hoje<br /><strong className="text-sm tabular-nums text-ink">{mask(available)}</strong></p>
-                <span aria-hidden="true">→</span>
-                <p className="text-right">
-                  {pendingInMonthList.length < pending.length ? 'Se incluir o deste mês' : 'Se incluir tudo'}<br />
-                  <strong className="text-sm tabular-nums text-ink">{mask(afterAll)}</strong>
-                </p>
-              </div>
-            )}
-          </div>
-        )}
-
+      <div className="p-4 sm:p-6 space-y-5">
         {pending.length === 0 && (
           <div className="text-center py-6 px-3 border border-dashed border-line rounded-xl text-muted">
             <p className="font-bold text-ink">Tudo revisado</p>
@@ -220,7 +254,7 @@ export function DetectedPurchasesModal({
           const ofDay = pending.filter(p => p.date === day);
           return (
             <section key={day} aria-label={dayLabel(day)} className="space-y-2">
-              <h3 className="flex justify-between text-xs font-bold uppercase tracking-wider text-muted">
+              <h3 className="flex justify-between text-sm font-bold text-muted">
                 <span>{dayLabel(day)}</span>
                 <span className="tabular-nums">{mask(sum(ofDay))}</span>
               </h3>
@@ -229,6 +263,14 @@ export function DetectedPurchasesModal({
           );
         })}
 
+        {pendingInMonth.length > 0 && (
+          <p className="text-sm text-muted">
+            Disponível para guardar: <span className="tabular-nums">{mask(available)}</span> hoje,{' '}
+            <strong className="tabular-nums text-ink">{mask(afterAll)}</strong> depois de resolver{' '}
+            {pendingInMonth.length < pending.length ? 'as deste mês' : 'tudo'}.
+          </p>
+        )}
+
         {handled.length > 0 && (
           <section className="border-t border-line pt-1">
             <h3>
@@ -236,7 +278,7 @@ export function DetectedPurchasesModal({
                 type="button"
                 onClick={() => setShowHandled(v => !v)}
                 aria-expanded={showHandled}
-                className="w-full min-h-[44px] flex items-center justify-between text-sm text-muted hover:text-ink transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 rounded-lg"
+                className={cn('w-full min-h-[44px] flex items-center justify-between text-sm text-muted hover:text-ink transition-colors rounded-lg', FOCUS)}
               >
                 <span>Tratadas recentemente ({handled.length})</span>
                 <ChevronDown className={cn('w-4 h-4 transition-transform', showHandled && 'rotate-180')} aria-hidden="true" />
@@ -269,12 +311,35 @@ export function DetectedPurchasesModal({
           <button
             type="button"
             onClick={onOpenSettings}
-            className="min-h-[44px] flex items-center gap-1 font-bold hover:text-ink transition-colors rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+            className={cn('min-h-[44px] flex items-center gap-1 font-bold hover:text-ink transition-colors rounded-lg', FOCUS)}
           >
             Configurar <ChevronRight className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
       </div>
+
+      {/* Fica à vista enquanto a lista rola. Com uma só, o botão da própria linha basta */}
+      {ready.length > 1 && (
+        <div
+          className="sticky bottom-0 z-10 bg-surface border-t border-line px-4 sm:px-6 pt-3"
+          style={{ paddingBottom: 'calc(12px + env(safe-area-inset-bottom))' }}
+        >
+          <button
+            type="button"
+            onClick={() => onResolveAll(ready)}
+            disabled={resolving !== null}
+            className={cn('w-full min-h-[52px] px-3 py-1.5 rounded-2xl bg-accent-solid hover:bg-accent-solid-hover text-on-accent transition-colors disabled:opacity-60', FOCUS)}
+          >
+            <span className="block font-bold">{resolving === 'all' ? 'Resolvendo…' : `Resolver ${ready.length} prontas`}</span>
+            <span className="block text-xs">
+              {[
+                readyNew.length > 0 && `${readyNew.length} ${readyNew.length === 1 ? 'entra' : 'entram'} no mês (${mask(sum(readyNew))})`,
+                readySame > 0 && `${readySame} já ${readySame === 1 ? 'lançada' : 'lançadas'}`,
+              ].filter(Boolean).join(' · ')}
+            </span>
+          </button>
+        </div>
+      )}
     </ModalShell>
   );
 }
