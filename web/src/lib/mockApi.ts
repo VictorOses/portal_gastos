@@ -1,5 +1,6 @@
 import { format } from 'date-fns';
-import { AppState, Category, CategoriaGasto, CreditCard, HistoryPoint, Insights, MonthView, SearchResult, Session, Tag, Transaction, TransactionDraft, TransactionItem } from '../types';
+import { AppState, Category, CategoriaGasto, CreditCard, HistoryPoint, Insights, InvitePreview, MonthView, ReceivedShared, SearchResult, Session, Sharing, Tag, Transaction, TransactionDraft, TransactionItem } from '../types';
+import { plain } from './question';
 import { readQuestion } from './questionReader';
 import { createMatcher, filterResult } from './search';
 import { valueOnCard } from './finance';
@@ -46,7 +47,10 @@ interface MockUserData {
   /** Ausente em dados salvos antes das tags */
   tags?: Tag[];
 }
-interface MockDb { users: MockUser[]; data: Record<string, MockUserData> }
+/** De quem lança para quem vê. since e until: primeiro mês que vale e primeiro que deixa de valer */
+interface MockLink { ownerId: string; guestId: string; since: string; until?: string }
+interface MockInvite { code: string; ownerId: string; expiresAt: string }
+interface MockDb { users: MockUser[]; data: Record<string, MockUserData>; links: MockLink[]; invites: MockInvite[] }
 
 interface ResolvedMonth {
   monthKey: string;
@@ -60,6 +64,8 @@ interface ResolvedMonth {
   /** Categorias escondidas neste mês: os lançamentos ficam na lista, mas não contam */
   hidden: Category[];
   note?: string;
+  received?: ReceivedShared;
+  sharedWith?: string;
 }
 
 // ---------- Datas ----------
@@ -94,9 +100,10 @@ const newId = () => crypto.randomUUID();
 function loadDb(): MockDb {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw) as MockDb;
+    // Dados salvos antes de "Dividir gastos" não têm links nem invites
+    if (raw) return { links: [], invites: [], ...JSON.parse(raw) } as MockDb;
   } catch { /* dados corrompidos: recomeça com os dados de exemplo */ }
-  const db: MockDb = { users: [], data: {} };
+  const db: MockDb = { users: [], data: {}, links: [], invites: [] };
   seedDemo(db);
   saveDb(db);
   return db;
@@ -127,7 +134,7 @@ const ownIncome = (m: ResolvedMonth) => m.salary + totalOf(m, 'income');
 const sharedMine = (m: ResolvedMonth) => roundCents(totalOf(m, 'shared') * m.sharedPercent / 100);
 /** Tudo o que não é entrada, mas dos compartilhados só a sua parte (categorias escondidas não contam) */
 const expenses = (m: ResolvedMonth) =>
-  sum(m.transactions, t => t.category !== 'income' && t.category !== 'shared' && counts(m, t.category)) + sharedMine(m);
+  sum(m.transactions, t => t.category !== 'income' && t.category !== 'shared' && counts(m, t.category)) + sharedMine(m) + (m.received?.mine ?? 0);
 
 /** Só a reserva (ou o saldo do próprio mês, se for menor) fica para o mês seguinte */
 const carryToNext = (m: ResolvedMonth) => Math.min(ownIncome(m) - expenses(m), m.targetReserve);
@@ -166,7 +173,39 @@ function deriveTransactions(monthKey: string, prev: ResolvedMonth | null): Trans
   ];
 }
 
-function createResolver(months: Record<string, MockMonth>, hiddenCategories: MockUserData['hiddenCategories'] = {}) {
+// ---------- Dividir gastos (espelho do Compartilhamentos.cs) ----------
+
+/** O que o usuário recebe e para quem mostra em cada mês */
+type SharingIn = (monthKey: string) => { received?: ReceivedShared; sharedWith?: string };
+/** Do usuário que está usando a API agora (definido em withUser) */
+let currentSharing: SharingIn | undefined;
+
+const activeLink = (db: MockDb, monthKey: string, test: (l: MockLink) => boolean) =>
+  db.links.find(l => test(l) && monthKey >= l.since && (!l.until || monthKey < l.until));
+const firstName = (db: MockDb, id: string) => db.users.find(u => u.id === id)!.name.split(' ')[0];
+
+/** Lê os meses de quem lança, sem nada do que essa pessoa recebe de outros, e tira o que é só dela (cartão, tag, local) */
+function readReceived(db: MockDb, ownerId: string, monthKey: string): ReceivedShared {
+  const m = createResolver(db.data[ownerId].months, {}, undefined)(monthKey);
+  const transactions = m.transactions.filter(t => t.category === 'shared')
+    .map(({ id, category, description, value, date, currentInstallment, totalInstallments, recurring, items }): Transaction => ({
+      id, category, description, value, date, currentInstallment, totalInstallments, recurring,
+      items: items?.map(i => ({ id: i.id, description: i.description, value: i.value, date: i.date })),
+    }))
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const total = roundCents(sum(transactions, () => true));
+  // O que sobra da parte de quem lança: as duas sempre somam o total
+  return { name: firstName(db, ownerId), percent: roundCents(100 - m.sharedPercent), total, mine: roundCents(total - roundCents(total * m.sharedPercent / 100)), transactions };
+}
+
+const sharingFor = (db: MockDb, userId: string): SharingIn => monthKey => {
+  const seeing = activeLink(db, monthKey, l => l.guestId === userId);
+  const showing = activeLink(db, monthKey, l => l.ownerId === userId);
+  return { received: seeing && readReceived(db, seeing.ownerId, monthKey), sharedWith: showing && firstName(db, showing.guestId) };
+};
+
+/** Sem "sharing", só o que é do próprio usuário (backup, cópias para os meses seguintes) */
+function createResolver(months: Record<string, MockMonth>, hiddenCategories: MockUserData['hiddenCategories'] = {}, sharing?: SharingIn) {
   const earliest = Object.keys(months).sort()[0];
   const cache = new Map<string, ResolvedMonth>();
 
@@ -192,6 +231,7 @@ function createResolver(months: Record<string, MockMonth>, hiddenCategories: Moc
         transactions: saved.transactions,
         hidden,
         note: saved.note,
+        ...sharing?.(monthKey),
       };
     }
     return {
@@ -204,6 +244,7 @@ function createResolver(months: Record<string, MockMonth>, hiddenCategories: Moc
       carryOverBalanceInformed: false,
       transactions: deriveTransactions(monthKey, prev),
       hidden,
+      ...sharing?.(monthKey),
       // A anotação é específica de cada mês, não é copiada do anterior
     };
   };
@@ -247,6 +288,8 @@ function toMonthView(m: ResolvedMonth, cards: MockCard[]): MonthView {
     carryOverBalance: m.carryOverBalance,
     carryOverBalanceInformed: m.carryOverBalanceInformed,
     note: m.note,
+    sharedWith: m.sharedWith,
+    received: m.received,
     totals: {
       income,
       fixed: totalOf(m, 'fixed'),
@@ -331,10 +374,10 @@ const round1 = (value: number) => Math.round(value * 10) / 10;
 
 /** Valor de uma categoria que entra no total de gastos do usuário (compartilhado só a parte dele) */
 const categoriaGastoValor = (m: ResolvedMonth, categoria: CategoriaGasto) =>
-  categoria === 'shared' ? sharedMine(m) : totalOf(m, categoria);
+  categoria === 'shared' ? sharedMine(m) + (m.received?.mine ?? 0) : totalOf(m, categoria);
 
 function calculateInsights(data: MockUserData, monthKey: string): Insights {
-  const resolve = createResolver(data.months, data.hiddenCategories);
+  const resolve = createResolver(data.months, data.hiddenCategories, currentSharing);
   const atual = resolve(monthKey);
 
   // Só entram na média meses dentro do histórico real (nada antes do primeiro mês salvo)
@@ -369,6 +412,8 @@ function calculateInsights(data: MockUserData, monthKey: string): Insights {
     const linhas = t.items?.length ? t.items.map(i => ({ tagId: i.tagId ?? t.tagId, value: i.value })) : [{ tagId: t.tagId, value: t.value }];
     for (const l of linhas) porTag.set(l.tagId, (porTag.get(l.tagId) ?? 0) + roundCents(l.value * fator));
   }
+  // As tags são de quem lançou: o que vem de outra conta entra sem tag
+  if (atual.received && atual.received.mine > 0) porTag.set(undefined, (porTag.get(undefined) ?? 0) + atual.received.mine);
   const totalTags = [...porTag.values()].reduce((a, b) => a + b, 0);
   const gastosPorTag: Insights['gastosPorTag'] = totalTags <= 0 ? [] : [...porTag.entries()]
     .map(([tagId, valor]) => ({
@@ -381,6 +426,7 @@ function calculateInsights(data: MockUserData, monthKey: string): Insights {
 
   const maioresGastos: Insights['maioresGastos'] = atual.transactions
     .filter(t => t.category !== 'income' && counts(atual, t.category))
+    .concat(atual.received?.transactions ?? [])
     .sort((a, b) => b.value - a.value)
     .slice(0, 5)
     .map(t => ({ descricao: t.description, categoria: t.category as CategoriaGasto, valor: t.value, data: t.date }));
@@ -394,7 +440,8 @@ function calculateInsights(data: MockUserData, monthKey: string): Insights {
     const meuValor = (t: Transaction) => (t.category === 'shared' ? roundCents(t.value * atual.sharedPercent / 100) : t.value);
     const gastosAteAgora = atual.transactions
       .filter(t => t.category !== 'income' && counts(atual, t.category) && t.date <= hojeStr)
-      .reduce((acc, t) => acc + meuValor(t), 0);
+      .reduce((acc, t) => acc + meuValor(t), 0)
+      + (atual.received?.transactions ?? []).filter(t => t.date <= hojeStr).reduce((acc, t) => acc + roundCents(t.value * atual.received!.percent / 100), 0);
     const gastosPorDia = gastosAteAgora / diasPassados;
     const gastosProjetados = roundCents(gastosPorDia * diasNoMes);
     const saldoProjetado = ownIncome(atual) + atual.carryOverBalance - gastosProjetados;
@@ -409,7 +456,7 @@ function calculateInsights(data: MockUserData, monthKey: string): Insights {
       credit: totalOf(m, 'credit'),
       pix: totalOf(m, 'pix'),
       extra: totalOf(m, 'extra'),
-      shared: sharedMine(m),
+      shared: categoriaGastoValor(m, 'shared'),
     };
   });
 
@@ -505,20 +552,24 @@ function findExpenses(data: MockUserData, term: string, from: string, to: string
     if (keys.length > 24) throw new ApiError(400, 'Busque em no máximo 24 meses de uma vez.');
   }
   const match = createMatcher(text, new Map((data.tags ?? []).map(t => [t.id, t.name])));
-  const resolve = createResolver(data.months, data.hiddenCategories);
+  const resolve = createResolver(data.months, data.hiddenCategories, currentSharing);
   const hits: SearchResult['hits'] = [];
   const byMonth = keys.map(monthKey => {
     const view = toMonthView(resolve(monthKey), data.cards);
     let total = 0;
-    for (const t of view.transactions) {
-      if (t.category === 'income' || view.hiddenCategories.includes(t.category)) continue;
-      const found = match(t, view.sharedPercent);
+    const own = view.transactions.filter(t => t.category !== 'income' && !view.hiddenCategories.includes(t.category));
+    const candidates = [
+      ...own.map(t => ({ t, percent: view.sharedPercent, from: undefined })),
+      ...(view.received?.transactions ?? []).map(t => ({ t, percent: view.received!.percent, from: view.received!.name })),
+    ];
+    for (const { t, percent, from } of candidates) {
+      const found = match(t, percent);
       if (!found) continue;
-      const mine = (full: number) => (t.category === 'shared' ? Math.round(full * view.sharedPercent) / 100 : full);
+      const mine = (full: number) => (t.category === 'shared' ? Math.round(full * percent) / 100 : full);
       const value = mine(found.value);
       const byCard = found.byCard.map(c => ({ ...c, value: mine(c.value) }));
       total += value;
-      hits.push({ id: t.id, monthKey, date: t.date, description: t.description, category: t.category, value, byCard, tagId: t.tagId, items: found.items });
+      hits.push({ id: t.id, monthKey, date: t.date, description: t.description, category: t.category as CategoriaGasto, value, byCard, tagId: t.tagId, items: found.items, from });
     }
     return { monthKey, total };
   });
@@ -746,13 +797,37 @@ export function createMockApi(getToken: () => string | null, onUnauthorized: () 
       onUnauthorized();
       throw new ApiError(401, 'Sessão inválida. Entre novamente.');
     }
+    currentSharing = sharingFor(db, userId!);
     const result = action(data, db);
     saveDb(db);
     return result;
   };
 
   const viewMonth = (data: MockUserData, monthKey: string) =>
-    toMonthView(createResolver(data.months, data.hiddenCategories)(monthKey), data.cards);
+    toMonthView(createResolver(data.months, data.hiddenCategories, currentSharing)(monthKey), data.cards);
+
+  const thisMonth = () => format(new Date(), 'yyyy-MM');
+  const me = () => getToken()!.replace(/^mock-/, '');
+  const sharingOf = (db: MockDb): Sharing => {
+    const showing = db.links.find(l => l.ownerId === me() && !l.until);
+    const seeing = db.links.find(l => l.guestId === me() && !l.until);
+    const invite = db.invites.find(i => i.ownerId === me() && i.expiresAt > new Date().toISOString());
+    return {
+      invite: invite && { code: invite.code, expiresAt: invite.expiresAt },
+      showingTo: showing && { name: firstName(db, showing.guestId), since: showing.since },
+      seeing: seeing && { name: firstName(db, seeing.ownerId), since: seeing.since },
+    };
+  };
+  const findInvite = (db: MockDb, code: string) => {
+    const clean = code.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const invite = db.invites.find(i => i.code === clean && i.expiresAt > new Date().toISOString());
+    if (!invite) throw new ApiError(400, 'Código não encontrado. Confira as letras ou peça um novo.');
+    if (invite.ownerId === me()) throw new ApiError(400, 'Este código é seu. Quem digita é a outra pessoa.');
+    if (db.links.some(l => l.guestId === me() && !l.until)) {
+      throw new ApiError(400, 'Você já vê os compartilhados de outra pessoa. Pare de ver antes de usar outro código.');
+    }
+    return invite;
+  };
 
   /** Mês não salvo é gravado na primeira alteração, com os mesmos IDs derivados */
   const materialize = (data: MockUserData, monthKey: string): MockMonth => {
@@ -990,6 +1065,43 @@ export function createMockApi(getToken: () => string | null, onUnauthorized: () 
       return { ...tag };
     }),
 
+    getSharing: () => withUser((_, db) => sharingOf(db)),
+    createInvite: () => withUser((_, db) => {
+      if (db.links.some(l => l.ownerId === me() && !l.until)) throw new ApiError(400, 'Pare de mostrar para a pessoa atual antes de gerar outro código.');
+      // Sem 0/O, 1/I/L: ninguém erra ao copiar de outro celular
+      const letters = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+      const code = Array.from(crypto.getRandomValues(new Uint8Array(8)), n => letters[n % letters.length]).join('');
+      db.invites = [...db.invites.filter(i => i.ownerId !== me()), { code, ownerId: me(), expiresAt: new Date(Date.now() + 24 * 3600 * 1000).toISOString() }];
+      return sharingOf(db);
+    }),
+    cancelInvite: () => withUser((_, db) => {
+      db.invites = db.invites.filter(i => i.ownerId !== me());
+      return sharingOf(db);
+    }),
+    previewInvite: code => withUser((data, db): InvitePreview => {
+      const invite = findInvite(db, code);
+      const monthKey = thisMonth();
+      const { name, percent, total, mine, transactions } = readReceived(db, invite.ownerId, monthKey);
+      const names = new Set(transactions.map(t => plain(t.description)));
+      const similar = createResolver(data.months)(monthKey).transactions
+        .filter(t => t.category !== 'income' && names.has(plain(t.description)))
+        .map(t => ({ description: t.description, value: t.value }));
+      return { name, monthKey, percent, total, mine, similar };
+    }),
+    acceptInvite: code => withUser((_, db) => {
+      const invite = findInvite(db, code);
+      db.links.push({ ownerId: invite.ownerId, guestId: me(), since: thisMonth() });
+      db.invites = db.invites.filter(i => i !== invite);
+      return sharingOf(db);
+    }),
+    stopSharing: side => withUser((_, db) => {
+      const link = db.links.find(l => (side === 'showing' ? l.ownerId : l.guestId) === me() && !l.until);
+      if (link) link.until = thisMonth();
+      // Começou e terminou no mesmo mês: não valeu em mês nenhum
+      db.links = db.links.filter(l => l.until !== l.since);
+      return sharingOf(db);
+    }),
+
     getMonth: monthKey => withUser(data => viewMonth(data, monthKey)),
 
     updateMonth: (monthKey, changes) => withUser(data => {
@@ -1067,7 +1179,7 @@ export function createMockApi(getToken: () => string | null, onUnauthorized: () 
     getInsights: (monthKey) => withUser(data => calculateInsights(data, monthKey)),
 
     getHistory: (untilMonthKey, count = 6) => withUser(data => {
-      const resolve = createResolver(data.months, data.hiddenCategories);
+      const resolve = createResolver(data.months, data.hiddenCategories, currentSharing);
       const points: HistoryPoint[] = Array.from({ length: count }, (_, i) => {
         const m = resolve(shiftMonthKey(untilMonthKey, i - count + 1));
         const view = toMonthView(m, data.cards);

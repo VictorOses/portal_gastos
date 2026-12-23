@@ -3,11 +3,11 @@ import { AnimatePresence, motion } from 'motion/react';
 import { addDays, format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { ChevronDown, Layers, Repeat, Tag as TagIcon } from 'lucide-react';
-import { useSavedHighlight } from '../hooks/useSavedHighlight';
+import { flashRow, useSavedHighlight } from '../hooks/useSavedHighlight';
 import { CATEGORIES } from '../lib/categories';
 import { DayEntry, dayEntries, DayGroup, groupByDay } from '../lib/dayEntries';
 import { cn, formatCurrency } from '../lib/utils';
-import { Category, CreditCard, Tag, Transaction, TransactionDraft } from '../types';
+import { Category, CreditCard, ReceivedShared, Tag, Transaction, TransactionDraft } from '../types';
 import { CardThumb } from './CardThumb';
 import { TransactionModal, TransactionTarget } from './TransactionModal';
 
@@ -18,6 +18,8 @@ interface DayListProps {
   tags: Tag[];
   categories: Category[];
   sharedPercent: number;
+  /** Compartilhados de quem divide com você: aparecem no dia, sem editar */
+  received?: ReceivedShared;
   /** Só o que está neste cartão, pelo valor cheio */
   cardId?: string;
   onCreateTag: (name: string) => Promise<Tag | null>;
@@ -42,31 +44,37 @@ const dayLabel = (date: string) => {
 
 /** Tudo do mês numa lista só, separado por dia, do mais recente para o mais antigo */
 export function DayList({
-  transactions, monthKey, cards, tags, categories, sharedPercent, cardId, onCreateTag, onUpdate, onAdd, onRemove, onRemovePlace, saved, editRequestId, onEditRequestHandled,
+  transactions, monthKey, cards, tags, categories, sharedPercent, received, cardId, onCreateTag, onUpdate, onAdd, onRemove, onRemovePlace, saved, editRequestId, onEditRequestHandled,
 }: DayListProps) {
   const [target, setTarget] = useState<TransactionTarget | null>(null);
   const [showUpcoming, setShowUpcoming] = useState(false);
   const ref = useSavedHighlight<HTMLElement>(saved, transactions);
 
   useEffect(() => {
-    if (!editRequestId || !transactions.some(t => t.id === editRequestId)) return;
-    setTarget({ id: editRequestId, mode: 'view' });
+    if (!editRequestId) return;
+    if (transactions.some(t => t.id === editRequestId)) setTarget({ id: editRequestId, mode: 'view' });
+    // De outra pessoa não há o que abrir: só mostra onde está
+    else if (received?.transactions.some(t => t.id === editRequestId)) flashRow(ref, editRequestId);
+    else return;
     onEditRequestHandled?.();
-  }, [editRequestId, transactions, onEditRequestHandled]);
+  }, [editRequestId, transactions, received, onEditRequestHandled]);
 
   const { past, upcoming } = useMemo(() => {
-    const days = groupByDay(dayEntries(transactions.filter(t => categories.includes(t.category)), sharedPercent, cardId));
+    const own = dayEntries(transactions.filter(t => categories.includes(t.category)), sharedPercent, cardId);
+    const theirs = received ? dayEntries(received.transactions, received.percent).map(e => ({ ...e, key: `r:${e.key}`, from: received.name })) : [];
+    const days = groupByDay([...own, ...theirs]);
     // No mês de hoje, o que ainda vai acontecer fica recolhido: a lista começa pelo que acabou de acontecer
     const today = format(new Date(), 'yyyy-MM-dd');
     const isAhead = (d: DayGroup) => !cardId && today.startsWith(monthKey) && d.date > today;
     return { past: days.filter(d => !isAhead(d)), upcoming: days.filter(isAhead) };
-  }, [transactions, categories, sharedPercent, cardId, monthKey]);
+  }, [transactions, categories, sharedPercent, received, cardId, monthKey]);
   const upcomingCount = upcoming.reduce((n, d) => n + d.entries.length, 0);
 
   const renderEntry = (e: DayEntry) => {
     const { icon: Icon, tileClass, label } = CATEGORIES[e.category];
     const tag = tags.find(t => t.id === e.tagId)?.name;
     const card = cards.find(c => c.id === e.cardId);
+    const Row = e.from ? 'div' : 'button';
     return (
       <motion.div
         key={e.key}
@@ -77,10 +85,10 @@ export function DayList({
         transition={{ duration: 0.24 }}
         className="overflow-hidden rounded-xl hover:bg-raised transition-colors"
       >
-        <button
-          type="button"
-          onClick={() => setTarget(e.itemId ? { id: e.transactionId, mode: 'edit', itemId: e.itemId } : { id: e.transactionId, mode: 'view' })}
-          aria-label={`${e.itemId ? 'Editar item' : 'Ver'} ${e.description}, ${formatCurrency(e.value)}, ${label}`}
+        <Row
+          type={e.from ? undefined : 'button'}
+          onClick={e.from ? undefined : () => setTarget(e.itemId ? { id: e.transactionId, mode: 'edit', itemId: e.itemId } : { id: e.transactionId, mode: 'view' })}
+          aria-label={e.from ? undefined : `${e.itemId ? 'Editar item' : 'Ver'} ${e.description}, ${formatCurrency(e.value)}, ${label}`}
           className="w-full min-h-[56px] p-2 flex items-center gap-3 text-left rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/70"
         >
           <span className={cn("w-9 h-9 rounded-xl flex items-center justify-center shrink-0", tileClass)} title={label} aria-hidden="true">
@@ -92,6 +100,7 @@ export function DayList({
               {e.installment && <span className="text-xs text-muted shrink-0">{e.installment}</span>}
             </span>
             <span className="flex items-center gap-2 text-xs text-muted whitespace-nowrap overflow-hidden empty:hidden">
+              {e.from && <span className="shrink-0">de {e.from}</span>}
               {e.recurring && <span title="Repete todo mês" className="shrink-0"><Repeat className="w-3 h-3" aria-hidden="true" /><span className="sr-only">repete todo mês</span></span>}
               {e.group && <span className="inline-flex items-center gap-1 shrink-0"><Layers className="w-3 h-3" aria-hidden="true" />{e.group}</span>}
               {tag && <span className="inline-flex items-center gap-1 min-w-0"><TagIcon className="w-3 h-3 shrink-0" aria-hidden="true" /><span className="sr-only">Tag: </span><span className="truncate">{tag}</span></span>}
@@ -108,7 +117,7 @@ export function DayList({
             {e.category === 'income' && '+ '}{formatCurrency(e.mine)}
             {e.mine !== e.value && <span className="block text-xs font-normal text-muted">total {formatCurrency(e.value)}</span>}
           </span>
-        </button>
+        </Row>
       </motion.div>
     );
   };

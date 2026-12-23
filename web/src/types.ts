@@ -85,8 +85,41 @@ export interface MonthView {
   cardUsage: Record<string, number>;
   /** Categorias escondidas neste mês: os lançamentos vêm na lista, mas não contam nos totais */
   hiddenCategories: Category[];
+  /** Quem vê os seus compartilhados neste mês */
+  sharedWith?: string;
+  /** Compartilhados de quem divide com você: só leitura, e a sua parte já está em totals.expenses */
+  received?: ReceivedShared;
   /** Anotação livre do mês (lembrete); não entra em nenhum cálculo. undefined = sem anotação */
   note?: string;
+}
+
+export interface ReceivedShared {
+  /** Primeiro nome de quem lança */
+  name: string;
+  /** A sua parte (0–100%): o que sobra da parte de quem lança */
+  percent: number;
+  total: number;
+  mine: number;
+  transactions: Transaction[];
+}
+
+export interface Sharing {
+  /** Código gerado e ainda não usado */
+  invite?: { code: string; expiresAt: string };
+  /** Quem vê os seus compartilhados */
+  showingTo?: { name: string; since: string };
+  /** De quem você vê os compartilhados */
+  seeing?: { name: string; since: string };
+}
+
+export interface InvitePreview {
+  name: string;
+  monthKey: string;
+  percent: number;
+  total: number;
+  mine: number;
+  /** Gastos seus com o mesmo nome de algum compartilhado: podem contar em dobro */
+  similar: { description: string; value: number }[];
 }
 
 /** Campos do mês que podem ser alterados (os ausentes ficam como estão) */
@@ -129,6 +162,8 @@ export interface SearchHit {
   tagId?: string;
   /** Itens do grupo que bateram com a busca (vazio = bateu pela descrição ou pela tag) */
   items: string[];
+  /** Quem lançou, quando é um compartilhado de quem divide com você (só leitura) */
+  from?: string;
 }
 
 export interface SearchResult {

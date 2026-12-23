@@ -195,6 +195,52 @@ namespace ApiPortalGastos.Infra.Data.Migrations
                     b.ToTable("chaves_de_captura", (string)null);
                 });
 
+            modelBuilder.Entity("ApiPortalGastos.Domain.Entidades.Compartilhamento", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Codigo")
+                        .IsConcurrencyToken()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<DateTime?>("CodigoExpiraEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ConvidadoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("DonoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Fim")
+                        .HasColumnType("char(7)");
+
+                    b.Property<string>("Inicio")
+                        .HasColumnType("char(7)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Codigo")
+                        .IsUnique();
+
+                    b.HasIndex("ConvidadoId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_compartilhamentos_ConvidadoId_aberto")
+                        .HasFilter("\"Fim\" IS NULL");
+
+                    b.HasIndex("DonoId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_compartilhamentos_DonoId_aberto")
+                        .HasFilter("\"Fim\" IS NULL");
+
+                    b.ToTable("compartilhamentos", (string)null);
+                });
+
             modelBuilder.Entity("ApiPortalGastos.Domain.Entidades.CompraDetectada", b =>
                 {
                     b.Property<Guid>("Id")
@@ -529,6 +575,20 @@ namespace ApiPortalGastos.Infra.Data.Migrations
                     b.HasOne("ApiPortalGastos.Domain.Entidades.Usuario", null)
                         .WithMany()
                         .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ApiPortalGastos.Domain.Entidades.Compartilhamento", b =>
+                {
+                    b.HasOne("ApiPortalGastos.Domain.Entidades.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("ConvidadoId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("ApiPortalGastos.Domain.Entidades.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("DonoId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

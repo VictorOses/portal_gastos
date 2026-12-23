@@ -16,6 +16,7 @@ public interface IAppDbContext
     DbSet<ChaveDeCaptura> ChavesDeCaptura { get; }
     DbSet<ChaveDeAcesso> ChavesDeAcesso { get; }
     DbSet<InscricaoPush> InscricoesPush { get; }
+    DbSet<Compartilhamento> Compartilhamentos { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

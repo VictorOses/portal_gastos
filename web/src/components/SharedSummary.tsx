@@ -9,6 +9,8 @@ interface SharedSummaryProps {
   mine: number;
   /** Sua parte em % (0–100) */
   percent: number;
+  /** Quem vê estes gastos no próprio app; ausente = ninguém */
+  otherName?: string;
   /** Resolve true quando salvou */
   onChangePercent: (percent: number) => Promise<boolean>;
 }
@@ -18,7 +20,7 @@ const formatPercent = (value: number) => `${value.toLocaleString('pt-BR', { maxi
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
 /** Divisão dos gastos compartilhados, em uma linha. A barra só aparece ao tocar em Alterar, e nada muda antes de salvar. */
-export function SharedSummary({ total, mine, percent, onChangePercent }: SharedSummaryProps) {
+export function SharedSummary({ total, mine, percent, otherName, onChangePercent }: SharedSummaryProps) {
   const id = useId();
   /** null = fechado; senão, o % que está sendo escolhido */
   const [draft, setDraft] = useState<string | null>(null);
@@ -55,7 +57,7 @@ export function SharedSummary({ total, mine, percent, onChangePercent }: SharedS
     <div className="px-4 py-2.5 border-b border-line">
       <div className="flex items-center gap-5">
         {renderPart('Você', shownPercent, shownMine, true)}
-        {renderPart('Outra pessoa', round2(100 - shownPercent), round2(total - shownMine), false)}
+        {renderPart(otherName ?? 'Outra pessoa', round2(100 - shownPercent), round2(total - shownMine), false)}
         {!isEditing && (
           <button
             type="button"
@@ -99,6 +101,7 @@ export function SharedSummary({ total, mine, percent, onChangePercent }: SharedS
             <span className="-ml-2 text-sm text-muted" aria-hidden="true">%</span>
           </div>
           {!isValid && <p id={`${id}-erro`} role="alert" className="text-xs text-bad">Use um valor entre 0 e 100.</p>}
+          {otherName && <p className="text-xs text-muted">A parte de {otherName} muda junto, no app de {otherName}.</p>}
           <div className="flex gap-2">
             <button
               type="button"

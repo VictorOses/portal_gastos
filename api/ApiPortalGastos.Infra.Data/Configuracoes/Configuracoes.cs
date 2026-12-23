@@ -184,6 +184,26 @@ public class InscricaoPushConfiguracao : IEntityTypeConfiguration<InscricaoPush>
     }
 }
 
+public class CompartilhamentoConfiguracao : IEntityTypeConfiguration<Compartilhamento>
+{
+    public void Configure(EntityTypeBuilder<Compartilhamento> builder)
+    {
+        builder.ToTable("compartilhamentos");
+        builder.HasKey(c => c.Id);
+        builder.Property(c => c.Id).ValueGeneratedNever();
+        // Duas pessoas aceitando o mesmo código ao mesmo tempo: só a primeira grava
+        builder.Property(c => c.Codigo).HasMaxLength(Compartilhamento.CodigoTamanho).IsConcurrencyToken();
+        builder.Property(c => c.Inicio).HasColumnType("char(7)");
+        builder.Property(c => c.Fim).HasColumnType("char(7)");
+        builder.HasOne<Usuario>().WithMany().HasForeignKey(c => c.DonoId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<Usuario>().WithMany().HasForeignKey(c => c.ConvidadoId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(c => c.Codigo).IsUnique();
+        // Uma pessoa por vez em cada direção; as encerradas ficam para os meses anteriores
+        builder.HasIndex(c => c.DonoId).IsUnique().HasFilter("\"Fim\" IS NULL").HasDatabaseName("IX_compartilhamentos_DonoId_aberto");
+        builder.HasIndex(c => c.ConvidadoId).IsUnique().HasFilter("\"Fim\" IS NULL").HasDatabaseName("IX_compartilhamentos_ConvidadoId_aberto");
+    }
+}
+
 public class CategoriaOcultaConfiguracao : IEntityTypeConfiguration<CategoriaOculta>
 {
     public void Configure(EntityTypeBuilder<CategoriaOculta> builder)

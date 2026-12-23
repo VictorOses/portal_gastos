@@ -17,6 +17,8 @@ export interface DayEntry {
   tagId?: string;
   installment?: string;
   recurring?: boolean;
+  /** Quem lançou, quando não foi você */
+  from?: string;
 }
 
 export interface DayGroup {

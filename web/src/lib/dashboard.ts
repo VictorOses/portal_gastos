@@ -140,7 +140,7 @@ export interface SavedMonth { monthKey: string; value: number; band: Band; estim
 export function savedByMonth(months: MonthView[], closing: Closing): SavedMonth[] {
   const last = months[months.length - 1];
   return months
-    .filter(m => m.salary > 0 || m.transactions.length > 0)
+    .filter(m => m.salary > 0 || m.transactions.length > 0 || !!m.received?.transactions.length)
     .map(m => {
       const isShown = m.monthKey === last.monthKey && closing.time !== 'past';
       const value = isShown ? Math.max(0, closing.estimate) : availableOf(m);

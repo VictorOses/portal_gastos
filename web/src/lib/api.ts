@@ -1,4 +1,4 @@
-import { AccessKey, AppState, CaptureKeyStatus, Category, CategoriaGasto, CreditCard, DetectedPurchase, DetectedStatus, Direcao, GastoPorTag, HistoryPoint, Insights, InvoiceAnalysis, InvoiceFile, InvoiceLink, InvoiceLinkInput, MaiorGasto, ManagedUser, MesCategoria, MonthChanges, MonthView, SearchResult, Session, Tag, Transaction, TransactionDraft, User } from '../types';
+import { AccessKey, AppState, CaptureKeyStatus, Category, CategoriaGasto, CreditCard, DetectedPurchase, DetectedStatus, Direcao, GastoPorTag, HistoryPoint, Insights, InvitePreview, InvoiceAnalysis, InvoiceFile, InvoiceLink, InvoiceLinkInput, MaiorGasto, ManagedUser, MesCategoria, MonthChanges, MonthView, SearchResult, Session, Sharing, Tag, Transaction, TransactionDraft, User } from '../types';
 import { ApiError, ImportResult } from './apiError';
 import { createMockApi } from './mockApi';
 import type { PasskeyOptions } from './passkey';
@@ -106,12 +106,31 @@ interface MesDto {
   usoCartoes: Record<string, number>;
   categoriasOcultas: string[];
   nota: string | null;
+  compartilhadoCom: string | null;
+  recebido: RecebidoDto | null;
+}
+interface RecebidoDto {
+  deQuem: string; meuPercentual: number; total: number; minhaParte: number;
+  lancamentos: {
+    id: string; descricao: string; valor: number; data: string; parcelaAtual: number | null; totalParcelas: number | null; recorrente: boolean;
+    itens: { id: string; descricao: string; valor: number; data: string }[];
+  }[];
+}
+interface PessoaCompartilhandoDto { nome: string; desde: string }
+interface CompartilhamentoDto {
+  convite: { codigo: string; expiraEm: string } | null;
+  mostrandoPara: PessoaCompartilhandoDto | null;
+  vendo: PessoaCompartilhandoDto | null;
+}
+interface PreviaDoCompartilhamentoDto {
+  nome: string; competencia: string; meuPercentual: number; total: number; minhaParte: number; parecidos: { descricao: string; valor: number }[];
 }
 interface HistoricoItemDto { competencia: string; entradas: number; gastos: number; saldoFinal: number }
 interface BuscaLancamentoDto {
   id: string; competencia: string; data: string; descricao: string; categoria: string; valor: number;
   cartaoId: string | null; tagId: string | null; itens: string[];
   porCartao: { cartaoId: string; valor: number; itens: string[] }[];
+  deQuem: string | null;
 }
 interface BuscaResultadoDto {
   termo: string; de: string; ate: string; total: number; quantidade: number;
@@ -162,6 +181,7 @@ const toSearchResult = (r: BuscaResultadoDto): SearchResult => ({
     category: CATEGORY_FROM_API[l.categoria] as CategoriaGasto,
     value: l.valor,
     byCard: l.porCartao.map(c => ({ cardId: c.cartaoId, value: c.valor, items: c.itens })),
+    from: l.deQuem ?? undefined,
     tagId: l.tagId ?? undefined,
     items: l.itens,
   })),
@@ -216,6 +236,31 @@ const toMonth = (m: MesDto): MonthView => ({
   cardUsage: m.usoCartoes,
   hiddenCategories: m.categoriasOcultas.map(c => CATEGORY_FROM_API[c]).filter(Boolean),
   note: m.nota ?? undefined,
+  sharedWith: m.compartilhadoCom ?? undefined,
+  received: m.recebido ? {
+    name: m.recebido.deQuem,
+    percent: m.recebido.meuPercentual,
+    total: m.recebido.total,
+    mine: m.recebido.minhaParte,
+    transactions: m.recebido.lancamentos.map((l): Transaction => ({
+      id: l.id,
+      category: 'shared',
+      description: l.descricao,
+      value: l.valor,
+      date: l.data,
+      currentInstallment: l.parcelaAtual ?? undefined,
+      totalInstallments: l.totalParcelas ?? undefined,
+      items: l.itens.length > 0 ? l.itens.map(i => ({ id: i.id, description: i.descricao, value: i.valor, date: i.data })) : undefined,
+      recurring: l.recorrente || undefined,
+    })),
+  } : undefined,
+});
+
+const toPerson = (p: PessoaCompartilhandoDto | null) => (p ? { name: p.nome, since: p.desde } : undefined);
+const toSharing = (c: CompartilhamentoDto): Sharing => ({
+  invite: c.convite ? { code: c.convite.codigo, expiresAt: c.convite.expiraEm } : undefined,
+  showingTo: toPerson(c.mostrandoPara),
+  seeing: toPerson(c.vendo),
 });
 
 const toMesCategoria = (m: MesCategoriaDto): MesCategoria => ({
@@ -622,6 +667,23 @@ const httpApi = {
       result: toSearchResult(resultado),
     };
   },
+
+  // Dividir gastos: uma pessoa por vez em cada direção
+  getSharing: async () => toSharing(await request<CompartilhamentoDto>('GET', '/compartilhamento')),
+  createInvite: async () => toSharing(await request<CompartilhamentoDto>('POST', '/compartilhamento/codigo')),
+  cancelInvite: async () => toSharing(await request<CompartilhamentoDto>('DELETE', '/compartilhamento/codigo')),
+  /** O que a pessoa vai passar a ver; não grava nada */
+  previewInvite: async (code: string): Promise<InvitePreview> => {
+    const p = await request<PreviaDoCompartilhamentoDto>('POST', '/compartilhamento/conferir', { codigo: code });
+    return {
+      name: p.nome, monthKey: p.competencia, percent: p.meuPercentual, total: p.total, mine: p.minhaParte,
+      similar: p.parecidos.map(s => ({ description: s.descricao, value: s.valor })),
+    };
+  },
+  acceptInvite: async (code: string) => toSharing(await request<CompartilhamentoDto>('POST', '/compartilhamento/aceitar', { codigo: code })),
+  /** showing = os meus deixam de aparecer para a pessoa; seeing = deixo de ver os dela */
+  stopSharing: async (side: 'showing' | 'seeing') =>
+    toSharing(await request<CompartilhamentoDto>('DELETE', side === 'showing' ? '/compartilhamento/mostrando' : '/compartilhamento/vendo')),
 
   /** Mesmo formato do backup .json do front */
   exportBackup: () => request<unknown>('GET', '/backup'),

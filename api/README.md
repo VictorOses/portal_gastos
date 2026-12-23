@@ -147,6 +147,11 @@ por IP, 429 ao estourar).
 | POST | `/api/compras-detectadas/{id}/incluida` · `/descartada` · `/pendente` | Só muda o status do aviso (incluir ou descartar apaga o local dele); o lançamento é criado pelo fluxo normal de novo lançamento |
 | PUT | `/api/compras-detectadas/{id}/local` | Define ou apaga (vazio) o local de um aviso pendente |
 | GET / POST / DELETE | `/api/chave-de-captura` | Situação da chave ativa (nunca o texto), gerar uma nova (revoga a anterior; o texto só vem nessa resposta) e revogar. Só o hash SHA-256 fica no banco |
+| GET | `/api/compartilhamento` | Dividir gastos: `{ convite, mostrandoPara, vendo }` (código em aberto, quem vê os meus compartilhados e de quem eu vejo) |
+| POST / DELETE | `/api/compartilhamento/codigo` | Gera (o anterior deixa de valer) / cancela o código. Uso único, 24 horas |
+| POST | `/api/compartilhamento/conferir` | `{ codigo }` → o que vai passar a aparecer, a parte do usuário e os gastos dele com o mesmo nome. Não grava. 10/min por usuário, junto com `aceitar` |
+| POST | `/api/compartilhamento/aceitar` | `{ codigo }`: passa a ver e a contar a sua parte a partir do mês atual |
+| DELETE | `/api/compartilhamento/mostrando` / `vendo` | Para de mostrar / de ver, a partir do mês atual. Os meses anteriores não mudam |
 | GET | `/api/backup` | Exporta tudo (mesmo formato do backup do front) |
 | POST | `/api/backup?substituir=false` | Importa um backup (409 se a conta já tiver dados e `substituir` for false) |
 | GET | `/api/push/chave-publica` | **Sem sessão.** Chave pública VAPID para o front assinar a inscrição (`{ chavePublica }`, `null` se o servidor não tiver push configurado) |
@@ -165,6 +170,8 @@ Ver `ApiPortalGastos.Application/Financas/ResolvedorDeMeses.cs`:
 - **Saldo anterior** é sempre recalculado = menor entre (salário + entradas − gastos do mês anterior) e a
   reserva desejada dele. Editar um mês passado atualiza os seguintes. O usuário pode **informar** esse valor
   manualmente (`saldoAnteriorInformado` no PATCH), substituindo o cálculo automático só para aquele mês.
+- **Dividir gastos:** o mês traz em `recebido` os compartilhados de quem divide com o usuário (sem cartão, tag e local); a parte dele já está em
+  `totais.gastos`. `compartilhadoCom` é quem vê os dele. Nada é copiado: só a ligação fica no banco.
 - **Gastos compartilhados** (categoria `Compartilhado`): no saldo entra só a parte do usuário
   (`percentualCompartilhado` do mês, padrão 60%, herdado pelos meses seguintes). No uso do cartão conta o valor cheio.
   Compartilhados marcados como `recorrente` são copiados para o mês seguinte (até serem desmarcados).

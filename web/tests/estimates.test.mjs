@@ -121,3 +121,34 @@ test('fechamento: mês que passou mostra o real; o atual, a estimativa', () => {
   const atual = closingOf(meses[3], estimates, HOJE);
   assert.deepEqual([atual.now, atual.remaining, atual.estimate, atual.basedOn], [5000, 600, 4400, 3]);
 });
+
+/** O que outra pessoa divide: a parte do usuário já vem somada nos gastos do mês, como na API */
+const recebendo = (month, transactions, percent = 40) => {
+  const list = transactions.map(({ day, ...t }) => ({ ...t, category: 'shared', date: `${month.monthKey}-${String(day).padStart(2, '0')}` }));
+  const total = list.reduce((acc, t) => acc + t.value, 0);
+  const mine = Math.round(total * percent) / 100;
+  const { income, expenses } = month.totals;
+  return { ...month, received: { name: 'Rafael', percent, total, mine, transactions: list }, totals: { income, expenses: expenses + mine, balance: income - expenses - mine } };
+};
+
+test('o que outra pessoa divide e se repete entra nos próximos meses, só a parte do usuário', () => {
+  const condominio = () => gasto('Condomínio', 1000, 10, { recurring: true });
+  const viagem = n => gasto('Viagem', 500, 12, { currentInstallment: n, totalInstallments: 2 });
+  const janeiro = recebendo(semSalario('2027-01'), [condominio(), viagem(2)]);
+  const estimates = estimateMonths([recebendo(mes('2026-12'), [condominio(), viagem(1)]), janeiro, recebendo(semSalario('2027-02'), [condominio()])], HOJE);
+  assert.equal(de(estimates, '2026-12').available, 4400);
+  assert.deepEqual([de(estimates, '2027-01').committed, de(estimates, '2027-01').installments], [600, 200]);
+  assert.equal(de(estimates, '2027-01').available, 4400);
+  assert.equal(de(estimates, '2027-02').available, 4600);
+});
+
+test('o avulso que outra pessoa divide conta no dia a dia; o que se repete, não', () => {
+  const meses = ['2026-09', '2026-10', '2026-11'].map(k => recebendo(mes(k), [gasto('Mercado', 500, 10), gasto('Condomínio', 1000, 5)]));
+  const estimates = estimateMonths([...meses, recebendo(mes('2026-12'), [gasto('Condomínio', 1000, 5, { recurring: true })])], HOJE);
+  assert.equal(estimates.everyday, 200);
+});
+
+test('esconder os próprios compartilhados não tira das contas o que outra pessoa divide', () => {
+  const dezembro = recebendo(mes('2026-12', [gasto('Meu', 100, 5, { category: 'shared', recurring: true })], { hidden: ['shared'] }), [gasto('Luz', 200, 8, { recurring: true })]);
+  assert.equal(de(estimateMonths([dezembro], HOJE), '2026-12').committed, 80);
+});

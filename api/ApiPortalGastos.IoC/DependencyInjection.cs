@@ -76,6 +76,7 @@ public static class DependencyInjection
         services.AddScoped<ChaveDeCapturaService>();
         services.AddScoped<UsuarioAdminService>();
         services.AddScoped<PushService>();
+        services.AddScoped<CompartilhamentoService>();
 
         return services;
     }

@@ -321,7 +321,7 @@ function Answer({ answer: { query, result }, cards, tags, hideValues, onAsk }: A
                     <span className="flex-1 min-w-0">
                       <span className="block text-sm font-semibold truncate">{h.description}</span>
                       <span className="block text-xs text-muted truncate">
-                        {[CATEGORIES[h.category].label, ...h.byCard.map(b => cards.find(c => c.id === b.cardId)?.name), tags.find(t => t.id === h.tagId)?.name, h.items.length > 0 && h.items.join(', ')].filter(Boolean).join(' · ')}
+                        {[CATEGORIES[h.category].label, h.from && `de ${h.from}`, ...h.byCard.map(b => cards.find(c => c.id === b.cardId)?.name), tags.find(t => t.id === h.tagId)?.name, h.items.length > 0 && h.items.join(', ')].filter(Boolean).join(' · ')}
                       </span>
                     </span>
                     <span className="text-sm font-bold tabular-nums shrink-0">{money(h.value)}</span>

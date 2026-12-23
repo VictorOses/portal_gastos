@@ -82,6 +82,8 @@ public sealed record LancamentoDto(
 /// <param name="CategoriasOcultas">Categorias escondidas neste mês (os lançamentos vêm na lista, mas não contam nos totais).</param>
 /// <param name="SaldoAnteriorInformado">true = o saldo anterior foi digitado pelo usuário, não calculado automaticamente.</param>
 /// <param name="Nota">Anotação livre do mês (lembrete); null = sem anotação. Não entra em nenhum cálculo.</param>
+/// <param name="CompartilhadoCom">Quem vê os compartilhados do usuário neste mês; null = ninguém.</param>
+/// <param name="Recebido">Compartilhados de quem divide com o usuário; a parte dele já está em Totais.Gastos. null = nenhum.</param>
 public sealed record MesDto(
     string Competencia,
     bool Salvo,
@@ -94,6 +96,8 @@ public sealed record MesDto(
     IReadOnlyList<LancamentoDto> Lancamentos,
     IReadOnlyDictionary<Guid, decimal> UsoCartoes,
     IReadOnlyList<CategoriaLancamento> CategoriasOcultas,
-    string? Nota);
+    string? Nota,
+    string? CompartilhadoCom = null,
+    RecebidoDto? Recebido = null);
 
 public sealed record HistoricoItemDto(string Competencia, decimal Entradas, decimal Gastos, decimal SaldoFinal);

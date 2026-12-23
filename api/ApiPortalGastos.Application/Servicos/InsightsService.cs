@@ -35,7 +35,7 @@ public class InsightsService(IAppDbContext db)
             .Where(m => m.UsuarioId == usuarioId)
             .ToListAsync(ct);
         var ocultas = await db.CategoriasOcultas.AsNoTracking().Where(c => c.UsuarioId == usuarioId).ToListAsync(ct);
-        var resolvedor = new ResolvedorDeMeses(meses, ocultas);
+        var resolvedor = new ResolvedorDeMeses(meses, ocultas, await Compartilhamentos.CarregarAsync(db, usuarioId, ct));
 
         var atual = resolvedor.Resolver(competencia);
 
@@ -68,9 +68,9 @@ public class InsightsService(IAppDbContext db)
         return new TendenciaDto(atual.Gastos, Math.Round(media, 2), percentual, direcao);
     }
 
-    /// <summary>Valor de uma categoria de gasto que entra no total do usuário (compartilhado só a parte dele).</summary>
+    /// <summary>Valor de uma categoria de gasto que entra no total do usuário (compartilhado só a parte dele, somando o que recebe de quem divide com ele).</summary>
     private static decimal ValorDaCategoria(MesResolvido mes, CategoriaLancamento categoria) =>
-        categoria == CategoriaLancamento.Compartilhado ? mes.MinhaParteCompartilhados : mes.TotalDe(categoria);
+        categoria == CategoriaLancamento.Compartilhado ? mes.MinhaParteCompartilhados + (mes.Recebido?.MinhaParte ?? 0m) : mes.TotalDe(categoria);
 
     private static List<CategoriaVariacaoDto> CalcularCategoriasVariacao(MesResolvido atual, IReadOnlyList<MesResolvido> anteriores)
     {
@@ -102,6 +102,8 @@ public class InsightsService(IAppDbContext db)
                     : [(TagId: l.TagId, Valor: Math.Round(l.Valor * fator, 2, MidpointRounding.AwayFromZero))];
             })
             .ToList();
+        // As tags são de quem lançou: o que vem de outra conta entra sem tag
+        if (atual.Recebido is { MinhaParte: > 0 } recebido) valores.Add((TagId: null, Valor: recebido.MinhaParte));
 
         var total = valores.Sum(v => v.Valor);
         if (total <= 0) return [];
@@ -124,6 +126,7 @@ public class InsightsService(IAppDbContext db)
     private static List<MaiorGastoDto> CalcularMaioresGastos(MesResolvido atual, int quantidade = 5) =>
         atual.Lancamentos
             .Where(l => l.EhGasto && atual.Contabiliza(l.Categoria))
+            .Concat(atual.Recebido?.Lancamentos ?? [])
             .OrderByDescending(l => l.Valor)
             .Take(quantidade)
             .Select(l => new MaiorGastoDto(l.Descricao, l.Categoria, l.Valor, l.Data))
@@ -144,7 +147,8 @@ public class InsightsService(IAppDbContext db)
 
         var gastosAteAgora = atual.Lancamentos
             .Where(l => l.EhGasto && atual.Contabiliza(l.Categoria) && l.Data <= hoje)
-            .Sum(MeuValor);
+            .Sum(MeuValor)
+            + (atual.Recebido is { } recebido ? recebido.Lancamentos.Where(l => l.Data <= hoje).Sum(l => recebido.ParteDe(l.Valor)) : 0m);
 
         var gastosPorDia = gastosAteAgora / diasPassados;
         var gastosProjetados = Math.Round(gastosPorDia * diasNoMes, 2);
@@ -162,6 +166,6 @@ public class InsightsService(IAppDbContext db)
                 m.TotalDe(CategoriaLancamento.CartaoCredito),
                 m.TotalDe(CategoriaLancamento.Pix),
                 m.TotalDe(CategoriaLancamento.GastoExtra),
-                m.MinhaParteCompartilhados))
+                ValorDaCategoria(m, CategoriaLancamento.Compartilhado)))
             .ToList();
 }

@@ -504,3 +504,55 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261223204422_Compartilhamentos') THEN
+    CREATE TABLE compartilhamentos (
+        "Id" uuid NOT NULL,
+        "DonoId" uuid NOT NULL,
+        "ConvidadoId" uuid,
+        "Codigo" character varying(8),
+        "CodigoExpiraEm" timestamp with time zone,
+        "Inicio" char(7),
+        "Fim" char(7),
+        "CriadoEm" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_compartilhamentos" PRIMARY KEY ("Id"),
+        CONSTRAINT "FK_compartilhamentos_usuarios_ConvidadoId" FOREIGN KEY ("ConvidadoId") REFERENCES usuarios ("Id") ON DELETE CASCADE,
+        CONSTRAINT "FK_compartilhamentos_usuarios_DonoId" FOREIGN KEY ("DonoId") REFERENCES usuarios ("Id") ON DELETE CASCADE
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261223204422_Compartilhamentos') THEN
+    CREATE UNIQUE INDEX "IX_compartilhamentos_Codigo" ON compartilhamentos ("Codigo");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261223204422_Compartilhamentos') THEN
+    CREATE UNIQUE INDEX "IX_compartilhamentos_ConvidadoId_aberto" ON compartilhamentos ("ConvidadoId") WHERE "Fim" IS NULL;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261223204422_Compartilhamentos') THEN
+    CREATE UNIQUE INDEX "IX_compartilhamentos_DonoId_aberto" ON compartilhamentos ("DonoId") WHERE "Fim" IS NULL;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261223204422_Compartilhamentos') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261223204422_Compartilhamentos', '8.0.32');
+    END IF;
+END $EF$;
+COMMIT;
+

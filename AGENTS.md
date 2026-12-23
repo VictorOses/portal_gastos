@@ -130,7 +130,7 @@ web/src/
 - Classes concretas, sem interface, com primary constructor recebendo `IAppDbContext` (e, no `AuthService`,
   `IHasherDeSenha`/`IGeradorDeToken`). Registradas como **Scoped** em `IoC/DependencyInjection.cs → AddApplication`.
 - Métodos `async` com sufixo `Async` e `CancellationToken ct` como último parâmetro.
-- **Toda consulta filtra por `UsuarioId`**; buscar entidade de outro usuário resulta em `NaoEncontradoException`
+- **Toda consulta filtra por `UsuarioId`** (única exceção: `Financas/Compartilhamentos.cs`, ver "Dividir gastos" no item 6); buscar entidade de outro usuário resulta em `NaoEncontradoException`
   (padrão `ObterAsync(usuarioId, id, ct)` privado em `CartaoService`/`TagService`).
 - Leituras usam `AsNoTracking()`; escritas carregam com tracking e chamam `SaveChangesAsync` uma vez.
 - Operações de mês (`MesService`) **sempre devolvem o `MesDto` recalculado**; o front substitui o mês exibido.
@@ -236,7 +236,7 @@ Fonte principal: `api/ApiPortalGastos.Application/Financas/ResolvedorDeMeses.cs`
   - No PUT do lançamento: omitido = mantém; vazio = apaga. Itens de grupo não têm local.
 - **Backup:** importação só em conta vazia, salvo `substituir=true` (409 caso contrário); limite de 10 MB. Leva meses (com saldo
   anterior informado e anotação; lançamentos com o local), cartões (inclusive removidos), tags, categorias escondidas e nomes da conciliação; o que faltar
-  em arquivos antigos (tags, categorias escondidas, nomes) fica como está na conta. Não leva compras detectadas, a chave do atalho nem as chaves de acesso.
+  em arquivos antigos (tags, categorias escondidas, nomes) fica como está na conta. Não leva compras detectadas, a chave do atalho, as chaves de acesso nem a ligação de "Dividir gastos".
 - **Alterar senha:** `PATCH /api/auth/senha` (usuário logado, sobre si mesmo) — exige a senha atual correta,
   mínimo 8 caracteres na nova e nova ≠ atual. Rate limit `"auth"`. Não invalida o JWT já emitido (sem lista de
   revogação: a sessão corrente continua válida até expirar).
@@ -247,6 +247,14 @@ Fonte principal: `api/ApiPortalGastos.Application/Financas/ResolvedorDeMeses.cs`
     recusa tem a mesma mensagem.
   - As chaves valem só para `ChaveDeAcesso:Dominio`: **mudar o domínio invalida todas** (cada pessoa ativa de novo).
   - Redefinir a senha pela tela Usuários remove as chaves da conta; trocar a própria senha não.
+- **Dividir gastos** (`CompartilhamentoService`, `Financas/Compartilhamentos.cs`, tabela `compartilhamentos`): o convidado vê os `Compartilhado` do dono e a parte dele
+  (100% − percentual do dono) conta nos gastos dele. **Nada é copiado**: o banco guarda só a ligação (dono, convidado, início e fim).
+  - A parte recebida (`MesResolvido.Recebido`) entra em `Gastos`, saldo anterior, histórico, Insights, busca e "Pergunte ao app". Não entra em `Lancamentos`,
+    totais por categoria do mês, uso de cartão, conferência de fatura nem backup. Quem não divide com ninguém tem resultado idêntico.
+  - Só saem nome, data, valor, parcela, itens e se repete: **cartão, tag e local nunca**. O convidado só vê; o que o dono recebe de outra pessoa não passa adiante.
+  - Uma pessoa por vez em cada direção (podem ser os dois sentidos). Código de 8 caracteres, uso único, 24 h; inexistente, vencido e usado têm a mesma mensagem.
+  - Vale do mês em que aceita (horário de Brasília) até o mês em que um dos dois para; os meses anteriores continuam. Parar no mesmo mês apaga a ligação.
+  - Corrigir um mês antigo já dividido muda também o do convidado. Esconder a seção não esconde dele. Excluir uma das contas apaga a ligação.
 - **Administração de usuários** (`UsuarioAdminService`, `Controllers/UsuariosController.cs`): só quem é
   administrador acessa.
   - Administrador = campo `Administrador` do usuário **ou** e-mail presente em `Admin__Emails` (config, separado
@@ -304,7 +312,8 @@ serviços, `web/src/lib/mockApi.ts` (item 8), `web/src/lib/categories.ts`, teste
   `Authorization: Bearer` também é aceito (Swagger/scripts). Cookie: dev `Lax` sem `Secure`; demais ambientes
   `SameSite=None; Secure`.
 - Rate limiting: `"auth"` (10 req/min por IP, aplicado no `AuthController` inteiro, inclui `/eu`) e
-  `"captura"` (60 req/min por IP, só em `POST /api/capturas` — ver item 6) e `"perguntas"` (10 req/min por usuário).
+  `"captura"` (60 req/min por IP, só em `POST /api/capturas` — ver item 6), `"perguntas"` (10 req/min por usuário) e
+  `"compartilhamento"` (10 req/min por usuário, em conferir e aceitar código).
 - Autorização é majoritariamente "autenticado", com isolamento de dados por `UsuarioId` nos serviços. **Exceção:**
   desde a administração de usuários (item 6), existe o papel **administrador** (`AdministradoresConfig` — campo
   do usuário ou `Admin__Emails`), checado nos serviços/controllers específicos (`UsuariosController`,
@@ -386,6 +395,8 @@ serviços, `web/src/lib/mockApi.ts` (item 8), `web/src/lib/categories.ts`, teste
 - **Entrar sem senha**: `lib/passkey.ts` (conversa com o navegador e o que o aparelho lembra), `usePasskey`, `AccessKeysModal` (Mais) e `AccessKeyInvite` (convite depois
   do login com senha, uma vez por aparelho e só depois de fechar "Configurar o mês"). Guarda no aparelho só o primeiro nome e o identificador da chave
   (`portal_gastos_entrar_sem_senha`), que não são segredo. Não existe no modo offline.
+- **Dividir gastos**: `SharingModal` (só em Mais) e `ReceivedSection` (card "Dividido com…", logo abaixo de Compartilhados; também na lista por dia). Os recebidos ficam em
+  `MonthView.received`, **fora de `transactions`**: conta nova feita no front sobre os lançamentos precisa somá-los (como `estimates.ts` e `forecast.ts`).
 - **Administração de usuários**: `UsersModal.tsx` (só visível/útil para quem é administrador).
 - **Alterar senha**: `ChangePasswordModal.tsx` — inclui medidor de força de senha (feedback visual local, não
   bloqueia envio; a única validação que bloqueia é o mínimo de 8 caracteres do backend).
@@ -411,7 +422,7 @@ serviços, `web/src/lib/mockApi.ts` (item 8), `web/src/lib/categories.ts`, teste
 
 ## 10. Testes e validação
 
-- **Backend [Fato]:** `api/ApiPortalGastos.Tests`, 399 casos (contagem do `dotnet test`, já expandindo
+- **Backend [Fato]:** `api/ApiPortalGastos.Tests`, 435 casos (contagem do `dotnet test`, já expandindo
   `[Theory]`/`[InlineData]`) — `pnpm test` ou
   `dotnet test api/ApiPortalGastos.sln`. Não exigem PostgreSQL:
   - Testes de serviço: `Ambiente` cria um banco InMemory por teste e `NovoContexto()` simula requisições novas;
@@ -420,7 +431,7 @@ serviços, `web/src/lib/mockApi.ts` (item 8), `web/src/lib/categories.ts`, teste
     `ApiHttpTests` garante o contrato JSON consumido por `web/src/lib/api.ts`.
   - Organização por funcionalidade (um arquivo por regra/feature: `TagsTests`, `ResetarMesTests`...).
 - **Frontend [Fato]:** só as estimativas (`web/src/lib/estimates.ts`, usadas pelo Dashboard e pelo "Posso comprar?"), as tarefas da
-  anotação do mês (`note.ts`), o visual dos cartões (`cardBrand.ts`), a busca (`search.ts`), as perguntas (`question.ts`/`questionReader.ts`), o porquinho (`pig.ts`), a lista por dia (`dayEntries.ts`), o local da compra (`place.ts`), a chave de acesso (`passkey.ts`) e os temas (`theme.test.mjs`: contraste nos dois modos, nenhuma cor fixa nas telas) têm testes automatizados em `web/tests/`: `pnpm test:web` (executor do Node, sem dependência extra; também roda em `pnpm test`, mas ainda não no CI).
+  anotação do mês (`note.ts`), o visual dos cartões (`cardBrand.ts`), a busca (`search.ts`), as perguntas (`question.ts`/`questionReader.ts`), o porquinho (`pig.ts`), a lista por dia (`dayEntries.ts`), o local da compra (`place.ts`), a chave de acesso (`passkey.ts`), o "Dividir gastos" no modo offline (`sharing.test.mjs`) e os temas (`theme.test.mjs`: contraste nos dois modos, nenhuma cor fixa nas telas) têm testes automatizados em `web/tests/`: `pnpm test:web` (executor do Node, sem dependência extra; também roda em `pnpm test`, mas ainda não no CI).
   No restante, validar com `pnpm lint` (= `tsc --noEmit`) e `pnpm --dir web build`.
 - **Build completo:** `pnpm build` (front + `dotnet build`).
 - Limitação [Fato]: o provider InMemory não valida constraints relacionais/SQL do PostgreSQL; mudanças de mapeamento

@@ -79,6 +79,15 @@ builder.Services.AddRateLimiter(options =>
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0,
         }));
+    // Código para dividir gastos: por usuário, para ninguém tentar adivinhar o de outra pessoa
+    options.AddPolicy("compartilhamento", httpContext => RateLimitPartition.GetFixedWindowLimiter(
+        partitionKey: httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? httpContext.User.FindFirstValue("sub") ?? "desconhecido",
+        factory: _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 10,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+        }));
     // Perguntas à IA: por usuário, para ninguém gastar sozinho a cota gratuita de todos
     options.AddPolicy("perguntas", httpContext => RateLimitPartition.GetFixedWindowLimiter(
         partitionKey: httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? httpContext.User.FindFirstValue("sub") ?? "desconhecido",

@@ -84,6 +84,7 @@ public class UsuarioAdminService(IAppDbContext db, IHasherDeSenha hasher, Admini
         db.ComprasDetectadas.RemoveRange(await db.ComprasDetectadas.Where(c => c.UsuarioId == usuarioId).ToListAsync(ct));
         db.ChavesDeCaptura.RemoveRange(await db.ChavesDeCaptura.Where(c => c.UsuarioId == usuarioId).ToListAsync(ct));
         db.ChavesDeAcesso.RemoveRange(await db.ChavesDeAcesso.Where(c => c.UsuarioId == usuarioId).ToListAsync(ct));
+        db.Compartilhamentos.RemoveRange(await db.Compartilhamentos.Where(c => c.DonoId == usuarioId || c.ConvidadoId == usuarioId).ToListAsync(ct));
         db.Usuarios.Remove(usuario);
         await db.SaveChangesAsync(ct);
     }

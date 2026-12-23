@@ -51,7 +51,7 @@ public partial class BuscaService(IAppDbContext db)
         // Tags removidas (inativas) continuam com nome: lançamentos antigos ainda as usam
         var tags = await db.Tags.AsNoTracking().Where(t => t.UsuarioId == usuarioId)
             .ToDictionaryAsync(t => t.Id, t => Normalizar(t.Nome).Split(' ').ToHashSet(), ct);
-        var resolvedor = new ResolvedorDeMeses(meses, ocultas);
+        var resolvedor = new ResolvedorDeMeses(meses, ocultas, await Compartilhamentos.CarregarAsync(db, usuarioId, ct));
 
         var procurado = Normalizar(texto);
         var palavras = Palavras(procurado);
@@ -66,10 +66,14 @@ public partial class BuscaService(IAppDbContext db)
             var fator = mes.PercentualCompartilhado / 100m;
             var totalDoMes = 0m;
 
-            foreach (var l in mes.Lancamentos.Where(l => l.EhGasto && mes.Contabiliza(l.Categoria) && (categoria is null || l.Categoria == categoria)))
+            var candidatos = mes.Lancamentos.Where(l => l.EhGasto && mes.Contabiliza(l.Categoria)).Select(l => (Lancamento: l, Recebido: (RecebidoResolvido?)null))
+                .Concat((mes.Recebido?.Lancamentos ?? []).Select(l => (Lancamento: l, mes.Recebido)))
+                .Where(c => categoria is null || c.Lancamento.Categoria == categoria);
+            foreach (var (l, recebido) in candidatos)
             {
-                decimal MinhaParte(decimal valorCheio) => l.Categoria == CategoriaLancamento.Compartilhado
-                    ? Math.Round(valorCheio * fator, 2, MidpointRounding.AwayFromZero)
+                decimal MinhaParte(decimal valorCheio) =>
+                    recebido is not null ? recebido.ParteDe(valorCheio)
+                    : l.Categoria == CategoriaLancamento.Compartilhado ? Math.Round(valorCheio * fator, 2, MidpointRounding.AwayFromZero)
                     : valorCheio;
 
                 var descricao = Normalizar(l.Descricao);
@@ -106,7 +110,7 @@ public partial class BuscaService(IAppDbContext db)
                     (valor, itens, porCartao) = (parte.Valor, parte.Itens, [parte]);
                 }
                 totalDoMes += valor;
-                encontrados.Add(new BuscaLancamentoDto(l.Id, competencia, l.Data, l.Descricao, l.Categoria, valor, l.CartaoId, l.TagId, itens, porCartao));
+                encontrados.Add(new BuscaLancamentoDto(l.Id, competencia, l.Data, l.Descricao, l.Categoria, valor, l.CartaoId, l.TagId, itens, porCartao, recebido?.DeQuem));
             }
             porMes.Add(new BuscaMesDto(competencia, totalDoMes));
         }

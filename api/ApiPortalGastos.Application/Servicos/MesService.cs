@@ -114,7 +114,7 @@ public class MesService(IAppDbContext db)
         }
         await db.SaveChangesAsync(ct);
 
-        var resolvedor = new ResolvedorDeMeses(todos, await CarregarOcultasAsync(usuarioId, ct));
+        var resolvedor = new ResolvedorDeMeses(todos, await CarregarOcultasAsync(usuarioId, ct), await Compartilhamentos.CarregarAsync(db, usuarioId, ct));
         return await MontarDtoAsync(usuarioId, resolvedor.Resolver(competencia), ct);
     }
 
@@ -162,7 +162,7 @@ public class MesService(IAppDbContext db)
             meses.Remove(mes);
         }
 
-        var resolvedor = new ResolvedorDeMeses(meses, await CarregarOcultasAsync(usuarioId, ct));
+        var resolvedor = new ResolvedorDeMeses(meses, await CarregarOcultasAsync(usuarioId, ct), await Compartilhamentos.CarregarAsync(db, usuarioId, ct));
         return await MontarDtoAsync(usuarioId, resolvedor.Resolver(competencia), ct);
     }
 
@@ -199,7 +199,7 @@ public class MesService(IAppDbContext db)
     }
 
     private async Task<ResolvedorDeMeses> CriarResolvedorAsync(Guid usuarioId, CancellationToken ct) =>
-        new(await CarregarMesesAsync(usuarioId, rastrear: false, ct), await CarregarOcultasAsync(usuarioId, ct));
+        new(await CarregarMesesAsync(usuarioId, rastrear: false, ct), await CarregarOcultasAsync(usuarioId, ct), await Compartilhamentos.CarregarAsync(db, usuarioId, ct));
 
     private Task<List<CategoriaOculta>> CarregarOcultasAsync(Guid usuarioId, CancellationToken ct) =>
         db.CategoriasOcultas.AsNoTracking().Where(c => c.UsuarioId == usuarioId).ToListAsync(ct);
@@ -227,6 +227,7 @@ public class MesService(IAppDbContext db)
             .ToList();
 
         return new MesDto(mes.Competencia, mes.Salvo, mes.Salario, mes.ReservaDesejada, mes.PercentualCompartilhado,
-            mes.SaldoAnterior, mes.SaldoAnteriorInformadoPeloUsuario, mes.Totais, lancamentos, usoCartoes, mes.CategoriasOcultas.Order().ToList(), mes.Nota);
+            mes.SaldoAnterior, mes.SaldoAnteriorInformadoPeloUsuario, mes.Totais, lancamentos, usoCartoes, mes.CategoriasOcultas.Order().ToList(), mes.Nota,
+            mes.CompartilhadoCom, mes.Recebido is null ? null : RecebidoDto.De(mes.Recebido));
     }
 }

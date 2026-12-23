@@ -255,6 +255,7 @@ export function SearchModal({ isOpen, onClose, cards, tags, hideValues, onOpenHi
             const details = [
               `${hit.date.slice(8)}/${hit.date.slice(5, 7)}${sort === 'value' ? `/${hit.date.slice(0, 4)}` : ''}`,
               category.label,
+              hit.from && `de ${hit.from}`,
               ...hit.byCard.map(b => cardName(b.cardId)),
               tagName(hit.tagId),
             ].filter(Boolean).join(' · ');
@@ -270,7 +271,7 @@ export function SearchModal({ isOpen, onClose, cards, tags, hideValues, onOpenHi
                   <button
                     type="button"
                     onClick={() => onOpenHit(hit)}
-                    aria-label={`${hit.description}, ${details}, ${mask(hit.value)}. Abrir para ver ou editar`}
+                    aria-label={`${hit.description}, ${details}, ${mask(hit.value)}. ${hit.from ? 'Mostrar no mês' : 'Abrir para ver ou editar'}`}
                     className="w-full flex items-center gap-3 min-h-[56px] py-2 text-left rounded-lg hover:bg-ink/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
                   >
                     <span className={cn("w-2.5 h-2.5 rounded-full shrink-0", category.dotClass)} aria-hidden="true" />

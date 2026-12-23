@@ -76,6 +76,12 @@ public sealed record MesResolvido(
     /// <summary>Categorias escondidas pelo usuário neste mês: os lançamentos continuam na lista, mas não contam.</summary>
     public IReadOnlySet<CategoriaLancamento> CategoriasOcultas { get; init; } = new HashSet<CategoriaLancamento>();
 
+    /// <summary>Compartilhados de quem divide com o usuário (só leitura). Não estão em <see cref="Lancamentos"/>, mas a parte dele conta em <see cref="Gastos"/>.</summary>
+    public RecebidoResolvido? Recebido { get; init; }
+
+    /// <summary>Quem vê os compartilhados do usuário neste mês.</summary>
+    public string? CompartilhadoCom { get; init; }
+
     public bool Contabiliza(CategoriaLancamento categoria) => !CategoriasOcultas.Contains(categoria);
 
     /// <summary>Total de uma categoria (zero se ela estiver escondida).</summary>
@@ -88,10 +94,11 @@ public sealed record MesResolvido(
     public decimal MinhaParteCompartilhados =>
         Math.Round(TotalDe(CategoriaLancamento.Compartilhado) * PercentualCompartilhado / 100m, 2, MidpointRounding.AwayFromZero);
 
-    /// <summary>Gastos do usuário: tudo o que não é entrada, mas dos compartilhados só a parte dele.</summary>
+    /// <summary>Gastos do usuário: tudo o que não é entrada, mas dos compartilhados (os dele e os recebidos) só a parte dele.</summary>
     public decimal Gastos =>
         Lancamentos.Where(l => l.EhGasto && l.Categoria != CategoriaLancamento.Compartilhado && Contabiliza(l.Categoria)).Sum(l => l.Valor)
-        + MinhaParteCompartilhados;
+        + MinhaParteCompartilhados
+        + (Recebido?.MinhaParte ?? 0m);
 
     public Totais Totais
     {
@@ -131,10 +138,13 @@ public sealed class ResolvedorDeMeses
     private readonly IReadOnlyDictionary<string, MesFinanceiro> _salvos;
     private readonly string? _primeiraCompetencia;
     private readonly IReadOnlyList<CategoriaOculta> _ocultas;
+    private readonly Compartilhamentos? _compartilhamentos;
     private readonly Dictionary<string, MesResolvido> _cache = new(StringComparer.Ordinal);
 
-    public ResolvedorDeMeses(IEnumerable<MesFinanceiro> mesesSalvos, IEnumerable<CategoriaOculta>? categoriasOcultas = null)
+    /// <param name="compartilhamentos">Só quando o resultado inclui o que o usuário recebe de quem divide gastos com ele.</param>
+    public ResolvedorDeMeses(IEnumerable<MesFinanceiro> mesesSalvos, IEnumerable<CategoriaOculta>? categoriasOcultas = null, Compartilhamentos? compartilhamentos = null)
     {
+        _compartilhamentos = compartilhamentos;
         _salvos = mesesSalvos.ToDictionary(m => m.Competencia, StringComparer.Ordinal);
         _ocultas = categoriasOcultas?.ToList() ?? [];
         _primeiraCompetencia = _salvos.Keys.Order(StringComparer.Ordinal).FirstOrDefault();
@@ -171,6 +181,8 @@ public sealed class ResolvedorDeMeses
         MontarSemOcultas(competencia, anterior) with
         {
             CategoriasOcultas = _ocultas.Where(o => o.ValeEm(competencia)).Select(o => o.Categoria).ToHashSet(),
+            Recebido = _compartilhamentos?.Recebido(competencia),
+            CompartilhadoCom = _compartilhamentos?.MostradoPara(competencia),
         };
 
     private MesResolvido MontarSemOcultas(string competencia, MesResolvido? anterior)

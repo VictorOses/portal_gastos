@@ -33,6 +33,7 @@ const dayOf = (date: string) => Number(date.slice(8, 10));
 /** Recorrente ou parcela: já se sabe que vem, não é gasto do dia a dia */
 const isCommitted = (t: Transaction) => !!t.recurring || (t.totalInstallments ?? 1) > 1;
 const recurringKey = (t: Transaction) => `${t.category}|${t.description.trim().toLowerCase()}`;
+const receivedKey = (t: Transaction) => `recebido|${recurringKey(t)}`;
 
 /** Gastos que contam no saldo, cada um com o dia e a tag (nos agrupados, item a item) */
 export interface Spend { day: number; value: number; tagId?: string; committed: boolean }
@@ -47,6 +48,14 @@ export function spends(month: MonthView, recurring?: Set<string>): Spend[] {
       for (const item of t.items) list.push({ day: dayOf(item.date), value: own(item.value, t, month), tagId: item.tagId ?? t.tagId, committed });
     } else {
       list.push({ day: dayOf(t.date), value: own(t.value, t, month), tagId: t.tagId, committed });
+    }
+  }
+  // O que outra pessoa divide com o usuário: só a parte dele, e sem tag (as tags são de quem lançou)
+  const { received } = month;
+  for (const t of received?.transactions ?? []) {
+    const committed = isCommitted(t) || !!recurring?.has(receivedKey(t));
+    for (const part of t.items?.length ? t.items : [t]) {
+      list.push({ day: dayOf(part.date), value: Math.round(part.value * received!.percent) / 100, committed });
     }
   }
   return list;
@@ -85,7 +94,10 @@ export interface Estimates {
  */
 export function estimateMonths(timeline: MonthView[], today: Date, { currentWhenNoHistory = false } = {}): Estimates {
   const isPast = (m: MonthView) => monthTime(m.monthKey, today) === 'past';
-  const recurring = new Set(timeline.filter(m => !isPast(m)).flatMap(m => m.transactions.filter(t => t.recurring).map(recurringKey)));
+  const recurring = new Set(timeline.filter(m => !isPast(m)).flatMap(m => [
+    ...m.transactions.filter(t => t.recurring).map(recurringKey),
+    ...(m.received?.transactions ?? []).filter(t => t.recurring).map(receivedKey),
+  ]));
   const everydayOf = (m: MonthView, afterDay = 0, days = 31) => cents(spends(m, recurring)
     // Dia 31 em um mês de 30 dias equivale ao último dia
     .filter(s => !s.committed && Math.min(s.day, days) > afterDay)

@@ -1,4 +1,4 @@
-import { LogOut, DatabaseBackup, UserRound, Tag as TagIcon, Users as UsersIcon, KeyRound, ScanFace, Settings, Sun, Moon, SunMoon, PiggyBank } from 'lucide-react';
+import { Handshake, LogOut, DatabaseBackup, UserRound, Tag as TagIcon, Users as UsersIcon, KeyRound, ScanFace, Settings, Sun, Moon, SunMoon, PiggyBank } from 'lucide-react';
 import { useModal } from '../hooks/useModal';
 import { cn } from '../lib/utils';
 import { ThemeChoice } from '../lib/theme';
@@ -11,6 +11,9 @@ interface MoreModalProps {
   user: User;
   /** Ausente para o perfil Usuário: só administrador gerencia tags */
   onOpenTags?: () => void;
+  onOpenSharing: () => void;
+  /** Com quem há gastos divididos */
+  sharingName?: string;
   onOpenBackup: () => void;
   /** Ausente para administrador: ele troca a senha na própria linha da tela Usuários */
   onChangePassword?: () => void;
@@ -39,7 +42,7 @@ const THEMES: { id: ThemeChoice; label: string; icon: typeof Sun }[] = [
 const itemClass = "w-full flex items-center gap-3 min-h-[52px] px-3 rounded-xl text-sm text-left transition-colors focus:outline-none focus-visible:bg-ink/10";
 
 /** Aba "Mais": o que se usa de vez em quando (tags, configurações, backup, tema, sair) */
-export function MoreModal({ isOpen, onClose, user, onOpenTags, onOpenBackup, onChangePassword, onOpenUsers, onOpenSettings, onOpenAccessKeys, hasAccessKey, onLogout, themeChoice, onChangeTheme, showPig, onTogglePig }: MoreModalProps) {
+export function MoreModal({ isOpen, onClose, user, onOpenTags, onOpenSharing, sharingName, onOpenBackup, onChangePassword, onOpenUsers, onOpenSettings, onOpenAccessKeys, hasAccessKey, onLogout, themeChoice, onChangeTheme, showPig, onTogglePig }: MoreModalProps) {
   const dialogRef = useModal<HTMLDivElement>(isOpen, onClose);
 
   const select = (action: () => void) => {
@@ -56,6 +59,11 @@ export function MoreModal({ isOpen, onClose, user, onOpenTags, onOpenBackup, onC
               Tags
             </button>
           )}
+          <button type="button" onClick={() => select(onOpenSharing)} className={cn(itemClass, "hover:bg-ink/5")}>
+            <Handshake className="w-4 h-4 text-cat-shared" aria-hidden="true" />
+            <span className="flex-1">Dividir gastos</span>
+            {sharingName && <span className="text-xs text-muted">com {sharingName}</span>}
+          </button>
           {onOpenSettings && (
             <button type="button" onClick={() => select(onOpenSettings)} className={cn(itemClass, "hover:bg-ink/5")}>
               <Settings className="w-4 h-4 text-soft" aria-hidden="true" />

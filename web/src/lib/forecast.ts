@@ -25,23 +25,27 @@ export const sumCents = (values: number[]) => values.reduce((total, v) => total 
 
 /**
  * Só o que já está certo no mês: parcelas e lançamentos recorrentes.
- * Gastos avulsos, entradas e seções escondidas ficam de fora.
+ * Gastos avulsos, entradas e seções escondidas ficam de fora. Conta também a parte do usuário no que outra pessoa divide com ele.
  */
 export function toForecastMonth(month: MonthView): ForecastMonth {
-  const committed = month.transactions.filter(
-    t => t.category !== 'income' && !month.hiddenCategories.includes(t.category) && (t.recurring || isInstallment(t)),
-  );
+  const isCommitted = (t: Transaction) => !!t.recurring || isInstallment(t);
+  const committed = month.transactions.filter(t => t.category !== 'income' && !month.hiddenCategories.includes(t.category) && isCommitted(t));
 
-  const toItem = (t: Transaction): CommittedItem => ({
+  const toItem = (t: Transaction, percent: number): CommittedItem => ({
     id: t.id,
     description: t.description,
-    value: t.category === 'shared' ? Math.round(t.value * month.sharedPercent) / 100 : t.value,
+    value: t.category === 'shared' ? Math.round(t.value * percent) / 100 : t.value,
     installment: isInstallment(t) ? t.currentInstallment ?? 1 : undefined,
     totalInstallments: isInstallment(t) ? t.totalInstallments : undefined,
   });
 
-  const installments = committed.filter(isInstallment).map(toItem);
-  const recurring = committed.filter(t => !isInstallment(t)).map(toItem);
+  const { received } = month;
+  const itemsOf = (test: (t: Transaction) => boolean) => [
+    ...committed.filter(test).map(t => toItem(t, month.sharedPercent)),
+    ...(received?.transactions ?? []).filter(t => isCommitted(t) && test(t)).map(t => toItem(t, received!.percent)),
+  ];
+  const installments = itemsOf(isInstallment);
+  const recurring = itemsOf(t => !isInstallment(t));
 
   return {
     monthKey: month.monthKey,

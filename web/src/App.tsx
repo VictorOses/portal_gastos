@@ -6,6 +6,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspense, type ReactNode } from 'react';
 import {
   Bell,
+  Handshake,
   Check,
   RefreshCw,
   X,
@@ -77,6 +78,8 @@ import { AccessKeyInvite } from './components/AccessKeyInvite';
 import { AccessKeysModal } from './components/AccessKeysModal';
 import { Passkey, usePasskey } from './hooks/usePasskey';
 import { wasInvited } from './lib/passkey';
+import { ReceivedSection } from './components/ReceivedSection';
+import { SharingModal } from './components/SharingModal';
 import { SectionsModal } from './components/SectionsModal';
 import { SortableItem } from './components/SortableItem';
 import { CurrencyInput } from './components/CurrencyInput';
@@ -217,8 +220,9 @@ function Portal({ passkey, invitePasskey, onInviteClosed, session, onLogout, the
   const [cardForm, setCardForm] = useState<{ card?: CreditCard } | null>(null);
   const [isMoreOpen, setIsMoreOpen] = useState(false);
   const [isMonthPickerOpen, setIsMonthPickerOpen] = useState(false);
-  /** Computador: categoria mostrada no painel; null = todos os lançamentos, por dia */
-  const [panelCategory, setPanelCategory] = useState<Category | null>(null);
+  /** Computador: categoria mostrada no painel ('received' = o que outra pessoa divide com você); null = todos os lançamentos, por dia */
+  const [panelCategory, setPanelCategory] = useState<Category | 'received' | null>(null);
+  const [isSharingOpen, setIsSharingOpen] = useState(false);
   /** Lançamentos por dia em vez de por categoria (preferência deste navegador) */
   const [listByDay, setListByDay] = useLocalStorageState(LIST_VIEW_KEY, false);
   const [isTagsModalOpen, setIsTagsModalOpen] = useState(false);
@@ -309,11 +313,12 @@ function Portal({ passkey, invitePasskey, onInviteClosed, session, onLogout, the
   const openSearchHit = (hit: SearchHit) => {
     setIsSearchOpen(false);
     setCurrentView('home');
-    setPanelCategory(null);
+    setPanelCategory(hit.from ? 'received' : null);
+    const open: Category[] = hit.from ? [] : [hit.category];
     if (hit.monthKey === monthKey) {
-      setOpenSections(prev => (prev.includes(hit.category) ? prev : [...prev, hit.category]));
+      setOpenSections(prev => [...prev, ...open.filter(c => !prev.includes(c))]);
     } else {
-      changeMonth(monthKeyToDate(hit.monthKey), [hit.category]);
+      changeMonth(monthKeyToDate(hit.monthKey), open);
     }
     setEditRequest({ monthKey: hit.monthKey, id: hit.id, category: hit.category });
   };
@@ -1087,6 +1092,7 @@ function Portal({ passkey, invitePasskey, onInviteClosed, session, onLogout, the
               total={month.totals.shared}
               mine={month.totals.sharedMine}
               percent={month.sharedPercent}
+              otherName={month.sharedWith}
               onChangePercent={async sharedPercent => {
                 const key = monthKey;
                 const previous = month.sharedPercent;
@@ -1153,6 +1159,7 @@ function Portal({ passkey, invitePasskey, onInviteClosed, session, onLogout, the
         tags={tags}
         categories={visibleCategories}
         sharedPercent={month.sharedPercent}
+        received={month.received}
         onCreateTag={addTag}
         onUpdate={updateTransaction}
         onAdd={addTransaction}
@@ -1161,6 +1168,15 @@ function Portal({ passkey, invitePasskey, onInviteClosed, session, onLogout, the
         saved={savedTransaction}
         editRequestId={editRequest?.monthKey === month.monthKey ? editRequest.id : undefined}
         onEditRequestHandled={clearEditRequest}
+      />
+    );
+    const received = month.received;
+    const receivedSection = (isPanel = false) => received && (
+      <ReceivedSection
+        received={received}
+        isPanel={isPanel}
+        showId={editRequest?.monthKey === month.monthKey ? editRequest.id : undefined}
+        onShown={clearEditRequest}
       />
     );
     const noSections = (
@@ -1219,7 +1235,19 @@ function Portal({ passkey, invitePasskey, onInviteClosed, session, onLogout, the
     );
 
     if (isWide) {
-      const panel = panelCategory && visibleCategories.includes(panelCategory) ? panelCategory : null;
+      const showReceived = panelCategory === 'received' && !!received;
+      const receivedButton = received && (
+        <CategoryButton
+          label={`Dividido com ${received.name}`}
+          meta={`total ${formatCurrency(received.total)}`}
+          icon={Handshake}
+          tileClass={CATEGORIES.shared.tileClass}
+          total={received.mine}
+          isSelected={showReceived}
+          onSelect={() => setPanelCategory('received')}
+        />
+      );
+      const panel = panelCategory && panelCategory !== 'received' && visibleCategories.includes(panelCategory) ? panelCategory : null;
       return (
         <div className="space-y-6">
           {balance}
@@ -1232,11 +1260,11 @@ function Portal({ passkey, invitePasskey, onInviteClosed, session, onLogout, the
               {visibleCategories.length > 0 && (
                 <CategoryButton
                   label="Todos por dia"
-                  meta={`${month.transactions.filter(t => visibleCategories.includes(t.category)).length} registros`}
+                  meta={`${month.transactions.filter(t => visibleCategories.includes(t.category)).length + (received?.transactions.length ?? 0)} registros`}
                   icon={CalendarDays}
                   tileClass="bg-accent/15 text-accent"
                   total={month.totals.expenses}
-                  isSelected={!panel}
+                  isSelected={!panel && !showReceived}
                   onSelect={() => setPanelCategory(null)}
                 />
               )}
@@ -1259,14 +1287,16 @@ function Portal({ passkey, invitePasskey, onInviteClosed, session, onLogout, the
                           onSelect={() => setPanelCategory(category)}
                         />
                       </SortableItem>
+                      {category === 'shared' && receivedButton && <div className="mt-2">{receivedButton}</div>}
                     </div>
                   );
                 })}
               </Reorder.Group>
+              {!visibleCategories.includes('shared') && receivedButton}
               {note}
             </div>
             <div key={month.monthKey} className={cn("min-w-0", !editRequest && monthSlide)}>
-              {visibleCategories.length === 0 ? noSections : <div key={panel ?? 'todos'} className="step-in">{panel ? renderSection(panel, true) : dayList}</div>}
+              {visibleCategories.length === 0 && !showReceived ? noSections : <div key={showReceived ? 'received' : panel ?? 'todos'} className="step-in">{showReceived ? receivedSection(true) : panel ? renderSection(panel, true) : dayList}</div>}
             </div>
           </div>
         </div>
@@ -1319,8 +1349,10 @@ function Portal({ passkey, invitePasskey, onInviteClosed, session, onLogout, the
             <SortableItem value={category} index={index} arranging={isArranging} onHold={startArranging} canDragOnHold={openSections.length === 0}>
               {renderSection(category)}
             </SortableItem>
+            {category === 'shared' && received && !isArranging && <div className="mt-3 step-in">{receivedSection()}</div>}
             </div>
           ))}
+          {received && !isArranging && !visibleCategories.includes('shared') && <div className="step-in">{receivedSection()}</div>}
           </Reorder.Group>
           )}
           </div>
@@ -1498,6 +1530,9 @@ function Portal({ passkey, invitePasskey, onInviteClosed, session, onLogout, the
         onClose={() => setIsMoreOpen(false)}
         user={session.user}
         onOpenTags={canManage ? () => setIsTagsModalOpen(true) : undefined}
+        onOpenSharing={() => setIsSharingOpen(true)}
+        // Um mês passado pode ser de uma divisão que já terminou
+        sharingName={month && month.monthKey >= format(new Date(), 'yyyy-MM') ? month.sharedWith ?? month.received?.name : undefined}
         onOpenBackup={() => setIsDataModalOpen(true)}
         // Administrador (com a tela Usuários) troca a senha na própria linha de lá; os demais, por aqui
         onChangePassword={!isMockApi && session.user.isAdmin ? undefined : () => setIsChangePasswordModalOpen(true)}
@@ -1517,6 +1552,7 @@ function Portal({ passkey, invitePasskey, onInviteClosed, session, onLogout, the
         }}
       />
 
+      <SharingModal isOpen={isSharingOpen} onClose={() => setIsSharingOpen(false)} onChanged={data.reload} />
       <AccessKeysModal isOpen={isAccessKeysOpen} onClose={() => setIsAccessKeysOpen(false)} user={session.user} passkey={passkey} />
       <AccessKeyInvite
         isOpen={invitePasskey && isInviteReady && !isSalaryModalOpen}
