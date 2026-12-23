@@ -32,4 +32,9 @@ public class ComprasDetectadasController(CapturaService capturas) : ControllerBa
     [HttpPost("{id:guid}/pendente")]
     public async Task<ActionResult<CompraDetectadaDto>> VoltarParaPendente(Guid id, CancellationToken ct) =>
         Ok(await capturas.DefinirStatusAsync(User.ObterUsuarioId(), id, StatusCompraDetectada.Pendente, ct));
+
+    /// <summary>Define ou apaga (vazio) o local de um aviso pendente.</summary>
+    [HttpPut("{id:guid}/local")]
+    public async Task<ActionResult<CompraDetectadaDto>> DefinirLocal(Guid id, LocalDaCompraRequest request, CancellationToken ct) =>
+        Ok(await capturas.DefinirLocalAsync(User.ObterUsuarioId(), id, request.Local, ct));
 }

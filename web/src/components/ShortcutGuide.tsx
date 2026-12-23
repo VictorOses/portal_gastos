@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { motion } from 'motion/react';
 import {
   AlarmClock, ArrowRight, Bell, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Copy, Landmark, Link2, List, Mail,
-  MessageCircle, Smartphone, Wallet, Zap,
+  MapPin, MessageCircle, Smartphone, Wallet, Zap,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '../lib/utils';
@@ -20,6 +20,7 @@ interface ShortcutGuideProps {
 
 const HEADER_NAME = 'X-Chave-Captura';
 const FIELD_NAME = 'texto';
+const PLACE_FIELD_NAME = 'local';
 
 const focusClass = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70';
 const navClass = cn('min-h-[48px] rounded-xl text-sm font-bold flex items-center justify-center gap-1.5 transition-all active:scale-[0.98]', focusClass);
@@ -189,8 +190,48 @@ export function ShortcutGuide({ endpoint, newKey, keyPrefix }: ShortcutGuideProp
       ),
     },
     {
+      // O aviso vai antes: se a localização falhar, o atalho para, mas a compra já chegou (a API junta os dois envios)
+      title: 'Guarde o local (opcional)',
+      text: (
+        <>
+          No fim do atalho, adicione <strong>Obter Localização Atual</strong> e, depois dela, uma cópia da ação que envia o aviso (toque e segure para
+          duplicar, ou crie outra igual). Na cópia, adicione mais um campo de texto, com o nome abaixo e a variável <strong>Localização Atual</strong>.
+        </>
+      ),
+      fields: <CopyField label="Nome do campo" value={PLACE_FIELD_NAME} />,
+      screen: (
+        <AppScreen title="Avisar compras" icon={shortcutIcon}>
+          <Group>
+            <CardTitle icon={<AppIcon small icon={MapPin} className="bg-ios-blue" />}>Obter localização atual</CardTitle>
+          </Group>
+          <Group>
+            <CardTitle icon={actionIcon}>Obter conteúdo de <Slot>URL</Slot></CardTitle>
+            <Cell
+              value={(
+                <span className="flex items-center gap-1 rounded-lg bg-ios-blue/15 text-ios-blue px-2 py-1 font-medium">
+                  <Bell className="w-3.5 h-3.5" /> Corpo
+                </span>
+              )}
+            >
+              <span className="font-semibold">{FIELD_NAME}</span>
+            </Cell>
+            <Cell
+              tap
+              value={(
+                <span className="flex items-center gap-1 rounded-lg bg-ios-blue/15 text-ios-blue px-2 py-1 font-medium whitespace-nowrap">
+                  <MapPin className="w-3.5 h-3.5" /> Localização Atual
+                </span>
+              )}
+            >
+              <span className="font-semibold">{PLACE_FIELD_NAME}</span>
+            </Cell>
+          </Group>
+        </AppScreen>
+      ),
+    },
+    {
       title: 'Deixe no automático',
-      text: <>Deixe <strong>Automação</strong> ligada, <strong>Notificar</strong> desligado e salve. Se aparecer a opção <strong>Executar imediatamente</strong>, marque também.</>,
+      text: <>Deixe <strong>Automação</strong> ligada, <strong>Notificar</strong> desligado e salve. Se aparecer a opção <strong>Executar imediatamente</strong>, marque também. Se usar o local, toque em <strong>▶</strong> uma vez e escolha <strong>Permitir Sempre</strong> no que o iPhone perguntar.</>,
       screen: (
         <AppScreen title="Avisar compras" icon={shortcutIcon} done>
           <Group>
@@ -238,7 +279,7 @@ export function ShortcutGuide({ endpoint, newKey, keyPrefix }: ShortcutGuideProp
         <span className="flex items-center gap-3">
           <span className="min-w-0 flex-1">
             <span id="guide-title" className="block font-bold font-display">Como montar o atalho no iPhone</span>
-            <span className="block text-xs text-muted mt-0.5">6 passos · iPhone com iOS 27 ou mais novo</span>
+            <span className="block text-xs text-muted mt-0.5">7 passos · iPhone com iOS 27 ou mais novo</span>
           </span>
           <ChevronDown className={cn('w-5 h-5 text-muted shrink-0 transition-transform', isOpen && 'rotate-180')} aria-hidden="true" />
         </span>

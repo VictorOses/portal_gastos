@@ -30,6 +30,7 @@ interface SectionProps {
   /** Resolve true quando salvou; o formulário só fecha nesse caso */
   onUpdate: (id: string, draft: TransactionDraft, category: Category) => Promise<boolean>;
   onRemove: (id: string) => void;
+  onRemovePlace: (transaction: Transaction) => void;
   /** Lança a cópia feita em "Duplicar" */
   onAdd: (category: Category, draft: TransactionDraft) => Promise<boolean>;
   /** Categorias para onde um lançamento pode ser movido */
@@ -63,6 +64,7 @@ export function Section({
   onAddClick,
   onUpdate,
   onRemove,
+  onRemovePlace,
   onAdd,
   categories,
   sharedPercent,
@@ -462,6 +464,7 @@ export function Section({
         onUpdate={onUpdate}
         onAdd={onAdd}
         onRemove={onRemove}
+        onRemovePlace={onRemovePlace}
       />
     </section>
   );

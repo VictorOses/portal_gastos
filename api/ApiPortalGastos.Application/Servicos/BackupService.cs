@@ -114,6 +114,7 @@ public class BackupService(IAppDbContext db)
                             }).ToList(),
                             Recurring = l.Recorrente ? true : null,
                             TagId = l.TagId?.ToString(),
+                            Place = l.Local,
                         }).ToList(),
                     }),
             },
@@ -306,7 +307,8 @@ public class BackupService(IAppDbContext db)
                     mes.AdicionarLancamento(categoria, new DadosLancamento(
                         t.Description, t.Value, data, Cartao(t.CardId), t.CurrentInstallment, t.TotalInstallments, itens,
                         Recorrente: categoria is CategoriaLancamento.GastoFixo or CategoriaLancamento.Compartilhado && t.Recurring == true,
-                        TagId: ResolverTag(t.TagId, idsDasTags)));
+                        TagId: ResolverTag(t.TagId, idsDasTags),
+                        Local: t.Place));
                 }
                 catch (RegraDeNegocioException e)
                 {

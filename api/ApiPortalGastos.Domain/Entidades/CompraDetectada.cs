@@ -20,7 +20,7 @@ public partial class CompraDetectada : EntityBase
     // EF Core
     private CompraDetectada() { }
 
-    public CompraDetectada(Guid usuarioId, string loja, decimal valor, DateOnly data, TimeOnly hora, string finalDoCartao)
+    public CompraDetectada(Guid usuarioId, string loja, decimal valor, DateOnly data, TimeOnly hora, string finalDoCartao, string? local = null)
     {
         var lojaLimpa = (loja ?? string.Empty).Trim();
         if (lojaLimpa.Length == 0) throw new RegraDeNegocioException("Informe a loja da compra.");
@@ -34,6 +34,7 @@ public partial class CompraDetectada : EntityBase
         Data = data;
         Hora = hora;
         FinalDoCartao = finalDoCartao ?? string.Empty;
+        Local = LocalDaCompra.Limpar(local);
         ChaveDeDuplicidade = GerarChaveDeDuplicidade(Loja, Valor, data, hora, FinalDoCartao);
     }
 
@@ -45,13 +46,24 @@ public partial class CompraDetectada : EntityBase
     public TimeOnly Hora { get; private set; }
     /// <summary>Só os 4 últimos dígitos, para o usuário reconhecer o cartão. Vazio se o banco não informar.</summary>
     public string FinalDoCartao { get; private set; } = null!;
+    /// <summary>Onde o iPhone estava (ver LocalDaCompra). Só existe enquanto o aviso está pendente: ao incluir, passa para o lançamento.</summary>
+    public string? Local { get; private set; }
     public StatusCompraDetectada Status { get; private set; } = StatusCompraDetectada.Pendente;
     /// <summary>O iOS pode avisar duas vezes a mesma compra; a mesma chave não é gravada de novo.</summary>
     public string ChaveDeDuplicidade { get; private set; } = null!;
 
-    public void Incluir() => Status = StatusCompraDetectada.Incluida;
-    public void Descartar() => Status = StatusCompraDetectada.Descartada;
+    public void Incluir() => Encerrar(StatusCompraDetectada.Incluida);
+    public void Descartar() => Encerrar(StatusCompraDetectada.Descartada);
     public void VoltarParaPendente() => Status = StatusCompraDetectada.Pendente;
+
+    /// <summary>Define, corrige ou apaga (vazio) o local. Aviso já tratado não guarda local.</summary>
+    public void DefinirLocal(string? local) => Local = Status == StatusCompraDetectada.Pendente ? LocalDaCompra.Limpar(local) : null;
+
+    private void Encerrar(StatusCompraDetectada status)
+    {
+        Status = status;
+        Local = null;
+    }
 
     public static string GerarChaveDeDuplicidade(string loja, decimal valor, DateOnly data, TimeOnly hora, string finalDoCartao)
     {

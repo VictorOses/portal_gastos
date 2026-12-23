@@ -1,3 +1,4 @@
+using ApiPortalGastos.Domain;
 using ApiPortalGastos.Domain.Entidades;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -61,6 +62,7 @@ public class LancamentoConfiguracao : IEntityTypeConfiguration<Lancamento>
         builder.Property(l => l.Id).ValueGeneratedNever();
         builder.Property(l => l.Descricao).HasMaxLength(Lancamento.DescricaoTamanhoMaximo).IsRequired();
         builder.Property(l => l.Categoria).HasConversion<int>();
+        builder.Property(l => l.Local).HasMaxLength(LocalDaCompra.TamanhoMaximo);
         builder.Ignore(l => l.EhGasto);
         builder.Ignore(l => l.TemParcelaSeguinte);
         // Cartões e tags nunca são apagados fisicamente pelo app (só inativados)
@@ -125,6 +127,7 @@ public class CompraDetectadaConfiguracao : IEntityTypeConfiguration<CompraDetect
         builder.Property(c => c.Id).ValueGeneratedNever();
         builder.Property(c => c.Loja).HasMaxLength(CompraDetectada.LojaTamanhoMaximo).IsRequired();
         builder.Property(c => c.FinalDoCartao).HasMaxLength(4).IsRequired();
+        builder.Property(c => c.Local).HasMaxLength(LocalDaCompra.TamanhoMaximo);
         builder.Property(c => c.Status).HasConversion<int>();
         builder.Property(c => c.ChaveDeDuplicidade).HasMaxLength(CompraDetectada.ChaveDeDuplicidadeTamanhoMaximo).IsRequired();
         builder.HasOne<Usuario>().WithMany().HasForeignKey(c => c.UsuarioId).OnDelete(DeleteBehavior.Cascade);

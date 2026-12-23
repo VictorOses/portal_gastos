@@ -146,6 +146,42 @@ public class ApiHttpTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Local_da_compra_no_formato_do_atalho_e_do_front()
+    {
+        var client = await ClienteAutenticadoAsync();
+        var chave = (await (await client.PostAsync("/api/chave-de-captura", null)).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("chave").GetString();
+        const string texto = "Compra aprovada de R$ 19,90 em LOJA EXEMPLO no dia 15/12/2026 às 13:24 no seu cartão Exemplo.";
+        const string local = "Rua Exemplo, 100\nCentro\nSão Paulo SP";
+
+        async Task<string?> CapturarAsync(object corpo)
+        {
+            using var envio = new HttpRequestMessage(HttpMethod.Post, "/api/capturas") { Content = JsonContent.Create(corpo) };
+            envio.Headers.Add("X-Chave-Captura", chave);
+            var resposta = await client.SendAsync(envio);
+            Assert.Equal(HttpStatusCode.OK, resposta.StatusCode);
+            return (await resposta.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("estado").GetString();
+        }
+
+        // O atalho avisa a compra e depois manda de novo, com o local
+        Assert.Equal("Registrada", await CapturarAsync(new { texto }));
+        Assert.Equal("Duplicada", await CapturarAsync(new { texto, local = $"{local}\n01000-000\nBrasil" }));
+        var aviso = Assert.Single((await client.GetFromJsonAsync<JsonElement>("/api/compras-detectadas")).EnumerateArray());
+        Assert.Equal(local, aviso.GetProperty("local").GetString());
+
+        var semLocal = await client.PutAsJsonAsync($"/api/compras-detectadas/{aviso.GetProperty("id").GetString()}/local", new { local = (string?)null });
+        Assert.Equal(HttpStatusCode.OK, semLocal.StatusCode);
+        Assert.Equal(JsonValueKind.Null, (await semLocal.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("local").ValueKind);
+
+        var mes = await (await client.PostAsJsonAsync("/api/meses/2026-12/lancamentos",
+            new { categoria = "GastoExtra", descricao = "Loja", valor = 19.9m, data = "2026-12-15", local })).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(local, mes.GetProperty("lancamentos")[0].GetProperty("local").GetString());
+        var id = mes.GetProperty("lancamentos")[0].GetProperty("id").GetString();
+        mes = await (await client.PutAsJsonAsync($"/api/meses/2026-12/lancamentos/{id}",
+            new { descricao = "Loja", valor = 19.9m, data = "2026-12-15", local = "" })).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(JsonValueKind.Null, mes.GetProperty("lancamentos")[0].GetProperty("local").ValueKind);
+    }
+
+    [Fact]
     public async Task Grupos_e_compartilhados_no_formato_do_front()
     {
         var client = await ClienteAutenticadoAsync();

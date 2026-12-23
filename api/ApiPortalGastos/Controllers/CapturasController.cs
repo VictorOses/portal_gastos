@@ -20,5 +20,5 @@ public class CapturasController(CapturaService capturas) : ControllerBase
     [HttpPost]
     public async Task<ActionResult<CapturaResultadoDto>> Receber(
         [FromHeader(Name = "X-Chave-Captura")] string? chave, CapturaRequest request, CancellationToken ct) =>
-        Ok(await capturas.ReceberAsync(chave, request.Texto, ct));
+        Ok(await capturas.ReceberAsync(chave, request.Texto, request.Local, ct));
 }

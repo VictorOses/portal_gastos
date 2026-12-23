@@ -60,7 +60,7 @@ public static class PropagadorDeLancamentos
         if (antes is null || !MesmoConteudo(LancamentoResolvido.De(copia), antes)) return false;
         if (depois is null) mes.RemoverLancamento(id);
         // Itens com IDs novos: o EF não aceita trocar um item por outro de mesmo ID
-        else mes.AtualizarLancamento(id, ParaDados(depois, manterIdsDosItens: false), depois.Categoria);
+        else mes.AtualizarLancamento(id, ParaDados(depois with { Local = copia.Local }, manterIdsDosItens: false), depois.Categoria);
         return true;
     }
 
@@ -81,8 +81,9 @@ public static class PropagadorDeLancamentos
                 || (l.CartaoId == copia.CartaoId && Math.Abs(l.Valor - copia.Valor) <= DiferencaEntreParcelas)));
     }
 
+    /// <summary>O local não conta: a cópia pode ter o dela e continua acompanhando o original.</summary>
     private static bool MesmoConteudo(LancamentoResolvido a, LancamentoResolvido b) =>
-        a with { Id = b.Id, Itens = b.Itens } == b && ConteudoDosItens(a).SequenceEqual(ConteudoDosItens(b));
+        a with { Id = b.Id, Itens = b.Itens, Local = b.Local } == b && ConteudoDosItens(a).SequenceEqual(ConteudoDosItens(b));
 
     private static IEnumerable<(DateOnly, string, decimal, Guid?, Guid?)> ConteudoDosItens(LancamentoResolvido l) =>
         l.Itens.Select(i => (i.Data, i.Descricao, i.Valor, i.TagId, i.CartaoId)).Order();
@@ -90,5 +91,5 @@ public static class PropagadorDeLancamentos
     private static DadosLancamento ParaDados(LancamentoResolvido l, bool manterIdsDosItens) => new(
         l.Descricao, l.Valor, l.Data, l.CartaoId, l.ParcelaAtual, l.TotalParcelas,
         l.Itens.Select(i => new DadosItem(i.Descricao, i.Valor, i.Data, manterIdsDosItens ? i.Id : null, i.TagId, i.CartaoId)).ToList(),
-        l.Recorrente, l.TagId);
+        l.Recorrente, l.TagId, l.Local);
 }

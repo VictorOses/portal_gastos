@@ -19,6 +19,7 @@ const DEFAULT_SHARED_PERCENT = 60;
 const NOTA_TAMANHO_MAXIMO = 1000;
 const MAX_ITEMS = 200;
 const TAG_MAX_LENGTH = 30;
+const PLACE_MAX_LENGTH = 200;
 /** Mesmas sugestões da API (Tag.Sugestoes) */
 const SUGGESTED_TAGS = ['Mercado', 'Alimentação', 'Transporte', 'Casa', 'Saúde', 'Lazer', 'Educação', 'Assinaturas'];
 const CATEGORIES: Category[] = ['fixed', 'credit', 'pix', 'extra', 'income', 'shared'];
@@ -147,6 +148,8 @@ function continueIn(t: Transaction, monthKey: string): Transaction | null {
   if (!next && !((t.category === 'fixed' || t.category === 'shared') && t.recurring)) return null;
   return {
     ...t,
+    // O local é o da compra original
+    place: undefined,
     id: derivedId(monthKey, t.id),
     date: sameDayIn(t.date, monthKey),
     currentInstallment: next ? t.currentInstallment! + 1 : t.currentInstallment,
@@ -268,7 +271,7 @@ function toMonthView(m: ResolvedMonth, cards: MockCard[]): MonthView {
 /** Bancos arredondam as parcelas: alguns centavos de diferença ainda são a mesma compra */
 const INSTALLMENT_DIFFERENCE = 0.05;
 
-/** Conteúdo sem os IDs, para saber se a cópia foi editada à mão */
+/** Conteúdo sem os IDs, para saber se a cópia foi editada à mão. O local não conta: a cópia pode ter o dela */
 const contentOf = (t: Transaction) => JSON.stringify([
   t.category, t.description, t.value, t.date, t.cardId ?? null, t.currentInstallment ?? null, t.totalInstallments ?? null,
   !!t.recurring, t.tagId ?? null,
@@ -310,7 +313,7 @@ function propagate(months: Record<string, MockMonth>, monthKey: string, before: 
       month.transactions = [...month.transactions, added];
     } else {
       if (!before || contentOf(copy) !== contentOf(before)) return;
-      const updated = after;
+      const updated = after && { ...after, place: copy.place };
       month.transactions = updated
         ? month.transactions.map(t => (t.id === id ? updated : t))
         : month.transactions.filter(t => t.id !== id);
@@ -417,6 +420,14 @@ function calculateInsights(data: MockUserData, monthKey: string): Insights {
  * Valida e monta o lançamento com as mesmas regras do domínio da API (Lancamento.cs / ItemLancamento.cs).
  * Agrupado (com itens): o valor é a soma dos itens.
  */
+/** Espelho do LocalDaCompra.cs: sem o CEP e o país; nunca gera erro */
+function cleanPlace(place?: string | null) {
+  const lines = (place ?? '').split(/[\r\n\u2028]+/)
+    .map(line => line.replace(/\s*\b\d{5}-?\d{3}\b/g, '').replace(/^[\s,]+|[\s,]+$/g, ''))
+    .filter(line => line && !/^bra[sz]il$/i.test(line));
+  return lines.join('\n').slice(0, PLACE_MAX_LENGTH).trimEnd() || undefined;
+}
+
 function buildTransaction(id: string, category: Category, draft: TransactionDraft, monthKey: string): Transaction {
   const description = draft.description.trim();
   if (!description) throw new ApiError(400, 'Informe uma descrição.');
@@ -463,6 +474,7 @@ function buildTransaction(id: string, category: Category, draft: TransactionDraf
     items: items.length > 0 ? [...items].sort((a, b) => a.date.localeCompare(b.date)) : undefined,
     recurring: draft.recurring || undefined,
     tagId: draft.tagId || undefined,
+    place: cleanPlace(draft.place),
   };
 }
 
@@ -653,6 +665,7 @@ function importState(state: AppState): { data: Omit<MockUserData, 'hiddenCategor
           items: t.items?.map(i => ({ description: i.description, value: i.value, date: normalizeDate(i.date, monthKey), tagId: i.tagId, cardId: cardOf(i.cardId) })),
           recurring: (t.category === 'shared' || t.category === 'fixed') && t.recurring === true ? true : undefined,
           tagId: t.tagId,
+          place: t.place,
         };
         if (!CATEGORIES.includes(t.category)) throw new ApiError(400, `categoria desconhecida "${t.category}".`);
         transactions.push(buildTransaction(newId(), t.category, draft, monthKey));
@@ -874,6 +887,9 @@ export function createMockApi(getToken: () => string | null, onUnauthorized: () 
     setDetectedStatus: async (): Promise<never> => {
       throw new ApiError(400, 'As compras detectadas não funcionam no modo offline: é preciso a API.');
     },
+    setDetectedPlace: async (): Promise<never> => {
+      throw new ApiError(400, 'As compras detectadas não funcionam no modo offline: é preciso a API.');
+    },
     getCaptureKey: async () => ({ active: false }),
     createCaptureKey: async (): Promise<never> => {
       throw new ApiError(400, 'A chave do atalho não funciona no modo offline: é preciso a API.');
@@ -993,7 +1009,7 @@ export function createMockApi(getToken: () => string | null, onUnauthorized: () 
       const index = month.transactions.findIndex(t => t.id === id);
       if (index === -1) throw new ApiError(404, 'Lançamento não encontrado neste mês.');
       const current = month.transactions[index];
-      const updated = buildTransaction(current.id, category ?? current.category, draft, monthKey);
+      const updated = buildTransaction(current.id, category ?? current.category, { ...draft, place: draft.place === undefined ? current.place : draft.place }, monthKey);
       ensureCards(data, draft, current);
       ensureTags(data, draft, current);
       month.transactions[index] = updated;

@@ -1,14 +1,16 @@
 import { useRef, useState } from 'react';
-import { Bell, Check, ChevronDown, ChevronRight, Loader2, RefreshCw } from 'lucide-react';
+import { Bell, Check, ChevronDown, ChevronRight, Loader2, MapPin, RefreshCw } from 'lucide-react';
 import { motion } from 'motion/react';
 import { format, subDays } from 'date-fns';
 import { cn, formatCurrency, friendlyStore } from '../lib/utils';
 import { useModal } from '../hooks/useModal';
 import { CATEGORIES } from '../lib/categories';
 import { DetectedMatch, IncludePlan, isReady } from '../lib/detectedMatch';
+import { shortPlace } from '../lib/place';
 import { CreditCard, DetectedPurchase, Tag } from '../types';
 import { ModalShell } from './ModalShell';
 import { CardThumb } from './CardThumb';
+import { PlaceRow } from './PlaceRow';
 
 interface DetectedPurchasesModalProps {
   isOpen: boolean;
@@ -41,6 +43,8 @@ interface DetectedPurchasesModalProps {
   onResolveAll: (purchases: DetectedPurchase[]) => void;
   /** Escolher, na mão, o lançamento que esta loja representa */
   onLink: (purchase: DetectedPurchase) => void;
+  /** Apaga o local (ex.: compra online feita de casa) */
+  onRemovePlace: (purchase: DetectedPurchase) => void;
   onDiscard: (purchase: DetectedPurchase) => void;
   onRestore: (purchase: DetectedPurchase) => void;
   /** Abre as Configurações, onde fica a chave do atalho */
@@ -59,7 +63,7 @@ const sum = (list: DetectedPurchase[]) => Math.round(list.reduce((t, p) => t + p
 /** Compras avisadas pelo atalho do iPhone, aguardando revisão. Só contam no mês depois de incluídas. */
 export function DetectedPurchasesModal({
   isOpen, onClose, purchases, monthKey, available, hideValues, cards, tags, cardName, matches, planOf, resolving,
-  onChooseCard, onInclude, onEdit, onConfirmMatch, onUpdateMatch, onResolveAll, onLink, onDiscard, onRestore, onOpenSettings,
+  onChooseCard, onInclude, onEdit, onConfirmMatch, onUpdateMatch, onResolveAll, onLink, onRemovePlace, onDiscard, onRestore, onOpenSettings,
 }: DetectedPurchasesModalProps) {
   const dialogRef = useModal<HTMLDivElement>(isOpen, onClose);
   const pending = purchases.filter(p => p.status === 'pending');
@@ -175,7 +179,17 @@ export function DetectedPurchasesModal({
                 : <span aria-hidden="true" className="shrink-0 w-11 h-7 rounded-md border border-dashed border-edge text-muted grid place-items-center text-xs font-bold">?</span>}
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-bold leading-snug break-words">{store}</span>
-                <span className={cn('block text-xs', changed || similar ? 'text-warn' : 'text-muted')}>{detail}</span>
+                <span className={cn('block text-xs', changed || similar ? 'text-warn' : 'text-muted')}>
+                  {detail}
+                  {p.place && (
+                    <>
+                      {' · '}
+                      <span className="inline-block max-w-full truncate align-bottom">
+                        <MapPin className="inline w-3 h-3 -mt-0.5 mr-1" aria-hidden="true" /><span className="sr-only">Local: </span>{shortPlace(p.place)}
+                      </span>
+                    </>
+                  )}
+                </span>
                 {name && <span className="sr-only">Cartão {name}</span>}
               </span>
               <span className="font-bold font-display tabular-nums whitespace-nowrap">{mask(p.value)}</span>
@@ -219,6 +233,11 @@ export function DetectedPurchasesModal({
             </div>
           )}
 
+          {isOpenRow && p.place && (
+            <div className="px-2.5 pb-1.5">
+              <PlaceRow place={p.place} onRemove={() => onRemovePlace(p)} disabled={resolving !== null} />
+            </div>
+          )}
           {isOpenRow && (
             <div className="grid grid-cols-3 gap-1.5 px-2.5 pb-2.5">
               {/* Já existe um lançamento: o formulário cria outro, e o nome do botão diz isso */}

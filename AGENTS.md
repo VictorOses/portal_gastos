@@ -227,8 +227,14 @@ Fonte principal: `api/ApiPortalGastos.Application/Financas/ResolvedorDeMeses.cs`
   lançamentos continuam salvos/copiados. Mostrar de novo apaga o registro.
 - **Resetar mês:** apaga o mês salvo; ele volta a ser derivado.
 - **Histórico:** 1–24 meses; meses iniciais sem movimento são omitidos.
+- **Local da compra** (`Domain/LocalDaCompra.cs`, `lancamentos.Local`, `compras_detectadas.Local`): texto que o atalho do iPhone manda, uma informação por linha (rua e
+  número, bairro, cidade); o CEP e o país são tirados. Opcional e nunca gera erro: um local estranho não pode custar o aviso da compra.
+  - O atalho envia a compra e só depois a localização, num segundo `POST /api/capturas` igual; a duplicata completa o local que faltava.
+  - Só existe no aviso **pendente**: ao incluir, o front o passa para o lançamento; ao tratar, a API o apaga do aviso (o desfazer devolve).
+  - Não vai para parcelas, cópias e duplicados, não conta como edição da cópia (`PropagadorDeLancamentos`) e nunca é enviado à IA.
+  - No PUT do lançamento: omitido = mantém; vazio = apaga. Itens de grupo não têm local.
 - **Backup:** importação só em conta vazia, salvo `substituir=true` (409 caso contrário); limite de 10 MB. Leva meses (com saldo
-  anterior informado e anotação), cartões (inclusive removidos), tags, categorias escondidas e nomes da conciliação; o que faltar
+  anterior informado e anotação; lançamentos com o local), cartões (inclusive removidos), tags, categorias escondidas e nomes da conciliação; o que faltar
   em arquivos antigos (tags, categorias escondidas, nomes) fica como está na conta. Não leva compras detectadas nem a chave do atalho.
 - **Alterar senha:** `PATCH /api/auth/senha` (usuário logado, sobre si mesmo) — exige a senha atual correta,
   mínimo 8 caracteres na nova e nova ≠ atual. Rate limit `"auth"`. Não invalida o JWT já emitido (sem lista de
@@ -363,6 +369,7 @@ serviços, `web/src/lib/mockApi.ts` (item 8), `web/src/lib/categories.ts`, teste
   quem grava lançamento é o fluxo normal (`TransactionForm`).
 - **Compras detectadas**: `DetectedPurchasesModal`, `CaptureKeySettings` (gerar/revogar a chave do atalho do
   iPhone), hooks `useDetectedPurchases`/`useDetectedMatches`, `lib/detectedMatch.ts`.
+  O local (`PlaceRow`, `lib/place.ts`) aparece na compra aberta e no resumo do lançamento; o mapa só abre no toque (link do Mapas da Apple).
   O passo a passo do atalho é o `ShortcutGuide`, com telas do iPhone **desenhadas em código** (`IphoneScreen.tsx`, cores
   `ios-*` em `index.css`; só ilustração). O gatilho de notificação existe a partir do iOS 27; se a Apple mudar nomes ou
   telas, ajustar texto e desenho juntos.
@@ -393,7 +400,7 @@ serviços, `web/src/lib/mockApi.ts` (item 8), `web/src/lib/categories.ts`, teste
 
 ## 10. Testes e validação
 
-- **Backend [Fato]:** `api/ApiPortalGastos.Tests`, 356 casos (contagem do `dotnet test`, já expandindo
+- **Backend [Fato]:** `api/ApiPortalGastos.Tests`, 374 casos (contagem do `dotnet test`, já expandindo
   `[Theory]`/`[InlineData]`) — `pnpm test` ou
   `dotnet test api/ApiPortalGastos.sln`. Não exigem PostgreSQL:
   - Testes de serviço: `Ambiente` cria um banco InMemory por teste e `NovoContexto()` simula requisições novas;
@@ -402,7 +409,7 @@ serviços, `web/src/lib/mockApi.ts` (item 8), `web/src/lib/categories.ts`, teste
     `ApiHttpTests` garante o contrato JSON consumido por `web/src/lib/api.ts`.
   - Organização por funcionalidade (um arquivo por regra/feature: `TagsTests`, `ResetarMesTests`...).
 - **Frontend [Fato]:** só as estimativas (`web/src/lib/estimates.ts`, usadas pelo Dashboard e pelo "Posso comprar?"), as tarefas da
-  anotação do mês (`note.ts`), o visual dos cartões (`cardBrand.ts`), a busca (`search.ts`), as perguntas (`question.ts`/`questionReader.ts`), o porquinho (`pig.ts`), a lista por dia (`dayEntries.ts`) e os temas (`theme.test.mjs`: contraste nos dois modos, nenhuma cor fixa nas telas) têm testes automatizados em `web/tests/`: `pnpm test:web` (executor do Node, sem dependência extra; também roda em `pnpm test`, mas ainda não no CI).
+  anotação do mês (`note.ts`), o visual dos cartões (`cardBrand.ts`), a busca (`search.ts`), as perguntas (`question.ts`/`questionReader.ts`), o porquinho (`pig.ts`), a lista por dia (`dayEntries.ts`), o local da compra (`place.ts`) e os temas (`theme.test.mjs`: contraste nos dois modos, nenhuma cor fixa nas telas) têm testes automatizados em `web/tests/`: `pnpm test:web` (executor do Node, sem dependência extra; também roda em `pnpm test`, mas ainda não no CI).
   No restante, validar com `pnpm lint` (= `tsc --noEmit`) e `pnpm --dir web build`.
 - **Build completo:** `pnpm build` (front + `dotnet build`).
 - Limitação [Fato]: o provider InMemory não valida constraints relacionais/SQL do PostgreSQL; mudanças de mapeamento

@@ -35,6 +35,8 @@ public class Lancamento : EntityBase
     public bool Recorrente { get; private set; }
     /// <summary>Tag que classifica a compra (opcional; no máximo uma).</summary>
     public Guid? TagId { get; private set; }
+    /// <summary>Onde a compra foi feita (ver LocalDaCompra). Só na compra em si: não vai para as parcelas e cópias dos meses seguintes.</summary>
+    public string? Local { get; private set; }
 
     /// <summary>Itens de um lançamento agrupado (vazio = lançamento simples).</summary>
     public IReadOnlyCollection<ItemLancamento> Itens => _itens;
@@ -102,6 +104,7 @@ public class Lancamento : EntityBase
         TotalParcelas = dados.TotalParcelas;
         Recorrente = dados.Recorrente;
         TagId = dados.TagId;
+        Local = LocalDaCompra.Limpar(dados.Local);
         _itens.Clear();
         _itens.AddRange(itens);
     }
@@ -111,6 +114,7 @@ public class Lancamento : EntityBase
 /// <param name="Itens">Preenchido = lançamento agrupado; o Valor informado é ignorado (vira a soma dos itens).</param>
 /// <param name="Recorrente">Só para gastos fixos ou compartilhados: copiar para os próximos meses.</param>
 /// <param name="TagId">Tag da compra (a validação de que é do usuário fica no serviço).</param>
+/// <param name="Local">Onde a compra foi feita (vazio = sem local).</param>
 public sealed record DadosLancamento(
     string Descricao,
     decimal Valor,
@@ -120,4 +124,5 @@ public sealed record DadosLancamento(
     int? TotalParcelas = null,
     IReadOnlyList<DadosItem>? Itens = null,
     bool Recorrente = false,
-    Guid? TagId = null);
+    Guid? TagId = null,
+    string? Local = null);

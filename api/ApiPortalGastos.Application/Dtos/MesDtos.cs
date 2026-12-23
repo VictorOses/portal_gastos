@@ -20,6 +20,7 @@ public sealed record ItemLancamentoRequest(string Descricao, decimal Valor, Date
 
 /// <param name="Itens">Preenchido = lançamento agrupado; o Valor é ignorado e vira a soma dos itens.</param>
 /// <param name="Recorrente">Só para gastos fixos ou compartilhados: copiar para os próximos meses.</param>
+/// <param name="Local">Onde a compra foi feita, uma informação por linha (vem da compra detectada).</param>
 public sealed record NovoLancamentoRequest(
     [Required(ErrorMessage = "Informe a categoria.")] CategoriaLancamento? Categoria,
     [Required(ErrorMessage = "Informe uma descrição.")] string Descricao,
@@ -30,11 +31,13 @@ public sealed record NovoLancamentoRequest(
     int? TotalParcelas,
     IReadOnlyList<ItemLancamentoRequest>? Itens = null,
     bool Recorrente = false,
-    Guid? TagId = null);
+    Guid? TagId = null,
+    string? Local = null);
 
 /// <param name="Itens">Preenchido = lançamento agrupado; o Valor é ignorado e vira a soma dos itens.</param>
 /// <param name="Recorrente">Só para gastos fixos ou compartilhados: copiar para os próximos meses.</param>
 /// <param name="Categoria">Nova categoria (vazia = continua na mesma); valem as regras dela.</param>
+/// <param name="Local">Omitido = não altera; vazio ("") apaga o local.</param>
 public sealed record AtualizarLancamentoRequest(
     [Required(ErrorMessage = "Informe uma descrição.")] string Descricao,
     decimal Valor,
@@ -45,7 +48,8 @@ public sealed record AtualizarLancamentoRequest(
     IReadOnlyList<ItemLancamentoRequest>? Itens = null,
     bool Recorrente = false,
     Guid? TagId = null,
-    CategoriaLancamento? Categoria = null);
+    CategoriaLancamento? Categoria = null,
+    string? Local = null);
 
 /// <param name="CartaoId">Cartão próprio do item (vazio = vale o cartão do grupo).</param>
 public sealed record ItemLancamentoDto(Guid Id, string Descricao, decimal Valor, DateOnly Data, Guid? TagId, Guid? CartaoId)
@@ -65,11 +69,12 @@ public sealed record LancamentoDto(
     int? TotalParcelas,
     IReadOnlyList<ItemLancamentoDto> Itens,
     bool Recorrente,
-    Guid? TagId)
+    Guid? TagId,
+    string? Local)
 {
     public static LancamentoDto De(LancamentoResolvido l) =>
         new(l.Id, l.Categoria, l.Descricao, l.Valor, l.Data, l.CartaoId, l.ParcelaAtual, l.TotalParcelas,
-            l.Itens.Select(ItemLancamentoDto.De).ToList(), l.Recorrente, l.TagId);
+            l.Itens.Select(ItemLancamentoDto.De).ToList(), l.Recorrente, l.TagId, l.Local);
 }
 
 /// <param name="Salvo">false = mês ainda não editado, derivado do anterior.</param>

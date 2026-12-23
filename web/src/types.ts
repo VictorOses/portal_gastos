@@ -29,11 +29,15 @@ export interface Transaction {
   recurring?: boolean;
   /** Tag que classifica a compra (no máximo uma) */
   tagId?: string;
+  /** Onde a compra foi feita (ver lib/place.ts). Só na compra em si: parcelas e cópias dos outros meses não têm */
+  place?: string;
 }
 
 // Campos preenchidos no formulário de um lançamento
 export type TransactionDraft = Pick<Transaction, 'description' | 'value' | 'date' | 'cardId' | 'totalInstallments' | 'currentInstallment' | 'recurring' | 'tagId'> & {
   items?: Omit<TransactionItem, 'id'>[];
+  /** Ausente = fica como está; null = apaga */
+  place?: string | null;
 };
 
 /** Marcador criado pelo usuário (ex.: Mercado, Transporte) */
@@ -295,6 +299,8 @@ export interface DetectedPurchase {
   time: string; // HH:mm
   /** Só os 4 últimos dígitos */
   cardLast4: string;
+  /** Onde o iPhone estava (ver lib/place.ts); só nas pendentes */
+  place?: string;
   status: DetectedStatus;
 }
 

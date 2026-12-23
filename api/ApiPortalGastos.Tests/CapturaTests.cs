@@ -204,7 +204,7 @@ public class CapturaServiceTests
     {
         var chave = await NovaChaveAsync();
 
-        var resultado = await Capturas().ReceberAsync(chave, Frase, _ct);
+        var resultado = await Capturas().ReceberAsync(chave, Frase, null, _ct);
 
         Assert.Equal(EstadoDaCaptura.Registrada, resultado.Estado);
         var aviso = Assert.Single(await Capturas().ListarAsync(_amb.UsuarioId, _ct));
@@ -227,8 +227,8 @@ public class CapturaServiceTests
     {
         var chave = await NovaChaveAsync();
 
-        await Capturas().ReceberAsync(chave, Frase, _ct);
-        var segundo = await Capturas().ReceberAsync(chave, Frase, _ct);
+        await Capturas().ReceberAsync(chave, Frase, null, _ct);
+        var segundo = await Capturas().ReceberAsync(chave, Frase, null, _ct);
 
         Assert.Equal(EstadoDaCaptura.Duplicada, segundo.Estado);
         Assert.Single(await Capturas().ListarAsync(_amb.UsuarioId, _ct));
@@ -239,7 +239,7 @@ public class CapturaServiceTests
     {
         var chave = await NovaChaveAsync();
 
-        var resultado = await Capturas().ReceberAsync(chave, "Seu código de verificação é 123456.", _ct);
+        var resultado = await Capturas().ReceberAsync(chave, "Seu código de verificação é 123456.", null, _ct);
 
         Assert.Equal(EstadoDaCaptura.Ignorada, resultado.Estado);
         Assert.Empty(await Capturas().ListarAsync(_amb.UsuarioId, _ct));
@@ -252,7 +252,7 @@ public class CapturaServiceTests
         var chave = await NovaChaveAsync();
 
         var resultado = await Capturas().ReceberAsync(chave,
-            "Compra aprovada de R$ 19,90 em LOJA EXEMPLO no dia 15/12 às 13:24 no seu cartão Exemplo.", _ct);
+            "Compra aprovada de R$ 19,90 em LOJA EXEMPLO no dia 15/12 às 13:24 no seu cartão Exemplo.", null, _ct);
 
         Assert.Equal(EstadoDaCaptura.Registrada, resultado.Estado);
         Assert.Equal("", Assert.Single(await Capturas().ListarAsync(_amb.UsuarioId, _ct)).FinalDoCartao);
@@ -266,7 +266,7 @@ public class CapturaServiceTests
     {
         await NovaChaveAsync();
 
-        await Assert.ThrowsAsync<NaoAutorizadoException>(() => Capturas().ReceberAsync(chave, Frase, _ct));
+        await Assert.ThrowsAsync<NaoAutorizadoException>(() => Capturas().ReceberAsync(chave, Frase, null, _ct));
         Assert.Empty(await Capturas().ListarAsync(_amb.UsuarioId, _ct));
     }
 
@@ -276,8 +276,8 @@ public class CapturaServiceTests
         var antiga = await NovaChaveAsync();
         var nova = await NovaChaveAsync();
 
-        await Assert.ThrowsAsync<NaoAutorizadoException>(() => Capturas().ReceberAsync(antiga, Frase, _ct));
-        Assert.Equal(EstadoDaCaptura.Registrada, (await Capturas().ReceberAsync(nova, Frase, _ct)).Estado);
+        await Assert.ThrowsAsync<NaoAutorizadoException>(() => Capturas().ReceberAsync(antiga, Frase, null, _ct));
+        Assert.Equal(EstadoDaCaptura.Registrada, (await Capturas().ReceberAsync(nova, Frase, null, _ct)).Estado);
     }
 
     [Fact]
@@ -288,7 +288,7 @@ public class CapturaServiceTests
         await Chaves().RevogarAsync(_amb.UsuarioId, _ct);
 
         Assert.False((await Chaves().ObterAsync(_amb.UsuarioId, _ct)).Ativa);
-        await Assert.ThrowsAsync<NaoAutorizadoException>(() => Capturas().ReceberAsync(chave, Frase, _ct));
+        await Assert.ThrowsAsync<NaoAutorizadoException>(() => Capturas().ReceberAsync(chave, Frase, null, _ct));
     }
 
     [Fact]
@@ -302,7 +302,7 @@ public class CapturaServiceTests
         Assert.DoesNotContain(gerada.Chave, salva.HashDaChave + salva.Prefixo);
         Assert.Null(salva.UltimoUsoEm);
 
-        await Capturas().ReceberAsync(gerada.Chave, Frase, _ct);
+        await Capturas().ReceberAsync(gerada.Chave, Frase, null, _ct);
 
         Assert.NotNull((await Chaves().ObterAsync(_amb.UsuarioId, _ct)).UltimoUsoEm);
     }
@@ -311,7 +311,7 @@ public class CapturaServiceTests
     public async Task Aviso_chega_so_para_o_dono_da_chave()
     {
         var chave = await NovaChaveAsync();
-        await Capturas().ReceberAsync(chave, Frase, _ct);
+        await Capturas().ReceberAsync(chave, Frase, null, _ct);
 
         var outroUsuario = Guid.NewGuid();
         var aviso = Assert.Single(await Capturas().ListarAsync(_amb.UsuarioId, _ct));
@@ -325,7 +325,7 @@ public class CapturaServiceTests
     public async Task Incluir_descartar_e_desfazer_mudam_so_o_status()
     {
         var chave = await NovaChaveAsync();
-        await Capturas().ReceberAsync(chave, Frase, _ct);
+        await Capturas().ReceberAsync(chave, Frase, null, _ct);
         var id = Assert.Single(await Capturas().ListarAsync(_amb.UsuarioId, _ct)).Id;
 
         Assert.Equal(StatusCompraDetectada.Incluida, (await Capturas().DefinirStatusAsync(_amb.UsuarioId, id, StatusCompraDetectada.Incluida, _ct)).Status);

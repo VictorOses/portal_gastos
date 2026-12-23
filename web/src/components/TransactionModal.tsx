@@ -12,6 +12,7 @@ import { Category, CreditCard, Tag, Transaction, TransactionDraft } from '../typ
 import { CardThumb } from './CardThumb';
 import { CategoryPicker } from './CategoryPicker';
 import { ModalShell } from './ModalShell';
+import { PlaceRow } from './PlaceRow';
 import { TransactionForm } from './TransactionForm';
 
 /** O que abrir: o resumo, ou direto a edição (num item do grupo, se informado) */
@@ -38,6 +39,7 @@ interface TransactionModalProps {
   onUpdate: (id: string, draft: TransactionDraft, category: Category) => Promise<boolean>;
   onAdd: (category: Category, draft: TransactionDraft) => Promise<boolean>;
   onRemove: (id: string) => void;
+  onRemovePlace: (transaction: Transaction) => void;
 }
 
 type Mode = 'view' | 'edit' | 'duplicate';
@@ -46,7 +48,7 @@ const actionClass = "min-h-[48px] px-3 flex items-center justify-center gap-1.5 
 
 /** Resumo de um lançamento, com editar, duplicar e excluir */
 export function TransactionModal({
-  target, transaction, monthKey, cards, tags, categories, sharedPercent, onCreateTag, onClose, onUpdate, onAdd, onRemove,
+  target, transaction, monthKey, cards, tags, categories, sharedPercent, onCreateTag, onClose, onUpdate, onAdd, onRemove, onRemovePlace,
 }: TransactionModalProps) {
   const isOpen = transaction !== null;
   const [mode, setMode] = useState<Mode>('view');
@@ -102,6 +104,7 @@ export function TransactionModal({
           sharedPercent={sharedPercent}
           onEdit={item => start('edit', item)}
           onDuplicate={() => start('duplicate')}
+          onRemovePlace={() => onRemovePlace(transaction)}
           onRemove={() => {
             onRemove(transaction.id);
             onClose();
@@ -162,10 +165,11 @@ interface SummaryProps {
   sharedPercent: number;
   onEdit: (itemId?: string) => void;
   onDuplicate: () => void;
+  onRemovePlace: () => void;
   onRemove: () => void;
 }
 
-function Summary({ transaction: t, monthKey, cards, tags, sharedPercent, onEdit, onDuplicate, onRemove }: SummaryProps) {
+function Summary({ transaction: t, monthKey, cards, tags, sharedPercent, onEdit, onDuplicate, onRemovePlace, onRemove }: SummaryProps) {
   const { dayOnly } = CATEGORIES[t.category];
   const items = t.items ?? [];
   const usedCards = cardsOf(t);
@@ -215,6 +219,8 @@ function Summary({ transaction: t, monthKey, cards, tags, sharedPercent, onEdit,
           ))}
         </dl>
       )}
+
+      {t.place && <div className="mt-3"><PlaceRow place={t.place} onRemove={onRemovePlace} /></div>}
 
       {items.length > 0 && (
         <section className="mt-4">

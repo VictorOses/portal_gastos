@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
-    "test": "node --test tests/estimates.test.mjs tests/note.test.mjs tests/cardBrand.test.mjs tests/search.test.mjs tests/question.test.mjs tests/theme.test.mjs tests/detectedMatch.test.mjs tests/pig.test.mjs tests/dayEntries.test.mjs"
+    "test": "node --test tests/estimates.test.mjs tests/note.test.mjs tests/cardBrand.test.mjs tests/search.test.mjs tests/question.test.mjs tests/theme.test.mjs tests/detectedMatch.test.mjs tests/pig.test.mjs tests/dayEntries.test.mjs tests/place.test.mjs"
   },
   "dependencies": {
     "@vitejs/plugin-react": "^5.0.4",

@@ -105,6 +105,8 @@ public sealed class LancamentoBackup
     /// <summary>Compartilhado que se repete nos próximos meses.</summary>
     public bool? Recurring { get; set; }
     public string? TagId { get; set; }
+    /// <summary>Onde a compra foi feita, uma informação por linha.</summary>
+    public string? Place { get; set; }
 }
 
 public sealed record ImportacaoResultadoDto(int Meses, int Lancamentos, int Cartoes, IReadOnlyList<string> Ignorados);

@@ -61,7 +61,7 @@ public class MesService(IAppDbContext db)
             await ValidarTagsAsync(usuarioId, TagsDe(request.TagId, request.Itens), tagsAtuais: [], ct);
             var novo = mes.AdicionarLancamento(categoria, new DadosLancamento(
                 request.Descricao, request.Valor, request.Data, request.CartaoId, request.ParcelaAtual, request.TotalParcelas,
-                ParaItens(request.Itens), request.Recorrente, request.TagId));
+                ParaItens(request.Itens), request.Recorrente, request.TagId, request.Local));
             return new Mudanca(Antes: null, Depois: LancamentoResolvido.De(novo));
         });
 
@@ -84,7 +84,7 @@ public class MesService(IAppDbContext db)
             var antes = LancamentoResolvido.De(atual);
             var depois = mes.AtualizarLancamento(lancamentoId, new DadosLancamento(
                 request.Descricao, request.Valor, request.Data, request.CartaoId, request.ParcelaAtual, request.TotalParcelas,
-                ParaItens(request.Itens), request.Recorrente, request.TagId), request.Categoria);
+                ParaItens(request.Itens), request.Recorrente, request.TagId, request.Local ?? atual.Local), request.Categoria);
             return new Mudanca(antes, LancamentoResolvido.De(depois));
         });
 

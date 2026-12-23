@@ -24,6 +24,7 @@ interface DayListProps {
   onUpdate: (id: string, draft: TransactionDraft, category: Category) => Promise<boolean>;
   onAdd: (category: Category, draft: TransactionDraft) => Promise<boolean>;
   onRemove: (id: string) => void;
+  onRemovePlace: (transaction: Transaction) => void;
   saved?: { id: string } | null;
   /** Abre o resumo deste lançamento (escolhido na busca) */
   editRequestId?: string;
@@ -41,7 +42,7 @@ const dayLabel = (date: string) => {
 
 /** Tudo do mês numa lista só, separado por dia, do mais recente para o mais antigo */
 export function DayList({
-  transactions, monthKey, cards, tags, categories, sharedPercent, cardId, onCreateTag, onUpdate, onAdd, onRemove, saved, editRequestId, onEditRequestHandled,
+  transactions, monthKey, cards, tags, categories, sharedPercent, cardId, onCreateTag, onUpdate, onAdd, onRemove, onRemovePlace, saved, editRequestId, onEditRequestHandled,
 }: DayListProps) {
   const [target, setTarget] = useState<TransactionTarget | null>(null);
   const [showUpcoming, setShowUpcoming] = useState(false);
@@ -163,6 +164,7 @@ export function DayList({
         onUpdate={onUpdate}
         onAdd={onAdd}
         onRemove={onRemove}
+        onRemovePlace={onRemovePlace}
       />
     </section>
   );

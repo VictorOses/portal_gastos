@@ -103,6 +103,15 @@ const SWIPE_IGNORE_SELECTOR = 'input, textarea, select, [contenteditable="true"]
 const details = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).join(' · ');
 
 /** Aviso de remoção ou de algo que saiu da tela (vermelho) */
+/** Compra detectada já resolvida, com o que o "Desfazer" precisa */
+interface ResolvedPurchase {
+  purchase: DetectedPurchase;
+  /** Lançamento criado para ela */
+  transactionId?: string;
+  /** Lançamento que já existia e ganhou o local dela */
+  placedOn?: Transaction;
+}
+
 const removedToast = (title: string, options: Parameters<typeof toast>[1]) =>
   toast(title, { ...options, className: 'toast-removed', icon: <X size={20} strokeWidth={3} /> });
 
@@ -519,7 +528,7 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
       toast.error(e instanceof Error ? e.message : 'Não foi possível incluir a compra.');
       return null;
     }
-    const updated = await data.addTransaction(key, plan.category, plan.draft);
+    const updated = await data.addTransaction(key, plan.category, { ...plan.draft, place: purchase.place });
     if (!updated) return null;
     const transactionId = updated.transactions.find(t => !knownIds.has(t.id))?.id;
     if (await detected.setStatus(purchase.id, 'included')) return { purchase, transactionId };
@@ -528,12 +537,46 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
     return null;
   };
 
-  const undoDetected = (done: { purchase: DetectedPurchase; transactionId?: string }[]) => resolve('all', async () => {
-    for (const { purchase, transactionId } of done) {
-      if (transactionId && !await data.removeTransaction(purchase.date.slice(0, 7), transactionId)) continue;
-      await detected.setStatus(purchase.id, 'pending');
+  /** Volta o aviso para pendente com o local que ele tinha (a API o apaga quando o aviso é tratado) */
+  const reopenDetected = async ({ id, place }: DetectedPurchase) => {
+    if (await detected.setStatus(id, 'pending') && place) await detected.setPlace(id, place);
+  };
+
+  const undoDetected = (done: ResolvedPurchase[]) => resolve('all', async () => {
+    for (const { purchase, transactionId, placedOn } of done) {
+      const key = purchase.date.slice(0, 7);
+      if (transactionId && !await data.removeTransaction(key, transactionId)) continue;
+      if (placedOn && !await data.updateTransaction(key, placedOn.id, { ...draftWithValue(placedOn, placedOn.value), place: null })) continue;
+      await reopenDetected(purchase);
     }
   });
+
+  /** Lançamento já existe com o mesmo valor: ganha o local do aviso, se não tiver um, e o aviso é encerrado. null = falhou */
+  const confirmPurchase = async (purchase: DetectedPurchase, match?: DetectedMatch): Promise<ResolvedPurchase | null> => {
+    const placedOn = purchase.place && match && match.kind !== 'none' && !match.transaction.place ? match.transaction : undefined;
+    if (placedOn && !await data.updateTransaction(purchase.date.slice(0, 7), placedOn.id, { ...draftWithValue(placedOn, placedOn.value), place: purchase.place })) return null;
+    return await detected.setStatus(purchase.id, 'included') ? { purchase, placedOn } : null;
+  };
+
+  const removeDetectedPlace = async (purchase: DetectedPurchase) => {
+    const { place } = purchase;
+    if (!place || !await detected.setPlace(purchase.id, null)) return;
+    removedToast('Local removido', {
+      description: friendlyStore(purchase.store),
+      action: { label: 'Desfazer', onClick: () => void detected.setPlace(purchase.id, place) },
+    });
+  };
+
+  const removeTransactionPlace = async (transaction: Transaction) => {
+    const { id, category: _category, place, ...draft } = transaction;
+    // Guarda o mês: o "Desfazer" vale para ele mesmo se o usuário já tiver navegado
+    const key = monthKey;
+    if (!place || !await data.updateTransaction(key, id, { ...draft, place: null })) return;
+    removedToast('Local removido', {
+      description: transaction.description,
+      action: { label: 'Desfazer', onClick: () => void data.updateTransaction(key, id, { ...draft, place }) },
+    });
+  };
 
   const quickInclude = (purchase: DetectedPurchase, plan: IncludePlan) => resolve(purchase.id, async () => {
     const done = await includePlanned(purchase, plan);
@@ -546,10 +589,11 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
 
   /** Lançamento já existe com o mesmo valor: só marca o aviso como conferido */
   const confirmMatch = (purchase: DetectedPurchase, match: DetectedMatch) => resolve(purchase.id, async () => {
-    if (!await detected.setStatus(purchase.id, 'included')) return;
+    const done = await confirmPurchase(purchase, match);
+    if (!done) return;
     toast.success('Compra conferida!', {
       description: match.kind === 'none' ? purchase.store : match.linkName,
-      action: { label: 'Desfazer', onClick: () => void undoDetected([{ purchase }]) },
+      action: { label: 'Desfazer', onClick: () => void undoDetected([done]) },
     });
   });
 
@@ -557,15 +601,16 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
   const updateMatch = (purchase: DetectedPurchase, match: DetectedMatch) => resolve(purchase.id, async () => {
     if (match.kind === 'none') return;
     const { transaction } = match;
-    const setValue = (value: number) => data.updateTransaction(purchase.date.slice(0, 7), transaction.id, draftWithValue(transaction, value));
-    if (!await setValue(purchase.value)) return;
+    const setValue = (value: number, place?: string | null) =>
+      data.updateTransaction(purchase.date.slice(0, 7), transaction.id, { ...draftWithValue(transaction, value), place });
+    if (!await setValue(purchase.value, transaction.place ?? purchase.place)) return;
     if (!await detected.setStatus(purchase.id, 'included')) return;
     toast.info('Valor atualizado!', {
       description: details(match.linkName, `${money(transaction.value)} → ${money(purchase.value)}`),
       action: {
         label: 'Desfazer',
         onClick: () => void resolve(purchase.id, async () => {
-          if (await setValue(transaction.value)) await detected.setStatus(purchase.id, 'pending');
+          if (await setValue(transaction.value, transaction.place ?? null)) await reopenDetected(purchase);
         }),
       },
     });
@@ -576,7 +621,7 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
     const steps = ready
       .map(purchase => ({ purchase, plan: planOf(purchase), same: detectedMatches.matches[purchase.id]?.kind === 'same' }))
       .filter(step => step.same || step.plan);
-    const done: { purchase: DetectedPurchase; transactionId?: string }[] = [];
+    const done: ResolvedPurchase[] = [];
     let included = 0;
     for (const { purchase, plan, same } of steps) {
       if (!same && plan) {
@@ -585,8 +630,9 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
         done.push(result);
         included++;
       } else {
-        if (!await detected.setStatus(purchase.id, 'included')) break;
-        done.push({ purchase });
+        const result = await confirmPurchase(purchase, detectedMatches.matches[purchase.id]);
+        if (!result) break;
+        done.push(result);
       }
     }
     if (done.length === 0) return;
@@ -622,7 +668,7 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
     if (!await detected.setStatus(purchase.id, 'discarded')) return;
     removedToast('Compra ignorada', {
       description: details(purchase.store, money(purchase.value)),
-      action: { label: 'Desfazer', onClick: () => void detected.setStatus(purchase.id, 'pending') },
+      action: { label: 'Desfazer', onClick: () => void reopenDetected(purchase) },
     });
   };
 
@@ -655,7 +701,7 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
     if (!including) return false;
     const { purchase } = including;
     const purchaseMonth = purchase.date.slice(0, 7);
-    const updated = await data.addTransaction(purchaseMonth, category, draft);
+    const updated = await data.addTransaction(purchaseMonth, category, { ...draft, place: purchase.place });
     if (!updated) return false;
     toast.success('Compra incluída!', { description: includedDetails(purchase, draft) });
     if (draft.cardId && purchase.cardLast4) setCardByLast4(prev => ({ ...prev, [purchase.cardLast4]: draft.cardId as string }));
@@ -883,6 +929,7 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
                 onUpdate={updateTransaction}
                 onAdd={addTransaction}
                 onRemove={removeTransaction}
+                onRemovePlace={t => void removeTransactionPlace(t)}
                 saved={savedTransaction}
               />
             </div>
@@ -1081,6 +1128,7 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
         onUpdate={updateTransaction}
         onAdd={addTransaction}
         onRemove={removeTransaction}
+        onRemovePlace={t => void removeTransactionPlace(t)}
         saved={savedTransaction}
         editRequestId={editRequest?.monthKey === month.monthKey ? editRequest.id : undefined}
         onEditRequestHandled={clearEditRequest}
@@ -1113,6 +1161,7 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
         onAddClick={() => setNewTransaction({ category })}
         onUpdate={updateTransaction}
         onRemove={removeTransaction}
+        onRemovePlace={t => void removeTransactionPlace(t)}
         onAdd={addTransaction}
         categories={visibleCategories}
         sharedPercent={month.sharedPercent}
@@ -1495,6 +1544,7 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
         cardName={p => cardOfDetected(p)?.name}
         onInclude={(p, plan) => void quickInclude(p, plan)}
         onEdit={p => void startInclude(p)}
+        onRemovePlace={p => void removeDetectedPlace(p)}
         onDiscard={p => void discardDetected(p)}
         onRestore={p => void detected.setStatus(p.id, 'pending')}
         onOpenSettings={() => {

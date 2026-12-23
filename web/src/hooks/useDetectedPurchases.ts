@@ -35,9 +35,9 @@ export function useDetectedPurchases(enabled: boolean) {
     };
   }, [enabled, refresh]);
 
-  const setStatus = useCallback(async (id: string, status: DetectedStatus) => {
+  const change = useCallback(async (id: string, action: () => Promise<DetectedPurchase>) => {
     try {
-      const updated = await api.setDetectedStatus(id, status);
+      const updated = await action();
       setItems(prev => prev.map(i => (i.id === id ? updated : i)));
       return true;
     } catch (e) {
@@ -50,6 +50,8 @@ export function useDetectedPurchases(enabled: boolean) {
     items,
     pendingCount: items.filter(i => i.status === 'pending').length,
     refresh,
-    setStatus,
+    /** Fora de pendente, a API apaga o local do aviso */
+    setStatus: (id: string, status: DetectedStatus) => change(id, () => api.setDetectedStatus(id, status)),
+    setPlace: (id: string, place: string | null) => change(id, () => api.setDetectedPlace(id, place)),
   };
 }

@@ -22,7 +22,8 @@ public sealed record LancamentoResolvido(
     int? TotalParcelas,
     IReadOnlyList<ItemResolvido> Itens,
     bool Recorrente = false,
-    Guid? TagId = null)
+    Guid? TagId = null,
+    string? Local = null)
 {
     public bool EhGasto => Categoria != CategoriaLancamento.Receita;
 
@@ -43,7 +44,7 @@ public sealed record LancamentoResolvido(
 
     public static LancamentoResolvido De(Lancamento l) =>
         new(l.Id, l.Categoria, l.Descricao, l.Valor, l.Data, l.CartaoId, l.ParcelaAtual, l.TotalParcelas,
-            l.Itens.OrderBy(i => i.Data).Select(ItemResolvido.De).ToList(), l.Recorrente, l.TagId);
+            l.Itens.OrderBy(i => i.Data).Select(ItemResolvido.De).ToList(), l.Recorrente, l.TagId, l.Local);
 }
 
 /// <param name="Compartilhados">Total dos gastos compartilhados (valor cheio).</param>
@@ -230,6 +231,8 @@ public sealed class ResolvedorDeMeses
         return l with
         {
             Id = IdDerivado(competencia, l.Id),
+            // O local é o da compra original
+            Local = null,
             Data = Competencia.MesmoDiaEm(l.Data, competencia),
             ParcelaAtual = l.TemParcelaSeguinte ? l.ParcelaAtual + 1 : l.ParcelaAtual,
             Itens = l.Itens

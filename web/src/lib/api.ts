@@ -85,6 +85,7 @@ interface LancamentoDto {
   itens: { id: string; descricao: string; valor: number; data: string; tagId: string | null; cartaoId: string | null }[];
   recorrente: boolean;
   tagId: string | null;
+  local: string | null;
 }
 interface MesDto {
   competencia: string;
@@ -186,6 +187,7 @@ const toTransaction = (l: LancamentoDto): Transaction => ({
     : undefined,
   recurring: l.recorrente || undefined,
   tagId: l.tagId ?? undefined,
+  place: l.local ?? undefined,
 });
 
 const toMonth = (m: MesDto): MonthView => ({
@@ -262,6 +264,8 @@ const fromDraft = (draft: TransactionDraft) => ({
   itens: draft.items?.map(i => ({ descricao: i.description, valor: i.value, data: i.date, tagId: i.tagId ?? null, cartaoId: i.cardId ?? null })) ?? null,
   recorrente: draft.recurring ?? false,
   tagId: draft.tagId ?? null,
+  // Ausente não vai no JSON (a API mantém o que tem); vazio apaga
+  local: draft.place === null ? '' : draft.place,
 });
 
 // ---------- Endpoints ----------
@@ -300,7 +304,7 @@ interface AnaliseFaturaDto {
 
 interface CompraDetectadaDto {
   id: string; loja: string; valor: number; data: string; hora: string; finalDoCartao: string;
-  status: 'Pendente' | 'Incluida' | 'Descartada';
+  status: 'Pendente' | 'Incluida' | 'Descartada'; local: string | null;
 }
 interface ChaveDeCapturaDto { ativa: boolean; prefixo: string | null; criadaEm: string | null; ultimoUsoEm: string | null }
 
@@ -314,6 +318,7 @@ const toDetected = (c: CompraDetectadaDto): DetectedPurchase => ({
   date: c.data,
   time: c.hora,
   cardLast4: c.finalDoCartao,
+  place: c.local ?? undefined,
   status: DETECTED_FROM_API[c.status],
 });
 
@@ -447,6 +452,10 @@ const httpApi = {
   /** Só muda o status do aviso; o lançamento é criado pelo fluxo normal de novo lançamento */
   setDetectedStatus: async (id: string, status: DetectedStatus) =>
     toDetected(await request<CompraDetectadaDto>('POST', `/compras-detectadas/${id}/${DETECTED_PATH[status]}`)),
+
+  /** Local de um aviso pendente; null apaga */
+  setDetectedPlace: async (id: string, place: string | null) =>
+    toDetected(await request<CompraDetectadaDto>('PUT', `/compras-detectadas/${id}/local`, { local: place })),
 
   getCaptureKey: async () => toCaptureKey(await request<ChaveDeCapturaDto>('GET', '/chave-de-captura')),
 

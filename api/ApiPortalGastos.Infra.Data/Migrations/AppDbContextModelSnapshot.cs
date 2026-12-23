@@ -177,6 +177,10 @@ namespace ApiPortalGastos.Infra.Data.Migrations
                     b.Property<TimeOnly>("Hora")
                         .HasColumnType("time without time zone");
 
+                    b.Property<string>("Local")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<string>("Loja")
                         .IsRequired()
                         .HasMaxLength(120)
@@ -299,6 +303,10 @@ namespace ApiPortalGastos.Infra.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
+
+                    b.Property<string>("Local")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<Guid>("MesId")
                         .HasColumnType("uuid");
