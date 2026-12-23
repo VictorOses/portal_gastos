@@ -460,3 +460,47 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261223192821_ChavesDeAcesso') THEN
+    CREATE TABLE chaves_de_acesso (
+        "Id" uuid NOT NULL,
+        "UsuarioId" uuid NOT NULL,
+        "Credencial" character varying(1364) NOT NULL,
+        "ChavePublica" bytea NOT NULL,
+        "Contador" bigint NOT NULL,
+        "Aparelho" character varying(60) NOT NULL,
+        "UltimoUsoEm" timestamp with time zone,
+        "CriadoEm" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_chaves_de_acesso" PRIMARY KEY ("Id"),
+        CONSTRAINT "FK_chaves_de_acesso_usuarios_UsuarioId" FOREIGN KEY ("UsuarioId") REFERENCES usuarios ("Id") ON DELETE CASCADE
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261223192821_ChavesDeAcesso') THEN
+    CREATE UNIQUE INDEX "IX_chaves_de_acesso_Credencial" ON chaves_de_acesso ("Credencial");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261223192821_ChavesDeAcesso') THEN
+    CREATE INDEX "IX_chaves_de_acesso_UsuarioId" ON chaves_de_acesso ("UsuarioId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261223192821_ChavesDeAcesso') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261223192821_ChavesDeAcesso', '8.0.32');
+    END IF;
+END $EF$;
+COMMIT;
+

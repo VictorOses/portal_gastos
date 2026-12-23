@@ -1,26 +1,37 @@
 import React, { useEffect, useState } from 'react';
-import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Eye, EyeOff, Loader2, ScanFace } from 'lucide-react';
 import { motion } from 'motion/react';
 import { cn } from '../lib/utils';
-import { api, isMockApi } from '../lib/api';
+import { ApiError, api, isMockApi } from '../lib/api';
+import type { Passkey } from '../hooks/usePasskey';
 import { Session } from '../types';
 import { AppLogo } from './AppLogo';
 
 interface LoginScreenProps {
-  onAuthenticated: (session: Session) => void;
+  onAuthenticated: (session: Session, withPasskey: boolean) => void;
+  passkey: Passkey;
 }
 
 const inputClass = "w-full bg-raised border border-edge rounded-xl px-4 py-3 placeholder:text-muted focus:outline-none focus:border-accent transition-colors";
 const labelClass = "block text-xs font-medium text-muted uppercase tracking-wider mb-1.5 ml-1";
 
 // Cadastro não é público (só quem já está logado cria conta nova, em Mais → Criar conta).
-export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
+export function LoginScreen({ onAuthenticated, passkey }: LoginScreenProps) {
   const [form, setForm] = useState({ email: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Preenchido no modo offline e quando a API está em modo demonstração
   const [demoCredentials, setDemoCredentials] = useState<{ email: string; password: string } | null>(null);
+
+  // Quem ativou a biometria neste aparelho vê primeiro ela; a senha continua a um toque
+  const [prefersPassword, setPrefersPassword] = useState(false);
+  const canUsePasskey = passkey.available && !!passkey.mark;
+  const showPasskey = canUsePasskey && !prefersPassword;
+  const switchTo = (password: boolean) => {
+    setPrefersPassword(password);
+    setError('');
+  };
 
   useEffect(() => {
     api.getDemoCredentials().then(setDemoCredentials);
@@ -39,8 +50,22 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
     setIsSubmitting(true);
     try {
       const session = await api.login(form.email, form.password);
-      onAuthenticated(session);
+      onAuthenticated(session, false);
     } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível entrar.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const enterWithPasskey = async () => {
+    setError('');
+    setIsSubmitting(true);
+    try {
+      onAuthenticated(await passkey.enter(), true);
+    } catch (err) {
+      // 401: a chave foi removida da conta, então o botão deixa de fazer sentido neste aparelho
+      if (err instanceof ApiError && err.status === 401) passkey.remember(null);
       setError(err instanceof Error ? err.message : 'Não foi possível entrar.');
     } finally {
       setIsSubmitting(false);
@@ -60,7 +85,7 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
           <p className="text-muted text-sm mt-2">Controle Financeiro Pessoal</p>
         </div>
 
-        {demoCredentials && (
+        {demoCredentials && !showPasskey && (
           <div className="mb-6 p-3 rounded-xl border border-info/30 bg-info/5 text-xs text-soft">
             <p className="font-bold text-info mb-1">
               {isMockApi ? 'Modo offline (sem API)' : 'Modo demonstração (sem MySQL)'}
@@ -85,7 +110,31 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
           </div>
         )}
 
-        <form className="space-y-4" onSubmit={handleSubmit} noValidate>
+        {showPasskey && (
+          <div className="text-center">
+            <p className="text-lg font-semibold">Olá, {passkey.mark?.name}!</p>
+            {error && <p role="alert" className="mt-3 text-sm text-bad">{error}</p>}
+            <button
+              type="button"
+              onClick={enterWithPasskey}
+              disabled={isSubmitting}
+              className="mt-5 w-full min-h-[56px] flex items-center justify-center gap-2.5 bg-accent-solid hover:bg-accent-solid-hover disabled:opacity-60 disabled:cursor-wait text-on-accent font-bold rounded-2xl transition-all active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              {isSubmitting ? <Loader2 className="w-6 h-6 animate-spin" aria-hidden="true" /> : <ScanFace className="w-6 h-6" aria-hidden="true" />}
+              Entrar com {passkey.device.method}
+            </button>
+            <button
+              type="button"
+              onClick={() => switchTo(true)}
+              disabled={isSubmitting}
+              className="mt-2 w-full min-h-[44px] text-sm text-soft hover:text-ink rounded-xl transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              Usar e-mail e senha
+            </button>
+          </div>
+        )}
+
+        {!showPasskey && <form className="space-y-4" onSubmit={handleSubmit} noValidate>
           <div>
             <label htmlFor="auth-email" className={labelClass}>E-mail</label>
             <input
@@ -131,7 +180,17 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
             {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
             Entrar no Portal
           </button>
-        </form>
+          {canUsePasskey && (
+            <button
+              type="button"
+              onClick={() => switchTo(false)}
+              className="w-full min-h-[44px] flex items-center justify-center gap-2 text-sm text-soft hover:text-ink rounded-xl transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <ScanFace className="w-4 h-4" aria-hidden="true" />
+              Voltar para {passkey.device.method}
+            </button>
+          )}
+        </form>}
       </motion.div>
     </div>
   );

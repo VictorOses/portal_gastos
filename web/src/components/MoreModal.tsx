@@ -1,4 +1,4 @@
-import { LogOut, DatabaseBackup, UserRound, Tag as TagIcon, Users as UsersIcon, KeyRound, Settings, Sun, Moon, SunMoon, PiggyBank } from 'lucide-react';
+import { LogOut, DatabaseBackup, UserRound, Tag as TagIcon, Users as UsersIcon, KeyRound, ScanFace, Settings, Sun, Moon, SunMoon, PiggyBank } from 'lucide-react';
 import { useModal } from '../hooks/useModal';
 import { cn } from '../lib/utils';
 import { ThemeChoice } from '../lib/theme';
@@ -18,6 +18,10 @@ interface MoreModalProps {
   onOpenUsers?: () => void;
   /** Ausente no modo offline: as configurações dependem da API */
   onOpenSettings?: () => void;
+  /** Ausente no modo offline: quem confere a biometria é a API */
+  onOpenAccessKeys?: () => void;
+  /** Este aparelho já entra com a biometria */
+  hasAccessKey: boolean;
   onLogout: () => void;
   themeChoice: ThemeChoice;
   onChangeTheme: (choice: ThemeChoice) => void;
@@ -35,7 +39,7 @@ const THEMES: { id: ThemeChoice; label: string; icon: typeof Sun }[] = [
 const itemClass = "w-full flex items-center gap-3 min-h-[52px] px-3 rounded-xl text-sm text-left transition-colors focus:outline-none focus-visible:bg-ink/10";
 
 /** Aba "Mais": o que se usa de vez em quando (tags, configurações, backup, tema, sair) */
-export function MoreModal({ isOpen, onClose, user, onOpenTags, onOpenBackup, onChangePassword, onOpenUsers, onOpenSettings, onLogout, themeChoice, onChangeTheme, showPig, onTogglePig }: MoreModalProps) {
+export function MoreModal({ isOpen, onClose, user, onOpenTags, onOpenBackup, onChangePassword, onOpenUsers, onOpenSettings, onOpenAccessKeys, hasAccessKey, onLogout, themeChoice, onChangeTheme, showPig, onTogglePig }: MoreModalProps) {
   const dialogRef = useModal<HTMLDivElement>(isOpen, onClose);
 
   const select = (action: () => void) => {
@@ -62,6 +66,13 @@ export function MoreModal({ isOpen, onClose, user, onOpenTags, onOpenBackup, onC
             <DatabaseBackup className="w-4 h-4 text-accent" aria-hidden="true" />
             Backup dos dados
           </button>
+          {onOpenAccessKeys && (
+            <button type="button" onClick={() => select(onOpenAccessKeys)} className={cn(itemClass, "hover:bg-ink/5")}>
+              <ScanFace className="w-4 h-4 text-accent" aria-hidden="true" />
+              <span className="flex-1">Entrar sem senha</span>
+              <span className="text-xs text-muted">{hasAccessKey ? 'Ativado' : 'Desativado'}</span>
+            </button>
+          )}
           {onChangePassword && (
             <button type="button" onClick={() => select(onChangePassword)} className={cn(itemClass, "hover:bg-ink/5")}>
               <KeyRound className="w-4 h-4 text-accent" aria-hidden="true" />

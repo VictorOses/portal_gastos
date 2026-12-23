@@ -73,6 +73,10 @@ import { LinkTransactionModal } from './components/LinkTransactionModal';
 import { useDetectedMatches } from './hooks/useDetectedMatches';
 import { DetectedMatch, draftWithValue, IncludePlan, planInclude } from './lib/detectedMatch';
 import { MoreModal } from './components/MoreModal';
+import { AccessKeyInvite } from './components/AccessKeyInvite';
+import { AccessKeysModal } from './components/AccessKeysModal';
+import { Passkey, usePasskey } from './hooks/usePasskey';
+import { wasInvited } from './lib/passkey';
 import { SectionsModal } from './components/SectionsModal';
 import { SortableItem } from './components/SortableItem';
 import { CurrencyInput } from './components/CurrencyInput';
@@ -122,6 +126,8 @@ const isValidSession = (value: unknown): value is Session => {
 
 export default function App() {
   const { theme, choice, changeTheme } = useTheme();
+  const passkey = usePasskey();
+  const [invitePasskey, setInvitePasskey] = useState(false);
   const [storedSession, setSession] = useLocalStorageState<Session | null>(AUTH_KEY, null);
   const session = isValidSession(storedSession) ? storedSession : null;
 
@@ -155,10 +161,20 @@ export default function App() {
   return (
     <>
       {session ? (
-        <Portal session={session} onLogout={logout} themeChoice={choice} onChangeTheme={changeTheme} />
+        <Portal
+          session={session}
+          onLogout={logout}
+          themeChoice={choice}
+          onChangeTheme={changeTheme}
+          passkey={passkey}
+          invitePasskey={invitePasskey}
+          onInviteClosed={() => setInvitePasskey(false)}
+        />
       ) : (
         <LoginScreen
-          onAuthenticated={s => {
+          passkey={passkey}
+          onAuthenticated={(s, withPasskey) => {
+            setInvitePasskey(!withPasskey && passkey.available && passkey.mark?.userId !== s.user.id && !wasInvited());
             registerActivity(); // antes de ativar a sessão, para não herdar uma atividade antiga
             setSession(s);
             toast.success(`Bem-vindo(a), ${s.user.name.split(' ')[0]}!`);
@@ -182,13 +198,17 @@ export default function App() {
 }
 
 interface PortalProps {
+  passkey: Passkey;
+  /** Acabou de entrar com a senha e pode ativar a biometria */
+  invitePasskey: boolean;
+  onInviteClosed: () => void;
   session: Session;
   onLogout: () => void;
   themeChoice: ThemeChoice;
   onChangeTheme: (choice: ThemeChoice) => void;
 }
 
-function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) {
+function Portal({ passkey, invitePasskey, onInviteClosed, session, onLogout, themeChoice, onChangeTheme }: PortalProps) {
   const [currentView, setCurrentView] = useState<MainView>('home');
   // Cartões, tags e usuários são só do administrador. No modo offline (um único usuário local) tudo fica disponível.
   const canManage = isMockApi || session.user.isAdmin === true;
@@ -205,6 +225,8 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
   const [isSalaryModalOpen, setIsSalaryModalOpen] = useState(false);
   const [isDataModalOpen, setIsDataModalOpen] = useState(false);
   const [isUsersModalOpen, setIsUsersModalOpen] = useState(false);
+  const [isAccessKeysOpen, setIsAccessKeysOpen] = useState(false);
+  const [isInviteReady, setIsInviteReady] = useState(false);
   const [isChangePasswordModalOpen, setIsChangePasswordModalOpen] = useState(false);
   const [currentMonth, setCurrentMonth] = useState(new Date());
   // Dica "deslize para trocar de mês": mostrada uma única vez neste navegador
@@ -324,6 +346,13 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
     if (!month || loadedMonthKey !== monthKey || month.salary !== 0 || showMigrationBanner) return;
     // Delay slightly to allow the view to transition
     const timer = setTimeout(() => setIsSalaryModalOpen(true), 500);
+    return () => clearTimeout(timer);
+  }, [loadedMonthKey]);
+
+  // O convite da biometria espera o mês abrir e a janela do salário fechar: uma janela por vez
+  useEffect(() => {
+    if (!loadedMonthKey) return;
+    const timer = setTimeout(() => setIsInviteReady(true), 1000);
     return () => clearTimeout(timer);
   }, [loadedMonthKey]);
 
@@ -1474,6 +1503,8 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
         onChangePassword={!isMockApi && session.user.isAdmin ? undefined : () => setIsChangePasswordModalOpen(true)}
         onOpenUsers={!isMockApi && session.user.isAdmin ? () => setIsUsersModalOpen(true) : undefined}
         onOpenSettings={isMockApi ? undefined : () => setIsSettingsOpen(true)}
+        onOpenAccessKeys={isMockApi ? undefined : () => setIsAccessKeysOpen(true)}
+        hasAccessKey={passkey.mark?.userId === session.user.id}
         onLogout={onLogout}
         themeChoice={themeChoice}
         onChangeTheme={onChangeTheme}
@@ -1484,6 +1515,14 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
           setPig(null);
           setConfettiAt(null);
         }}
+      />
+
+      <AccessKeysModal isOpen={isAccessKeysOpen} onClose={() => setIsAccessKeysOpen(false)} user={session.user} passkey={passkey} />
+      <AccessKeyInvite
+        isOpen={invitePasskey && isInviteReady && !isSalaryModalOpen}
+        onClose={onInviteClosed}
+        user={session.user}
+        passkey={passkey}
       />
 
       <TagsModal

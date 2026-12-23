@@ -21,7 +21,7 @@ public class AuthService(IAppDbContext db, IHasherDeSenha hasher, IGeradorDeToke
         db.Tags.AddRange(TagService.Sugeridas(usuario.Id));
         await db.SaveChangesAsync(ct);
 
-        return CriarResposta(usuario);
+        return AbrirSessao(usuario);
     }
 
     public async Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken ct)
@@ -35,7 +35,7 @@ public class AuthService(IAppDbContext db, IHasherDeSenha hasher, IGeradorDeToke
             throw new NaoAutorizadoException("E-mail ou senha incorretos.");
         }
 
-        return CriarResposta(usuario);
+        return AbrirSessao(usuario);
     }
 
     public async Task<UsuarioDto> ObterAsync(Guid usuarioId, CancellationToken ct)
@@ -64,7 +64,8 @@ public class AuthService(IAppDbContext db, IHasherDeSenha hasher, IGeradorDeToke
         await db.SaveChangesAsync(ct);
     }
 
-    private AuthResponse CriarResposta(Usuario usuario)
+    /// <summary>Emite o token. Só chamar depois de conferir quem é a pessoa (senha ou chave de acesso).</summary>
+    internal AuthResponse AbrirSessao(Usuario usuario)
     {
         var (token, expiraEm) = geradorDeToken.Gerar(usuario);
         return new AuthResponse(token, expiraEm, UsuarioDto.De(usuario));

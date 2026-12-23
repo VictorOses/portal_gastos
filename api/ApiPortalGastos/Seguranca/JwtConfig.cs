@@ -43,6 +43,7 @@ public class GeradorDeTokenJwt(IOptions<JwtOptions> options) : IGeradorDeToken
                 new Claim(JwtRegisteredClaimNames.Sub, usuario.Id.ToString()),
                 new Claim(JwtRegisteredClaimNames.Email, usuario.Email),
                 new Claim(JwtRegisteredClaimNames.Name, usuario.Nome),
+                new Claim(JwtRegisteredClaimNames.Iat, DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(), ClaimValueTypes.Integer64),
             ],
             expires: expiraEm,
             signingCredentials: new SigningCredentials(config.ChaveDeAssinatura(), SecurityAlgorithms.HmacSha256));
@@ -53,6 +54,8 @@ public class GeradorDeTokenJwt(IOptions<JwtOptions> options) : IGeradorDeToken
 
 public static class ClaimsExtensions
 {
+    private static readonly TimeSpan EntradaRecente = TimeSpan.FromMinutes(10);
+
     public static Guid ObterUsuarioId(this ClaimsPrincipal user)
     {
         var valor = user.FindFirstValue(ClaimTypes.NameIdentifier) ?? user.FindFirstValue(JwtRegisteredClaimNames.Sub);
@@ -60,4 +63,9 @@ public static class ClaimsExtensions
             ? id
             : throw new Domain.Excecoes.NaoAutorizadoException("Sessão inválida. Entre novamente.");
     }
+
+    /// <summary>A sessão foi aberta há poucos minutos: a pessoa acabou de provar quem é.</summary>
+    public static bool AcabouDeEntrar(this ClaimsPrincipal user) =>
+        long.TryParse(user.FindFirstValue(JwtRegisteredClaimNames.Iat), out var emitido)
+        && DateTimeOffset.UtcNow - DateTimeOffset.FromUnixTimeSeconds(emitido) <= EntradaRecente;
 }

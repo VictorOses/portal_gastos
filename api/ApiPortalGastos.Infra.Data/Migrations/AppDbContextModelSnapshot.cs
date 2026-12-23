@@ -116,6 +116,48 @@ namespace ApiPortalGastos.Infra.Data.Migrations
                     b.ToTable("categorias_ocultas", (string)null);
                 });
 
+            modelBuilder.Entity("ApiPortalGastos.Domain.Entidades.ChaveDeAcesso", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Aparelho")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<byte[]>("ChavePublica")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("bytea");
+
+                    b.Property<long>("Contador")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Credencial")
+                        .IsRequired()
+                        .HasMaxLength(1364)
+                        .HasColumnType("character varying(1364)");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("UltimoUsoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Credencial")
+                        .IsUnique();
+
+                    b.HasIndex("UsuarioId");
+
+                    b.ToTable("chaves_de_acesso", (string)null);
+                });
+
             modelBuilder.Entity("ApiPortalGastos.Domain.Entidades.ChaveDeCaptura", b =>
                 {
                     b.Property<Guid>("Id")
@@ -465,6 +507,15 @@ namespace ApiPortalGastos.Infra.Data.Migrations
                 });
 
             modelBuilder.Entity("ApiPortalGastos.Domain.Entidades.CategoriaOculta", b =>
+                {
+                    b.HasOne("ApiPortalGastos.Domain.Entidades.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ApiPortalGastos.Domain.Entidades.ChaveDeAcesso", b =>
                 {
                     b.HasOne("ApiPortalGastos.Domain.Entidades.Usuario", null)
                         .WithMany()

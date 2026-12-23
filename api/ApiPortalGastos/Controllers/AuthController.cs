@@ -13,7 +13,7 @@ namespace ApiPortalGastos.Controllers;
 [Route("api/auth")]
 [EnableRateLimiting("auth")]
 public class AuthController(
-    AuthService auth, UsuarioAdminService usuariosAdmin, AdministradoresConfig administradores, IWebHostEnvironment ambiente) : ControllerBase
+    AuthService auth, ChaveDeAcessoService chavesDeAcesso, UsuarioAdminService usuariosAdmin, AdministradoresConfig administradores, IWebHostEnvironment ambiente) : ControllerBase
 {
     /// <summary>
     /// Cria uma conta nova. Só administradores criam (não é cadastro público) — a sessão de
@@ -27,6 +27,16 @@ public class AuthController(
     [HttpPost("login")]
     public async Task<ActionResult<SessaoDto>> Login(LoginRequest request, CancellationToken ct) =>
         Ok(DefinirCookieEResponder(await auth.LoginAsync(request, ct)));
+
+    /// <summary>Primeiro passo para entrar com a biometria: o pedido que o navegador repassa ao aparelho.</summary>
+    [HttpPost("chave-de-acesso/opcoes")]
+    public ActionResult<PedidoDeChaveDeAcessoDto> PrepararEntradaComChave() => Ok(chavesDeAcesso.PrepararEntrada());
+
+    /// <summary>Segundo passo: confere a resposta assinada pelo aparelho e abre a sessão, como no login com senha.</summary>
+    [HttpPost("chave-de-acesso")]
+    [RequestSizeLimit(64 * 1024)]
+    public async Task<ActionResult<SessaoDto>> EntrarComChave(EntrarComChaveDeAcessoRequest request, CancellationToken ct) =>
+        Ok(DefinirCookieEResponder(await chavesDeAcesso.EntrarAsync(request, ct)));
 
     [HttpPost("logout")]
     public IActionResult Logout()

@@ -38,7 +38,10 @@ public class UsuarioAdminService(IAppDbContext db, IHasherDeSenha hasher, Admini
         return UsuarioAdminDto.De(usuario, administradores.EhAdministrador(usuario.Email, usuario.Administrador));
     }
 
-    /// <summary>Gera uma senha aleatória e devolve o texto uma única vez; só o hash é gravado.</summary>
+    /// <summary>
+    /// Gera uma senha aleatória e devolve o texto uma única vez; só o hash é gravado. Também remove as chaves de acesso: quem
+    /// tinha entrado indevidamente na conta não pode continuar entrando com a própria biometria.
+    /// </summary>
     public async Task<SenhaTemporariaDto> RedefinirSenhaAsync(Guid adminId, Guid usuarioId, CancellationToken ct)
     {
         await ExigirAdministradorAsync(adminId, ct);
@@ -47,6 +50,7 @@ public class UsuarioAdminService(IAppDbContext db, IHasherDeSenha hasher, Admini
 
         var senha = GerarSenhaTemporaria();
         usuario.DefinirSenhaHash(hasher.Gerar(senha));
+        db.ChavesDeAcesso.RemoveRange(await db.ChavesDeAcesso.Where(c => c.UsuarioId == usuarioId).ToListAsync(ct));
         await db.SaveChangesAsync(ct);
         return new SenhaTemporariaDto(senha);
     }
@@ -79,6 +83,7 @@ public class UsuarioAdminService(IAppDbContext db, IHasherDeSenha hasher, Admini
         db.CategoriasOcultas.RemoveRange(await db.CategoriasOcultas.Where(c => c.UsuarioId == usuarioId).ToListAsync(ct));
         db.ComprasDetectadas.RemoveRange(await db.ComprasDetectadas.Where(c => c.UsuarioId == usuarioId).ToListAsync(ct));
         db.ChavesDeCaptura.RemoveRange(await db.ChavesDeCaptura.Where(c => c.UsuarioId == usuarioId).ToListAsync(ct));
+        db.ChavesDeAcesso.RemoveRange(await db.ChavesDeAcesso.Where(c => c.UsuarioId == usuarioId).ToListAsync(ct));
         db.Usuarios.Remove(usuario);
         await db.SaveChangesAsync(ct);
     }

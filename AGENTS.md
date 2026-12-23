@@ -32,6 +32,7 @@ Convenção deste documento:
 | Provider PostgreSQL | `Npgsql.EntityFrameworkCore.PostgreSQL` 8.0.11 |
 | Autenticação | `Microsoft.AspNetCore.Authentication.JwtBearer` 8.0.32 |
 | Hash de senha | `BCrypt.Net-Next` 4.0.3 (custo 11) |
+| Chave de acesso (WebAuthn) | `Fido2` 4.3.3 (Infra.Data); exige `Microsoft.Extensions.Configuration.Abstractions` 9.0.0 no IoC. Não usar 3.x nem 4.x anterior à 4.3.1 (falhas de segurança corrigidas) |
 | Swagger | `Swashbuckle.AspNetCore` 6.9.0 (só em `Development`) |
 | Ferramenta local | `dotnet-ef` 8.0.32 (`api/.config/dotnet-tools.json`) |
 | Testes | xUnit 2.9.3, `xunit.runner.visualstudio` 2.8.2, `Microsoft.NET.Test.Sdk` 17.14.1, `Microsoft.AspNetCore.Mvc.Testing` 8.0.32 |
@@ -235,10 +236,17 @@ Fonte principal: `api/ApiPortalGastos.Application/Financas/ResolvedorDeMeses.cs`
   - No PUT do lançamento: omitido = mantém; vazio = apaga. Itens de grupo não têm local.
 - **Backup:** importação só em conta vazia, salvo `substituir=true` (409 caso contrário); limite de 10 MB. Leva meses (com saldo
   anterior informado e anotação; lançamentos com o local), cartões (inclusive removidos), tags, categorias escondidas e nomes da conciliação; o que faltar
-  em arquivos antigos (tags, categorias escondidas, nomes) fica como está na conta. Não leva compras detectadas nem a chave do atalho.
+  em arquivos antigos (tags, categorias escondidas, nomes) fica como está na conta. Não leva compras detectadas, a chave do atalho nem as chaves de acesso.
 - **Alterar senha:** `PATCH /api/auth/senha` (usuário logado, sobre si mesmo) — exige a senha atual correta,
   mínimo 8 caracteres na nova e nova ≠ atual. Rate limit `"auth"`. Não invalida o JWT já emitido (sem lista de
   revogação: a sessão corrente continua válida até expirar).
+- **Entrar sem senha / chave de acesso** (`ChaveDeAcessoService`, `Infra.Data/Seguranca/VerificadorFido2.cs`, tabela `chaves_de_acesso`): Face ID, Windows Hello etc.
+  no lugar da senha, que **continua valendo**. Só a chave pública e o nome do aparelho ficam no banco; a biometria nunca sai do aparelho.
+  - Ativar pede a senha, dispensada até 10 minutos depois de entrar (claim `iat`; é o caso do convite). Até 10 aparelhos por conta.
+  - Cada pedido vale uma vez e por 5 minutos (`PedidosDeChaveDeAcesso`, na memória). O pedido de entrada não diz de quem é a chave, e toda
+    recusa tem a mesma mensagem.
+  - As chaves valem só para `ChaveDeAcesso:Dominio`: **mudar o domínio invalida todas** (cada pessoa ativa de novo).
+  - Redefinir a senha pela tela Usuários remove as chaves da conta; trocar a própria senha não.
 - **Administração de usuários** (`UsuarioAdminService`, `Controllers/UsuariosController.cs`): só quem é
   administrador acessa.
   - Administrador = campo `Administrador` do usuário **ou** e-mail presente em `Admin__Emails` (config, separado
@@ -375,6 +383,9 @@ serviços, `web/src/lib/mockApi.ts` (item 8), `web/src/lib/categories.ts`, teste
   telas, ajustar texto e desenho juntos.
 - **Pergunte ao app**: `AskModal` (aberto pela busca da lupa, só se `api.getAskStatus()` disser que está disponível), `lib/question.ts` (frase, resumo e sugestões) e
   `lib/questionReader.ts` (leitor simples, sem IA, usado **só** pelo modo offline). A conversa some ao fechar.
+- **Entrar sem senha**: `lib/passkey.ts` (conversa com o navegador e o que o aparelho lembra), `usePasskey`, `AccessKeysModal` (Mais) e `AccessKeyInvite` (convite depois
+  do login com senha, uma vez por aparelho e só depois de fechar "Configurar o mês"). Guarda no aparelho só o primeiro nome e o identificador da chave
+  (`portal_gastos_entrar_sem_senha`), que não são segredo. Não existe no modo offline.
 - **Administração de usuários**: `UsersModal.tsx` (só visível/útil para quem é administrador).
 - **Alterar senha**: `ChangePasswordModal.tsx` — inclui medidor de força de senha (feedback visual local, não
   bloqueia envio; a única validação que bloqueia é o mínimo de 8 caracteres do backend).
@@ -400,7 +411,7 @@ serviços, `web/src/lib/mockApi.ts` (item 8), `web/src/lib/categories.ts`, teste
 
 ## 10. Testes e validação
 
-- **Backend [Fato]:** `api/ApiPortalGastos.Tests`, 374 casos (contagem do `dotnet test`, já expandindo
+- **Backend [Fato]:** `api/ApiPortalGastos.Tests`, 399 casos (contagem do `dotnet test`, já expandindo
   `[Theory]`/`[InlineData]`) — `pnpm test` ou
   `dotnet test api/ApiPortalGastos.sln`. Não exigem PostgreSQL:
   - Testes de serviço: `Ambiente` cria um banco InMemory por teste e `NovoContexto()` simula requisições novas;
@@ -409,7 +420,7 @@ serviços, `web/src/lib/mockApi.ts` (item 8), `web/src/lib/categories.ts`, teste
     `ApiHttpTests` garante o contrato JSON consumido por `web/src/lib/api.ts`.
   - Organização por funcionalidade (um arquivo por regra/feature: `TagsTests`, `ResetarMesTests`...).
 - **Frontend [Fato]:** só as estimativas (`web/src/lib/estimates.ts`, usadas pelo Dashboard e pelo "Posso comprar?"), as tarefas da
-  anotação do mês (`note.ts`), o visual dos cartões (`cardBrand.ts`), a busca (`search.ts`), as perguntas (`question.ts`/`questionReader.ts`), o porquinho (`pig.ts`), a lista por dia (`dayEntries.ts`), o local da compra (`place.ts`) e os temas (`theme.test.mjs`: contraste nos dois modos, nenhuma cor fixa nas telas) têm testes automatizados em `web/tests/`: `pnpm test:web` (executor do Node, sem dependência extra; também roda em `pnpm test`, mas ainda não no CI).
+  anotação do mês (`note.ts`), o visual dos cartões (`cardBrand.ts`), a busca (`search.ts`), as perguntas (`question.ts`/`questionReader.ts`), o porquinho (`pig.ts`), a lista por dia (`dayEntries.ts`), o local da compra (`place.ts`), a chave de acesso (`passkey.ts`) e os temas (`theme.test.mjs`: contraste nos dois modos, nenhuma cor fixa nas telas) têm testes automatizados em `web/tests/`: `pnpm test:web` (executor do Node, sem dependência extra; também roda em `pnpm test`, mas ainda não no CI).
   No restante, validar com `pnpm lint` (= `tsc --noEmit`) e `pnpm --dir web build`.
 - **Build completo:** `pnpm build` (front + `dotnet build`).
 - Limitação [Fato]: o provider InMemory não valida constraints relacionais/SQL do PostgreSQL; mudanças de mapeamento

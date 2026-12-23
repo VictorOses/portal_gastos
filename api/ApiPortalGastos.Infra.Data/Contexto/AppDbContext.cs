@@ -15,6 +15,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ApelidoDeLoja> ApelidosDeLoja => Set<ApelidoDeLoja>();
     public DbSet<CompraDetectada> ComprasDetectadas => Set<CompraDetectada>();
     public DbSet<ChaveDeCaptura> ChavesDeCaptura => Set<ChaveDeCaptura>();
+    public DbSet<ChaveDeAcesso> ChavesDeAcesso => Set<ChaveDeAcesso>();
     public DbSet<InscricaoPush> InscricoesPush => Set<InscricaoPush>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

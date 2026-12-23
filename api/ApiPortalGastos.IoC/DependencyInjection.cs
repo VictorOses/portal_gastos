@@ -32,6 +32,11 @@ public static class DependencyInjection
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
         services.AddSingleton<IHasherDeSenha, HasherDeSenhaBCrypt>();
         services.AddSingleton<IExtratorDePdf, ExtratorDePdfPig>();
+        // Chaves de acesso (Face ID etc.): o domínio e as origens vêm do appsettings
+        services.AddSingleton(new ChaveDeAcessoConfig(
+            configuration["ChaveDeAcesso:Dominio"], configuration.GetSection("ChaveDeAcesso:Origens").GetChildren().Select(o => o.Value)));
+        services.AddSingleton<IVerificadorDeChaveDeAcesso, VerificadorFido2>();
+        services.AddSingleton(new PedidosDeChaveDeAcesso(TimeProvider.System));
         // E-mails administradores de partida (Admin__Emails no ambiente). Sem lista, só quem tem o campo no banco.
         services.AddSingleton(new AdministradoresConfig(configuration["Admin:Emails"]));
         // Chaves VAPID do Web Push (Push__ChavePublica/Push__ChavePrivada). Sem configuração, o envio vira no-op.
@@ -57,6 +62,7 @@ public static class DependencyInjection
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
         services.AddScoped<AuthService>();
+        services.AddScoped<ChaveDeAcessoService>();
         services.AddScoped<CartaoService>();
         services.AddScoped<TagService>();
         services.AddScoped<MesService>();

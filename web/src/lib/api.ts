@@ -1,6 +1,7 @@
-import { AppState, CaptureKeyStatus, Category, CategoriaGasto, CreditCard, DetectedPurchase, DetectedStatus, Direcao, GastoPorTag, HistoryPoint, Insights, InvoiceAnalysis, InvoiceFile, InvoiceLink, InvoiceLinkInput, MaiorGasto, ManagedUser, MesCategoria, MonthChanges, MonthView, SearchResult, Session, Tag, Transaction, TransactionDraft, User } from '../types';
+import { AccessKey, AppState, CaptureKeyStatus, Category, CategoriaGasto, CreditCard, DetectedPurchase, DetectedStatus, Direcao, GastoPorTag, HistoryPoint, Insights, InvoiceAnalysis, InvoiceFile, InvoiceLink, InvoiceLinkInput, MaiorGasto, ManagedUser, MesCategoria, MonthChanges, MonthView, SearchResult, Session, Tag, Transaction, TransactionDraft, User } from '../types';
 import { ApiError, ImportResult } from './apiError';
 import { createMockApi } from './mockApi';
+import type { PasskeyOptions } from './passkey';
 import type { AskAnswer, AskMode, AskQuery, AskStatus } from './question';
 
 export { ApiError } from './apiError';
@@ -26,7 +27,7 @@ export function configureApi(token: string | null, handleUnauthorized: () => voi
   onUnauthorized = handleUnauthorized;
 }
 
-const AUTH_PATHS_SEM_SESSAO = ['/auth/login', '/auth/registrar'];
+const AUTH_PATHS_SEM_SESSAO = ['/auth/login', '/auth/registrar', '/auth/chave-de-acesso', '/auth/chave-de-acesso/opcoes'];
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   let response: Response;
@@ -71,6 +72,8 @@ const CATEGORY_FROM_API = Object.fromEntries(
 interface UsuarioDto { id: string; nome: string; email: string; administrador?: boolean }
 interface UsuarioAdminDto { id: string; nome: string; email: string; administrador: boolean; criadoEm: string }
 interface AuthResponse { expiraEm: string; usuario: UsuarioDto }
+interface ChaveDeAcessoDto { id: string; credencial: string; aparelho: string; criadaEm: string; ultimoUsoEm: string | null }
+interface PedidoDeChaveDeAcessoDto { id: string; opcoes: PasskeyOptions }
 interface CartaoDto { id: string; nome: string; limite: number; diaFechamento: number }
 interface TagDto { id: string; nome: string; ativa: boolean }
 interface LancamentoDto {
@@ -322,6 +325,14 @@ const toDetected = (c: CompraDetectadaDto): DetectedPurchase => ({
   status: DETECTED_FROM_API[c.status],
 });
 
+const toAccessKey = (c: ChaveDeAcessoDto): AccessKey => ({
+  id: c.id,
+  credential: c.credencial,
+  device: c.aparelho,
+  createdAt: c.criadaEm,
+  lastUsedAt: c.ultimoUsoEm ?? undefined,
+});
+
 const toCaptureKey = (c: ChaveDeCapturaDto): CaptureKeyStatus => ({
   active: c.ativa,
   prefix: c.prefixo ?? undefined,
@@ -456,6 +467,28 @@ const httpApi = {
   /** Local de um aviso pendente; null apaga */
   setDetectedPlace: async (id: string, place: string | null) =>
     toDetected(await request<CompraDetectadaDto>('PUT', `/compras-detectadas/${id}/local`, { local: place })),
+
+  /** Entrar sem senha: aparelhos que entram com a biometria (a conversa com o aparelho fica em lib/passkey.ts) */
+  getAccessKeys: async () => (await request<ChaveDeAcessoDto[]>('GET', '/chaves-de-acesso')).map(toAccessKey),
+
+  /** Sem senha, a API só aceita logo depois de entrar */
+  prepareAccessKey: async (password?: string) => {
+    const { id, opcoes } = await request<PedidoDeChaveDeAcessoDto>('POST', '/chaves-de-acesso/opcoes', { senha: password });
+    return { id, options: opcoes };
+  },
+
+  createAccessKey: async (id: string, response: unknown, device: string) =>
+    toAccessKey(await request<ChaveDeAcessoDto>('POST', '/chaves-de-acesso', { id, resposta: response, aparelho: device })),
+
+  removeAccessKey: (id: string) => request<void>('DELETE', `/chaves-de-acesso/${id}`),
+
+  prepareAccessKeyLogin: async () => {
+    const { id, opcoes } = await request<PedidoDeChaveDeAcessoDto>('POST', '/auth/chave-de-acesso/opcoes');
+    return { id, options: opcoes };
+  },
+
+  loginWithAccessKey: async (id: string, response: unknown) =>
+    toSession(await request<AuthResponse>('POST', '/auth/chave-de-acesso', { id, resposta: response })),
 
   getCaptureKey: async () => toCaptureKey(await request<ChaveDeCapturaDto>('GET', '/chave-de-captura')),
 

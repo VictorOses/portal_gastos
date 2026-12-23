@@ -304,6 +304,17 @@ export interface DetectedPurchase {
   status: DetectedStatus;
 }
 
+/** Aparelho que entra com a biometria */
+export interface AccessKey {
+  id: string;
+  /** Identificador da chave no aparelho (base64url) */
+  credential: string;
+  /** "iPhone", "Computador"... */
+  device: string;
+  createdAt: string;
+  lastUsedAt?: string;
+}
+
 export interface CaptureKeyStatus {
   active: boolean;
   /** Começo da chave, para reconhecer a ativa */

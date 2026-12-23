@@ -890,6 +890,22 @@ export function createMockApi(getToken: () => string | null, onUnauthorized: () 
     setDetectedPlace: async (): Promise<never> => {
       throw new ApiError(400, 'As compras detectadas não funcionam no modo offline: é preciso a API.');
     },
+    // Entrar sem senha: quem confere a assinatura do aparelho é a API; no modo offline a opção nem aparece
+    getAccessKeys: async () => [],
+    prepareAccessKey: async (): Promise<never> => {
+      throw new ApiError(400, 'Entrar sem senha não funciona no modo offline: é preciso a API.');
+    },
+    createAccessKey: async (): Promise<never> => {
+      throw new ApiError(400, 'Entrar sem senha não funciona no modo offline: é preciso a API.');
+    },
+    removeAccessKey: async () => {},
+    prepareAccessKeyLogin: async (): Promise<never> => {
+      throw new ApiError(400, 'Entrar sem senha não funciona no modo offline: é preciso a API.');
+    },
+    loginWithAccessKey: async (): Promise<never> => {
+      throw new ApiError(400, 'Entrar sem senha não funciona no modo offline: é preciso a API.');
+    },
+
     getCaptureKey: async () => ({ active: false }),
     createCaptureKey: async (): Promise<never> => {
       throw new ApiError(400, 'A chave do atalho não funciona no modo offline: é preciso a API.');

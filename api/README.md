@@ -66,6 +66,7 @@ dotnet test
 | `Jwt:Chave` | `appsettings.Development.json` (só dev) | **Em produção**, defina por variável de ambiente (`Jwt__Chave`), com 32+ caracteres aleatórios |
 | `Jwt:ExpiracaoHoras` | `appsettings.json` | Padrão: 24 h |
 | `Cors:Origens` | `appsettings.json` | Origens do front que podem chamar a API diretamente |
+| `ChaveDeAcesso:Dominio` / `ChaveDeAcesso:Origens` | `appsettings.json` (dev: `appsettings.Development.json`) | Endereço em que o "Entrar sem senha" vale. Mudar o domínio invalida as chaves já ativadas |
 | `Push:ChavePublica` / `Push:ChavePrivada` | user-secrets / variável de ambiente (dev: `appsettings.Development.json`) | Par VAPID para notificação Web Push (ex.: aviso de compra detectada). Gere com `WebPush.VapidHelper.GenerateVapidKeys()`; nunca reaproveite a chave de dev em produção. Sem configurar, o envio é desligado (best-effort, não quebra a captura) |
 | `Push:Assunto` | user-secrets / variável de ambiente (opcional) | Identifica o remetente perante o serviço de push do navegador (protocolo VAPID, ex.: `mailto:contato@seudominio.com`); não envia e-mail. Opcional — sem configurar, usa um valor padrão |
 | `Gemini:Chave` | user-secrets / variável de ambiente (`Gemini__Chave`) | Chave do Gemini (https://aistudio.google.com/apikey) para o "Pergunte ao app". Opcional: sem ela, o recurso fica escondido. No plano gratuito, o Google pode usar o que recebe para melhorar os produtos dele |
@@ -99,7 +100,7 @@ Pontos importantes:
 
 ## Rotas
 
-Todas exceto `login` exigem sessão autenticada — normalmente via o cookie httpOnly que `login` define
+Todas exceto `login` e `chave-de-acesso` exigem sessão autenticada — normalmente via o cookie httpOnly que `login` define
 automaticamente (`credentials: 'include'` no front), ou via `Authorization: Bearer <token>` para
 chamadas diretas (ex.: Swagger, scripts). **`registrar` não é público**: só quem já tem sessão pode
 criar conta nova (não existe fluxo de autocadastro). Erros vêm como ProblemDetails com a mensagem em
@@ -110,12 +111,17 @@ por IP, 429 ao estourar).
 |---|---|---|
 | POST | `/api/auth/registrar` | Cria conta nova com perfil `administrador` true/false (**só administrador**, 403 para os demais; não muda a sessão de quem está criando) |
 | GET | `/api/usuarios` | Contas cadastradas, sem senhas (**só administrador**: campo `Administrador` do usuário ou e-mail em `Admin__Emails`, separados por vírgula) |
-| POST | `/api/usuarios/{id}/redefinir-senha` | Gera senha temporária aleatória; o texto só vem nessa resposta (**só administrador**) |
+| POST | `/api/usuarios/{id}/redefinir-senha` | Gera senha temporária aleatória; o texto só vem nessa resposta. Remove também as chaves de acesso da conta (**só administrador**) |
 | DELETE | `/api/usuarios/{id}` | Exclui a conta e todos os dados dela, sem desfazer. Não exclui a si mesmo nem outro administrador (**só administrador**) |
 | POST | `/api/auth/login` | Define o cookie de sessão |
+| POST | `/api/auth/chave-de-acesso/opcoes` | Entrar sem senha, passo 1: pedido no formato WebAuthn para o aparelho (vale uma vez, por 5 minutos) |
+| POST | `/api/auth/chave-de-acesso` | Passo 2: confere a resposta assinada e define o cookie de sessão |
 | POST | `/api/auth/logout` | Apaga o cookie de sessão |
 | GET | `/api/auth/eu` | Usuário logado |
 | PATCH | `/api/auth/senha` | Troca a senha do usuário logado (mínimo de 8 caracteres) |
+| GET/POST | `/api/chaves-de-acesso` | Aparelhos que entram com a biometria / ativa um (resposta ao pedido de `opcoes`) |
+| POST | `/api/chaves-de-acesso/opcoes` | Pedido para ativar. Exige `senha`, dispensada até 10 minutos depois de entrar |
+| DELETE | `/api/chaves-de-acesso/{id}` | Remove o aparelho: nele, volta a valer só a senha |
 | GET/POST | `/api/cartoes` | Lista / cria cartão |
 | PUT/DELETE | `/api/cartoes/{id}` | Edita / exclui (exclusão lógica) |
 | POST | `/api/cartoes/{id}/restaurar` | Desfaz a exclusão |
