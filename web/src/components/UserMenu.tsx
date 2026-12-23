@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { MoreHorizontal, LogOut, DatabaseBackup, CreditCard as CardIcon, Tag as TagIcon, Users as UsersIcon, KeyRound, Settings, Sun, Moon, SunMoon } from 'lucide-react';
+import { MoreHorizontal, LogOut, DatabaseBackup, CreditCard as CardIcon, Tag as TagIcon, Users as UsersIcon, KeyRound, Settings, Sun, Moon, SunMoon, PiggyBank } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { ThemeChoice } from '../lib/theme';
 import { User } from '../types';
@@ -19,6 +19,9 @@ interface UserMenuProps {
   onLogout: () => void;
   themeChoice: ThemeChoice;
   onChangeTheme: (choice: ThemeChoice) => void;
+  /** Porquinho do saldo, com os comentários e os confetes */
+  showPig: boolean;
+  onTogglePig: () => void;
 }
 
 const THEMES: { id: ThemeChoice; label: string; icon: typeof Sun }[] = [
@@ -30,7 +33,7 @@ const THEMES: { id: ThemeChoice; label: string; icon: typeof Sun }[] = [
 const itemClass = "w-full flex items-center gap-3 min-h-[44px] px-3 rounded-xl text-sm text-left transition-colors focus:outline-none focus-visible:bg-ink/10";
 
 /** Ações menos usadas (cartões, tags, backup, criar conta, sair) agrupadas num menu */
-export function UserMenu({ user, onOpenCards, onOpenTags, onOpenBackup, onChangePassword, onOpenUsers, onOpenSettings, onLogout, themeChoice, onChangeTheme }: UserMenuProps) {
+export function UserMenu({ user, onOpenCards, onOpenTags, onOpenBackup, onChangePassword, onOpenUsers, onOpenSettings, onLogout, themeChoice, onChangeTheme, showPig, onTogglePig }: UserMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
   const panelId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -148,6 +151,13 @@ export function UserMenu({ user, onOpenCards, onOpenTags, onOpenBackup, onChange
               ))}
             </div>
           </div>
+          <button type="button" role="switch" aria-checked={showPig} data-menu-item onClick={onTogglePig} className={cn(itemClass, "hover:bg-ink/5")}>
+            <PiggyBank className="w-4 h-4 text-soft" aria-hidden="true" />
+            <span className="flex-1">Porquinho</span>
+            <span className={cn("w-10 h-6 p-0.5 rounded-full border transition-colors", showPig ? "bg-accent-solid border-accent-solid" : "bg-raised border-edge")} aria-hidden="true">
+              <span className={cn("block w-[18px] h-[18px] rounded-full transition-transform", showPig ? "translate-x-4 bg-on-accent" : "bg-muted")} />
+            </span>
+          </button>
           <div className="my-1 border-t border-line" />
           <button type="button" data-menu-item onClick={() => select(onLogout)} className={cn(itemClass, "text-bad hover:bg-bad/10")}>
             <LogOut className="w-4 h-4" aria-hidden="true" />

@@ -18,6 +18,8 @@ interface ModalShellProps {
   iconClassName?: string;
   /** Largura no desktop (no celular é sempre folha de baixo para cima) */
   size?: 'md' | 'lg';
+  /** Aviso por cima do modal (ex.: sair sem salvar) */
+  overlay?: ReactNode;
   children: ReactNode;
 }
 
@@ -26,12 +28,18 @@ interface ModalShellProps {
  * corpo rolável, fechar no clique fora e no Esc. No celular abre como folha de baixo para cima.
  */
 export function ModalShell({
-  isOpen, dialogRef, onClose, titleId, title, description, descriptionId, icon: Icon, iconClassName, size = 'md', children,
+  isOpen, dialogRef, onClose, titleId, title, description, descriptionId, icon: Icon, iconClassName, size = 'md', overlay, children,
 }: ModalShellProps) {
+  // No celular a janela sobe como uma folha, com um leve impulso
+  const isPhone = window.matchMedia('(max-width: 639px)').matches;
   return (
     <AnimatePresence>
       {isOpen && (
-        <div
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
           className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center sm:p-4 bg-overlay"
           onClick={e => e.target === e.currentTarget && onClose()}
         >
@@ -41,10 +49,10 @@ export function ModalShell({
             aria-modal="true"
             aria-labelledby={titleId}
             aria-describedby={description ? descriptionId : undefined}
-            initial={{ opacity: 0, y: 24, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 24, scale: 0.98 }}
-            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            initial={isPhone ? { y: 120 } : { y: 24, scale: 0.97 }}
+            animate={{ y: 0, scale: 1 }}
+            exit={isPhone ? { y: 120, transition: { duration: 0.18 } } : { y: 24, scale: 0.97 }}
+            transition={isPhone ? { type: 'spring', stiffness: 420, damping: 34 } : { duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
             className={cn(
               "relative w-full max-h-[88vh] sm:max-h-[85vh] flex flex-col bg-surface border border-line shadow-lift rounded-t-3xl sm:rounded-3xl overflow-hidden",
               "before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-gradient-to-r before:from-transparent before:via-accent/40 before:to-transparent",
@@ -79,8 +87,9 @@ export function ModalShell({
             <div className="relative flex-1 min-h-0 overflow-y-auto overscroll-contain">
               {children}
             </div>
+            {overlay}
           </motion.div>
-        </div>
+        </motion.div>
       )}
     </AnimatePresence>
   );

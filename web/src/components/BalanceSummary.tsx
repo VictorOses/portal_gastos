@@ -4,6 +4,8 @@ import { AVAILABLE_HIGH, AVAILABLE_MEDIUM } from '../lib/affordability';
 import { cn, formatCurrency, parseAmount } from '../lib/utils';
 import { AnimatedNumber } from './AnimatedNumber';
 import { CurrencyInput } from './CurrencyInput';
+import { moodOf, PigEvent } from '../lib/pig';
+import { PigMascot } from './Pig';
 import { Totals } from '../types';
 
 interface BalanceSummaryProps {
@@ -19,15 +21,19 @@ interface BalanceSummaryProps {
   onToggleHideValues: () => void;
   /** Abre o "Posso comprar?"; ausente = botão não aparece (ex.: outro mês que não o de hoje) */
   onAskPurchase?: () => void;
+  /** Desligado no menu ⋯ = o cartão fica sem o porquinho */
+  showPig: boolean;
+  /** O que o porquinho deve comentar */
+  pigEvent: PigEvent | null;
 }
 
 const detailValueClass = "group inline-flex items-center gap-1.5 min-h-[44px] font-bold font-display tabular-nums text-ink hover:text-accent transition-colors rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70";
 const detailInputClass = "w-28 text-right font-bold font-display bg-transparent border-b border-accent text-ink focus:outline-none";
-const actionClass = "min-h-[48px] items-center justify-center gap-2 px-3 rounded-xl border border-line bg-raised hover:border-edge text-sm font-bold whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70";
+const actionClass = "min-h-[48px] items-center justify-center gap-2 px-3 rounded-xl border border-line bg-raised hover:border-edge text-sm font-bold whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 max-[379px]:px-2 max-[379px]:gap-1.5 max-[379px]:text-xs";
 
 /** Destaque do mês: "Disponível para guardar" em evidência; no celular, o que se mexe pouco fica em "Ver detalhes" */
 export function BalanceSummary({
-  totals, carryOverBalance, carryOverBalanceInformed, targetReserve, onChangeReserve, onChangeCarryOverBalance, hideValues, onToggleHideValues, onAskPurchase,
+  totals, carryOverBalance, carryOverBalanceInformed, targetReserve, onChangeReserve, onChangeCarryOverBalance, hideValues, onToggleHideValues, onAskPurchase, showPig, pigEvent,
 }: BalanceSummaryProps) {
   // Só no celular: no computador os detalhes estão sempre à vista
   const [showDetails, setShowDetails] = useState(false);
@@ -101,13 +107,16 @@ export function BalanceSummary({
             {status.label}
           </p>
         </div>
-        <p className={cn("text-4xl md:text-5xl font-semibold font-display tracking-tight tabular-nums mt-2 leading-none", status.text)}>
-          <AnimatedNumber value={available} mask={hideValues} />
-        </p>
+        <div className="mt-2 flex items-end justify-between gap-2">
+          <p className={cn("text-4xl md:text-5xl font-semibold font-display tracking-tight tabular-nums leading-none pb-1", status.text)}>
+            <AnimatedNumber value={available} mask={hideValues} />
+          </p>
+          {showPig && <PigMascot mood={moodOf(status.level, totals.balance, new Date().getHours())} event={pigEvent} />}
+        </div>
 
-        <div className="mt-4 h-2 bg-line rounded-full overflow-hidden" aria-hidden="true">
+        <div className="mt-2.5 h-2 bg-line rounded-full overflow-hidden" aria-hidden="true">
           <div
-            className={cn("h-full rounded-full transition-all", status.bar)}
+            className={cn("h-full rounded-full transition-all duration-700 ease-out", status.bar)}
             style={{ width: `${Math.min(Math.max(spentPercent, 0), 100)}%` }}
           />
         </div>

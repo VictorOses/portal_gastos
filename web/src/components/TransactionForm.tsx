@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AlertCircle, ChevronDown, Plus, Loader2, Layers, Repeat, Tag as TagIcon, Trash2 } from 'lucide-react';
 import { format } from 'date-fns';
 import { cn, formatCurrency, parseAmount } from '../lib/utils';
@@ -7,6 +7,7 @@ import { CATEGORIES } from '../lib/categories';
 import { api } from '../lib/api';
 import { suggestTag, TagUse } from '../lib/tagSuggestion';
 import { Category, Transaction, TransactionDraft, CreditCard, Tag } from '../types';
+import { CardPicker } from './CardPicker';
 import { CardThumb } from './CardThumb';
 import { TagPicker } from './TagPicker';
 import { CurrencyInput } from './CurrencyInput';
@@ -23,6 +24,14 @@ interface TransactionFormProps {
   transaction?: Transaction;
   /** Valores sugeridos num registro novo (ex.: compra detectada pelo atalho do iPhone) */
   initial?: Partial<TransactionDraft>;
+  /** Registro novo que começa igual a `transaction` */
+  duplicate?: boolean;
+  /** Item do grupo que já começa aberto */
+  openItemId?: string;
+  /** Escolha da categoria, mostrada logo abaixo do valor (na edição) */
+  categoryField?: React.ReactNode;
+  /** Avisa quando há algo digitado e ainda não salvo */
+  onDirtyChange?: (isDirty: boolean) => void;
   /** Resolve true quando salvou; quem chama decide o que fazer depois */
   onSubmit: (draft: TransactionDraft) => Promise<boolean>;
   onCancel: () => void;
@@ -93,41 +102,64 @@ const initialState = (monthKey: string, transaction?: Transaction, initial?: Par
   };
 
 /** Formulário de lançamento (novo ou edição). Os campos mudam conforme a categoria. */
-export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, transaction, initial, onSubmit, onCancel, className }: TransactionFormProps) {
+export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, transaction, initial, duplicate, openItemId, categoryField, onDirtyChange, onSubmit, onCancel, className }: TransactionFormProps) {
   const fieldId = useId();
   const config = CATEGORIES[category];
   const showCard = config.card !== 'none';
   const cardRequired = config.card === 'required';
-  const defaultCard = cardRequired ? cards[0]?.id || '' : '';
   const dateMin = `${monthKey}-01`;
   const dateMax = `${monthKey}-${String(lastDayOfMonth(monthKey)).padStart(2, '0')}`;
-  const isNew = !transaction;
+  const isNew = !transaction || !!duplicate;
+  // Num registro que já existe, o cartão nunca é escolhido sozinho (a menos que só haja um)
+  const defaultCard = cardRequired && (!transaction || cards.length === 1) ? cards[0]?.id || '' : '';
 
-  const [form, setForm] = useState<FormState>(() => initialState(monthKey, transaction, initial));
+  const [form, setForm] = useState<FormState>(() => {
+    const state = initialState(monthKey, transaction, initial);
+    // A cópia vale para hoje; nos fixos e nos grupos os dias continuam os mesmos
+    return duplicate && !config.dayOnly && !state.grouped ? { ...state, date: defaultDate(monthKey) } : state;
+  });
+  const [startForm] = useState(() => JSON.stringify(form));
+  const isDirty = JSON.stringify(form) !== startForm;
+  useEffect(() => onDirtyChange?.(isDirty), [isDirty, category]);
+  const formRef = useRef<HTMLFormElement>(null);
+  // Na edição nada recebe o cursor, para o teclado não cobrir a tela: o foco vai para o formulário
+  useEffect(() => {
+    if (!transaction) return;
+    formRef.current?.focus({ preventScroll: true });
+    const openRow = openItemId ? document.getElementById(`${fieldId}-${openItemId}`)?.parentElement : null;
+    if (openRow) openRow.scrollIntoView({ block: 'center' });
+    else formRef.current?.parentElement?.scrollIntoView({ block: 'start' });
+  }, []);
   const [error, setError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   // Item recém-adicionado no formulário recebe o foco
   const [focusRowKey, setFocusRowKey] = useState<string | null>(null);
   // Um item aberto por vez; os outros ficam resumidos em uma linha
-  const [openRowKey, setOpenRowKey] = useState<string | null>(null);
+  const [openRowKey, setOpenRowKey] = useState<string | null>(openItemId ?? null);
 
-  // Sugestão de tag: só em registro novo e enquanto o usuário não escolher (a tag de um vínculo já conta como escolha)
-  const [tagChosen, setTagChosen] = useState(!isNew || !!initial?.tagId);
+  // Histórico das tags. A sugestão é só em registro novo e enquanto o usuário não escolher (a tag de um vínculo já conta como escolha)
+  const [tagChosen, setTagChosen] = useState(!!transaction || !!initial?.tagId);
   const [tagHistory, setTagHistory] = useState<TagUse[]>([]);
   useEffect(() => {
-    if (!isNew) return;
     let cancelled = false;
     // Sem o histórico, a sugestão segue só pelas palavras conhecidas
     api.getTagHistory().then(h => !cancelled && setTagHistory(h)).catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [isNew]);
+  }, []);
+  /** Quantas descrições usam cada tag: as mais usadas aparecem primeiro na escolha */
+  const tagUses = useMemo(() => {
+    const uses = new Map<string, number>();
+    for (const { tagId } of tagHistory) uses.set(tagId, (uses.get(tagId) ?? 0) + 1);
+    return uses;
+  }, [tagHistory]);
   const suggestion = tagChosen ? null : suggestTag(form.description, tagHistory, tags);
   const tagId = tagChosen ? form.tagId : suggestion?.tagId ?? '';
 
-  // Se o cartão escolhido não existe (excluído ou categoria trocada), vale o padrão
-  const selectedCard = cards.some(c => c.id === form.cardId) ? form.cardId : defaultCard;
+  // Se o cartão escolhido não existe mais, vale o padrão; o que o registro já usa pode ficar
+  const keepsCard = !duplicate && !!form.cardId && form.cardId === transaction?.cardId;
+  const selectedCard = keepsCard || cards.some(c => c.id === form.cardId) ? form.cardId : defaultCard;
 
   const updateField = (field: keyof Omit<FormState, 'grouped' | 'items' | 'recurring'>, value: string) => {
     setForm(prev => ({ ...prev, [field]: value }));
@@ -183,7 +215,7 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
     const totalInst = withInstallments && form.totalInstallments ? parseInt(form.totalInstallments) : undefined;
 
     if (!form.description.trim()) return setError('Informe uma descrição.');
-    if (cardRequired && !cardId) return setError('Cadastre um cartão antes de lançar gastos no crédito.');
+    if (cardRequired && !cardId) return setError(cards.length > 0 ? 'Escolha o cartão desta compra.' : 'Cadastre um cartão antes de lançar gastos no crédito.');
 
     let value: number;
     let date: string;
@@ -349,21 +381,10 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
           onChange={tagId => updateItemRow(row.key, 'tagId', tagId)}
           onCreate={onCreateTag}
           emptyLabel="Do grupo"
+          uses={tagUses}
         />
         {showCard && (
-          <div>
-            <label htmlFor={`${rowId}-card`} className={labelClass}>Cartão</label>
-            <select
-              id={`${rowId}-card`}
-              className={inputClass}
-              value={row.cardId}
-              onChange={e => updateItemRow(row.key, 'cardId', e.target.value)}
-            >
-              <option value="">Do grupo</option>
-              {row.cardId && !cards.some(c => c.id === row.cardId) && <option value={row.cardId}>Cartão removido</option>}
-              {cards.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-          </div>
+          <CardPicker bleed="item" cards={cards} value={row.cardId} onChange={cardId => updateItemRow(row.key, 'cardId', cardId)} emptyLabel="Do grupo" />
         )}
         <div className="flex justify-between gap-2">
           <button
@@ -387,7 +408,7 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
   };
 
   const renderItemsEditor = () => (
-    <fieldset className="space-y-2">
+    <fieldset className="min-w-0 space-y-2">
       <legend className={labelClass}>Itens do grupo</legend>
       <ul className="space-y-2">
         {form.items.map((row, index) => (
@@ -414,45 +435,58 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
     </fieldset>
   );
 
+  // O que a categoria escolhida não aceita e será perdido ao salvar
+  const losses = transaction && category !== transaction.category ? [
+    !showCard && (form.cardId || (form.grouped && form.items.some(i => i.cardId))) && 'o cartão',
+    !config.installments && form.totalInstallments && 'as parcelas',
+    !config.recurring && form.recurring && 'a repetição mensal',
+  ].filter((x): x is string => !!x) : [];
+
   return (
     <form
+      ref={formRef}
+      tabIndex={-1}
       onSubmit={handleSubmit}
-      onKeyDown={e => e.key === 'Escape' && onCancel()}
       noValidate
       aria-label={isNew ? `Novo registro em ${config.label}` : `Editar registro em ${config.label}`}
-      className={cn("space-y-3", className)}
+      className={cn("space-y-4 focus:outline-none", className)}
     >
-      <div>
-        <label htmlFor={`${fieldId}-desc`} className={labelClass}>Descrição</label>
-        <input
-          id={`${fieldId}-desc`}
-          autoFocus
-          placeholder={form.grouped ? 'Ex.: Uber' : 'Ex.: Mercado'}
-          className={inputClass}
-          value={form.description}
-          onChange={e => updateField('description', e.target.value)}
-        />
+      <div className="text-center">
+        <label htmlFor={form.grouped ? undefined : `${fieldId}-val`} className="block text-xs font-semibold text-soft">{form.grouped ? 'Total do grupo' : 'Valor'}</label>
+        {form.grouped ? (
+          <p aria-live="polite" className="min-h-[56px] flex items-center justify-center text-[30px] font-bold font-display tabular-nums">{formatCurrency(sumItems(form.items))}</p>
+        ) : (
+          <CurrencyInput
+            id={`${fieldId}-val`}
+            autoFocus={!transaction && !initial?.value}
+            placeholder="R$ 0,00"
+            className="input-hero w-full min-h-[56px] bg-transparent border-b border-edge text-center text-[30px] font-bold font-display tabular-nums placeholder:text-muted focus:outline-none focus:border-accent"
+            value={form.value}
+            onChange={v => updateField('value', v)}
+          />
+        )}
       </div>
 
-      {renderSwitch(
-        <><Layers className="w-4 h-4 text-muted" aria-hidden="true" />Agrupar vários itens nesta linha</>,
-        form.grouped,
-        setGrouped,
+      {categoryField}
+      {losses.length > 0 && (
+        <p role="status" className="text-sm text-warn bg-warn/10 rounded-xl px-3 py-2">
+          Em {config.label}, este lançamento perde {losses.join(' e ')}.
+        </p>
       )}
 
-      {!form.grouped && (
-        <div className="grid grid-cols-2 gap-2">
-          <div>
-            <label htmlFor={`${fieldId}-val`} className={labelClass}>Valor (R$)</label>
-            <CurrencyInput
-              id={`${fieldId}-val`}
-              placeholder="R$ 0,00"
-              className={inputClass}
-              value={form.value}
-              onChange={v => updateField('value', v)}
-            />
-          </div>
-          <div>
+      <div className={cn(!form.grouped && "grid gap-2", !form.grouped && (config.dayOnly ? "grid-cols-[1fr_5rem]" : "grid-cols-[1fr_9rem]"))}>
+        <div className="min-w-0">
+          <label htmlFor={`${fieldId}-desc`} className={labelClass}>Descrição</label>
+          <input
+            id={`${fieldId}-desc`}
+            placeholder={form.grouped ? 'Ex.: Uber' : 'Ex.: Mercado'}
+            className={inputClass}
+            value={form.description}
+            onChange={e => updateField('description', e.target.value)}
+          />
+        </div>
+        {!form.grouped && (
+          <div className="min-w-0">
             <label htmlFor={`${fieldId}-date`} className={labelClass}>{config.dayOnly ? 'Dia' : 'Data'}</label>
             {config.dayOnly ? (
               <DayInput id={`${fieldId}-date`} monthKey={monthKey} className={inputClass} value={form.date} onChange={date => updateField('date', date)} />
@@ -468,13 +502,16 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
               />
             )}
           </div>
-        </div>
-      )}
+        )}
+      </div>
+
+      {form.grouped && renderItemsEditor()}
 
       <div>
         <TagPicker
           label={form.grouped ? 'Tag do grupo' : 'Tag'}
           tags={tags}
+          uses={tagUses}
           value={tagId}
           onChange={chosen => {
             setTagChosen(true);
@@ -493,42 +530,19 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
       </div>
 
       {showCard && (
-        <div>
-          <label htmlFor={`${fieldId}-card`} className={labelClass}>{form.grouped ? 'Cartão do grupo' : 'Cartão'}</label>
-          <select
-            id={`${fieldId}-card`}
-            className={inputClass}
-            value={selectedCard}
-            onChange={e => updateField('cardId', e.target.value)}
-          >
-            {!cardRequired && <option value="">Sem cartão</option>}
-            {cards.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </div>
+        <CardPicker
+          label={form.grouped ? 'Cartão do grupo' : 'Cartão'}
+          bleed="form"
+          cards={cards}
+          value={selectedCard}
+          onChange={cardId => updateField('cardId', cardId)}
+          emptyLabel={cardRequired ? undefined : 'Sem cartão'}
+        />
       )}
       {form.grouped && (
-        <p className="text-xs text-muted mt-1.5">{showCard ? 'Valem' : 'Vale'} para todos os itens, menos os que tiverem {showCard ? 'os seus' : 'a sua'}.</p>
+        <p className="text-xs text-muted">{showCard ? 'Tag e cartão valem' : 'A tag vale'} para todos os itens, menos os que tiverem {showCard ? 'os seus' : 'a sua'}.</p>
       )}
 
-      {form.grouped && renderItemsEditor()}
-
-      {config.recurring && (
-        <div className="space-y-1">
-          {renderSwitch(
-            <><Repeat className="w-4 h-4 text-muted" aria-hidden="true" />Repetir nos próximos meses</>,
-            form.recurring,
-            recurring => {
-              setForm(prev => ({ ...prev, recurring }));
-              setError('');
-            },
-          )}
-          <p className="text-xs text-muted pl-6">
-            {form.recurring
-              ? `Será copiado para o mês seguinte com o mesmo valor e dia${form.grouped ? ' e o cartão de cada item' : ''}, até você desmarcar.`
-              : 'Fica só neste mês.'}
-          </p>
-        </div>
-      )}
       {config.installments && !form.grouped && (
         <fieldset>
           <legend className={labelClass}>Parcelas (opcional)</legend>
@@ -557,25 +571,53 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
           </div>
         </fieldset>
       )}
-      {error && (
-        <p role="alert" className="flex items-center gap-1.5 text-sm font-semibold text-bad"><AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />{error}</p>
+      {config.recurring && (
+        <div className="space-y-1">
+          {renderSwitch(
+            <><Repeat className="w-4 h-4 text-muted" aria-hidden="true" />Repetir nos próximos meses</>,
+            form.recurring,
+            recurring => {
+              setForm(prev => ({ ...prev, recurring }));
+              setError('');
+            },
+          )}
+          <p className="text-xs text-muted pl-6">
+            {form.recurring
+              ? `Será copiado para o mês seguinte com o mesmo valor e dia${form.grouped ? ' e o cartão de cada item' : ''}, até você desmarcar.`
+              : 'Fica só neste mês.'}
+          </p>
+        </div>
       )}
-      <div className="flex gap-2">
-        <button
-          type="submit"
-          disabled={isSaving}
-          className="flex-1 flex items-center justify-center gap-2 bg-accent-solid text-on-accent text-sm font-bold min-h-[48px] rounded-xl hover:bg-accent-solid-hover disabled:opacity-60 disabled:cursor-wait transition-colors"
-        >
-          {isSaving && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
-          {isNew ? 'Adicionar' : 'Salvar'}
-        </button>
-        <button
-          type="button"
-          onClick={onCancel}
-          className="px-4 min-h-[48px] text-muted text-sm hover:text-ink transition-colors rounded-xl"
-        >
-          Cancelar
-        </button>
+      {renderSwitch(
+        <><Layers className="w-4 h-4 text-muted" aria-hidden="true" />Agrupar vários itens nesta linha</>,
+        form.grouped,
+        setGrouped,
+      )}
+      {/* Sempre à vista, mesmo com o formulário comprido */}
+      <div
+        className="sticky bottom-0 z-10 -mx-6 -mb-6 px-6 pt-3 space-y-2 bg-surface border-t border-line"
+        style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
+      >
+        {error && (
+          <p role="alert" className="flex items-center gap-1.5 text-sm font-semibold text-bad"><AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />{error}</p>
+        )}
+        <div className="flex gap-2">
+          <button
+            type="submit"
+            disabled={isSaving}
+            className="flex-1 flex items-center justify-center gap-2 bg-accent-solid text-on-accent text-sm font-bold min-h-[48px] rounded-xl hover:bg-accent-solid-hover disabled:opacity-60 disabled:cursor-wait transition-colors"
+          >
+            {isSaving && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+            {isNew ? 'Adicionar' : 'Salvar'}
+          </button>
+          <button
+            type="button"
+            onClick={onCancel}
+            className="px-4 min-h-[48px] text-muted text-sm hover:text-ink transition-colors rounded-xl"
+          >
+            Cancelar
+          </button>
+        </div>
       </div>
     </form>
   );

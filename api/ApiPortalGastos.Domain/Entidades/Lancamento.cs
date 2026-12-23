@@ -16,10 +16,8 @@ public class Lancamento : EntityBase
     internal Lancamento(Guid? id, Guid mesId, string competencia, CategoriaLancamento categoria, DadosLancamento dados)
         : base(id)
     {
-        if (!System.Enum.IsDefined(categoria)) throw new RegraDeNegocioException("Categoria inválida.");
         MesId = mesId;
-        Categoria = categoria;
-        Atualizar(competencia, dados);
+        Atualizar(competencia, categoria, dados);
     }
 
     public Guid MesId { get; private set; }
@@ -51,18 +49,20 @@ public class Lancamento : EntityBase
     public bool TemParcelaSeguinte =>
         PodeSerParcelado(Categoria) && ParcelaAtual.HasValue && TotalParcelas.HasValue && ParcelaAtual < TotalParcelas;
 
-    internal void Atualizar(string competencia, DadosLancamento dados)
+    /// <param name="categoria">Pode ser outra: valem as regras da nova categoria.</param>
+    internal void Atualizar(string competencia, CategoriaLancamento categoria, DadosLancamento dados)
     {
+        if (!System.Enum.IsDefined(categoria)) throw new RegraDeNegocioException("Categoria inválida.");
         var descricao = (dados.Descricao ?? string.Empty).Trim();
         if (descricao.Length == 0) throw new RegraDeNegocioException("Informe uma descrição.");
         if (descricao.Length > DescricaoTamanhoMaximo) throw new RegraDeNegocioException($"A descrição deve ter até {DescricaoTamanhoMaximo} caracteres.");
         if (!Competencia.Contem(competencia, dados.Data)) throw new RegraDeNegocioException("A data precisa estar dentro do mês selecionado.");
 
-        if (Categoria == CategoriaLancamento.CartaoCredito && dados.CartaoId is null)
+        if (categoria == CategoriaLancamento.CartaoCredito && dados.CartaoId is null)
         {
             throw new RegraDeNegocioException("Escolha um cartão para lançar gastos no crédito.");
         }
-        if (Categoria == CategoriaLancamento.Receita && (dados.CartaoId is not null || dados.Itens?.Any(i => i.CartaoId is not null) == true))
+        if (categoria == CategoriaLancamento.Receita && (dados.CartaoId is not null || dados.Itens?.Any(i => i.CartaoId is not null) == true))
         {
             throw new RegraDeNegocioException("Entradas não podem ser vinculadas a um cartão.");
         }
@@ -73,11 +73,11 @@ public class Lancamento : EntityBase
         }
         if (dados.ParcelaAtual.HasValue)
         {
-            if (!PodeSerParcelado(Categoria)) throw new RegraDeNegocioException("Só compras no cartão de crédito ou gastos compartilhados podem ser parcelados.");
+            if (!PodeSerParcelado(categoria)) throw new RegraDeNegocioException("Só compras no cartão de crédito ou gastos compartilhados podem ser parcelados.");
             if (dados.CartaoId is null) throw new RegraDeNegocioException("Escolha um cartão para parcelar esse gasto.");
             if (dados.ParcelaAtual < 1 || dados.ParcelaAtual > dados.TotalParcelas) throw new RegraDeNegocioException("A parcela atual deve estar entre 1 e o total.");
         }
-        if (dados.Recorrente && Categoria is not (CategoriaLancamento.GastoFixo or CategoriaLancamento.Compartilhado))
+        if (dados.Recorrente && categoria is not (CategoriaLancamento.GastoFixo or CategoriaLancamento.Compartilhado))
         {
             throw new RegraDeNegocioException("Só gastos fixos ou compartilhados podem ser marcados para repetir nos próximos meses.");
         }
@@ -93,6 +93,7 @@ public class Lancamento : EntityBase
         var valor = itens.Count > 0 ? itens.Sum(i => i.Valor) : dados.Valor;
         if (valor <= 0) throw new RegraDeNegocioException("Informe um valor maior que zero.");
 
+        Categoria = categoria;
         Descricao = descricao;
         Valor = valor;
         Data = dados.Data;

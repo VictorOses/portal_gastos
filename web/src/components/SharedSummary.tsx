@@ -1,4 +1,5 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import { useId, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import { formatCurrency, parseAmount } from '../lib/utils';
 
 interface SharedSummaryProps {
@@ -14,148 +15,107 @@ interface SharedSummaryProps {
 
 const formatPercent = (value: number) => `${value.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`;
 
-const clamp = (value: number) => Math.min(Math.max(value, 0), 100);
+const round2 = (value: number) => Math.round(value * 100) / 100;
 
-/** Divisão dos gastos compartilhados: sua parte × outra pessoa. O % pode ser digitado ou arrastado na barra. */
+/** Divisão dos gastos compartilhados, em uma linha. A barra só aparece ao tocar em Alterar, e nada muda antes de salvar. */
 export function SharedSummary({ total, mine, percent, onChangePercent }: SharedSummaryProps) {
-  const inputId = useId();
-  const [draft, setDraft] = useState(String(percent));
-  const [error, setError] = useState('');
-  // Valor "ao vivo" enquanto arrasta a barra; null = não está arrastando (vale o percent salvo)
-  const [dragPercent, setDragPercent] = useState<number | null>(null);
-  const trackRef = useRef<HTMLDivElement>(null);
-  const isDraggingRef = useRef(false);
+  const id = useId();
+  /** null = fechado; senão, o % que está sendo escolhido */
+  const [draft, setDraft] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
 
-  useEffect(() => {
-    setDraft(String(percent));
-  }, [percent]);
+  const isEditing = draft !== null;
+  const typed = isEditing ? parseAmount(draft) : percent;
+  const isValid = typed >= 0 && typed <= 100;
+  const shownPercent = isValid ? typed : percent;
+  const shownMine = isEditing ? Math.round(total * shownPercent) / 100 : mine;
 
-  const other = Math.round((total - mine) * 100) / 100;
-  const otherPercent = Math.round((100 - percent) * 100) / 100;
-  const displayPercent = dragPercent ?? percent;
-
-  /** Salva um valor já validado (arrasto, teclado), arredondado para número inteiro */
-  const commit = async (value: number) => {
-    const rounded = Math.round(clamp(value));
-    setDraft(String(rounded));
-    setError('');
-    if (rounded !== percent && !await onChangePercent(rounded)) setDraft(String(percent));
-  };
-
-  /** Salva o que foi digitado no campo numérico (aceita casas decimais) */
   const save = async () => {
-    const value = parseAmount(draft);
-    if (isNaN(value) || value < 0 || value > 100) {
-      setError('Use um valor entre 0 e 100.');
-      return;
+    if (!isValid || isSaving) return;
+    if (typed !== percent) {
+      setIsSaving(true);
+      const saved = await onChangePercent(typed);
+      setIsSaving(false);
+      if (!saved) return;
     }
-    setError('');
-    if (value !== percent && !await onChangePercent(value)) setDraft(String(percent));
+    setDraft(null);
   };
 
-  const percentFromPointer = (clientX: number) => {
-    const track = trackRef.current;
-    if (!track) return percent;
-    const rect = track.getBoundingClientRect();
-    return clamp(Math.round(((clientX - rect.left) / rect.width) * 100));
-  };
-
-  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    isDraggingRef.current = true;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    setDragPercent(percentFromPointer(e.clientX));
-  };
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isDraggingRef.current) return;
-    setDragPercent(percentFromPointer(e.clientX));
-  };
-
-  const handlePointerUp = async (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!isDraggingRef.current) return;
-    isDraggingRef.current = false;
-    const value = percentFromPointer(e.clientX);
-    setDragPercent(null);
-    await commit(value);
-  };
-
-  const handleKeyDown = async (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const step = e.shiftKey ? 10 : 1;
-    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); await commit(percent + step); }
-    else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); await commit(percent - step); }
-    else if (e.key === 'Home') { e.preventDefault(); await commit(0); }
-    else if (e.key === 'End') { e.preventDefault(); await commit(100); }
-  };
+  const renderPart = (label: string, partPercent: number, value: number, isMine: boolean) => (
+    <span className="min-w-0">
+      <span className="flex items-center gap-1.5 text-xs text-muted">
+        <span className={isMine ? "w-2 h-2 rounded-full bg-cat-shared" : "w-2 h-2 rounded-full bg-edge"} aria-hidden="true" />
+        {label} {formatPercent(partPercent)}
+      </span>
+      <span className={isMine ? "block text-sm font-bold tabular-nums" : "block text-sm font-medium text-soft tabular-nums"}>{formatCurrency(value)}</span>
+    </span>
+  );
 
   return (
-    <div className="px-4 py-3 border-b border-line space-y-3">
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <p className="text-xs text-muted font-bold uppercase">Sua parte ({formatPercent(percent)})</p>
-          <p className="text-base font-bold font-display">{formatCurrency(mine)}</p>
-          <p className="text-xs text-muted">entra no seu saldo</p>
-        </div>
-        <div className="text-right">
-          <p className="text-xs text-muted font-bold uppercase">Outra pessoa ({formatPercent(otherPercent)})</p>
-          <p className="text-base font-bold font-display text-soft">{formatCurrency(other)}</p>
-          <p className="text-xs text-muted">não entra no seu saldo</p>
-        </div>
+    <div className="px-4 py-2.5 border-b border-line">
+      <div className="flex items-center gap-5">
+        {renderPart('Você', shownPercent, shownMine, true)}
+        {renderPart('Outra pessoa', round2(100 - shownPercent), round2(total - shownMine), false)}
+        {!isEditing && (
+          <button
+            type="button"
+            onClick={() => setDraft(String(percent))}
+            aria-label="Alterar a divisão dos compartilhados"
+            className="ml-auto -mr-2 min-h-[44px] px-2 text-xs font-bold text-accent hover:text-ink rounded-xl transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+          >
+            Alterar
+          </button>
+        )}
       </div>
 
-      {/* Área de toque maior que a barra visível, para caber o dedo no celular */}
-      <div className="py-3 -my-3">
-        <div
-          ref={trackRef}
-          role="slider"
-          tabIndex={0}
-          aria-label="Sua parte nos gastos compartilhados"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(displayPercent)}
-          aria-valuetext={formatPercent(displayPercent)}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerUp}
-          onKeyDown={handleKeyDown}
-          className="relative h-5 flex items-center cursor-grab active:cursor-grabbing touch-none select-none rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-cat-shared/60"
-        >
-          <div className="h-1.5 w-full bg-edge rounded-full overflow-hidden" aria-hidden="true">
-            <div className="h-full bg-cat-shared rounded-full" style={{ width: `${clamp(displayPercent)}%` }} />
+      {isEditing && (
+        <div className="pt-1 pb-1 space-y-2" onKeyDown={e => e.key === 'Escape' && setDraft(null)}>
+          <div className="flex items-center gap-3">
+            <input
+              type="range"
+              min="0"
+              max="100"
+              step="1"
+              aria-label="Sua parte nos gastos compartilhados"
+              aria-valuetext={formatPercent(shownPercent)}
+              className="flex-1 min-w-0 h-11 accent-cat-shared cursor-pointer"
+              value={shownPercent}
+              onChange={e => setDraft(e.target.value)}
+            />
+            <label htmlFor={`${id}-percent`} className="sr-only">Sua parte, em porcentagem</label>
+            <input
+              id={`${id}-percent`}
+              type="number"
+              inputMode="decimal"
+              min="0"
+              max="100"
+              aria-invalid={!isValid}
+              aria-describedby={isValid ? undefined : `${id}-erro`}
+              className="w-16 min-h-[44px] bg-canvas border border-edge rounded-xl px-2 text-sm text-right font-bold focus:outline-none focus:border-cat-shared/60"
+              value={draft}
+              onChange={e => setDraft(e.target.value)}
+              onKeyDown={e => e.key === 'Enter' && void save()}
+            />
+            <span className="-ml-2 text-sm text-muted" aria-hidden="true">%</span>
           </div>
-          <div
-            aria-hidden="true"
-            className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-4 h-4 bg-white border-2 border-cat-shared rounded-full shadow"
-            style={{ left: `${clamp(displayPercent)}%` }}
-          />
+          {!isValid && <p id={`${id}-erro`} role="alert" className="text-xs text-bad">Use um valor entre 0 e 100.</p>}
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => void save()}
+              disabled={!isValid || isSaving}
+              className="flex-1 min-h-[44px] flex items-center justify-center gap-2 rounded-xl bg-accent-solid text-on-accent text-sm font-bold hover:bg-accent-solid-hover disabled:opacity-60 transition-colors"
+            >
+              {isSaving && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+              Salvar divisão
+            </button>
+            <button type="button" onClick={() => setDraft(null)} className="min-h-[44px] px-3 text-sm text-muted hover:text-ink rounded-xl transition-colors">
+              Cancelar
+            </button>
+          </div>
         </div>
-      </div>
-
-      <div className="flex items-center justify-between gap-3">
-        <label htmlFor={inputId} className="text-xs text-muted">Sua parte nos compartilhados</label>
-        <div className="flex items-center gap-1">
-          <input
-            id={inputId}
-            type="number"
-            inputMode="decimal"
-            min="0"
-            max="100"
-            step="1"
-            aria-invalid={!!error}
-            aria-describedby={error ? `${inputId}-erro` : undefined}
-            className="w-20 min-h-[44px] bg-canvas border border-edge rounded-xl px-2 text-sm text-right font-bold focus:outline-none focus:border-cat-shared/60"
-            value={draft}
-            onChange={e => {
-              setDraft(e.target.value);
-              setError('');
-            }}
-            onBlur={save}
-            onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()}
-          />
-          <span className="text-sm text-muted" aria-hidden="true">%</span>
-        </div>
-      </div>
-      {error && <p id={`${inputId}-erro`} role="alert" className="text-xs text-bad">{error}</p>}
+      )}
     </div>
   );
 }
+

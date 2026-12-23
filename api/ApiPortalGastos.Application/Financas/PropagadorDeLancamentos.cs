@@ -60,7 +60,7 @@ public static class PropagadorDeLancamentos
         if (antes is null || !MesmoConteudo(LancamentoResolvido.De(copia), antes)) return false;
         if (depois is null) mes.RemoverLancamento(id);
         // Itens com IDs novos: o EF não aceita trocar um item por outro de mesmo ID
-        else mes.AtualizarLancamento(id, ParaDados(depois, manterIdsDosItens: false));
+        else mes.AtualizarLancamento(id, ParaDados(depois, manterIdsDosItens: false), depois.Categoria);
         return true;
     }
 

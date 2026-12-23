@@ -34,6 +34,7 @@ public sealed record NovoLancamentoRequest(
 
 /// <param name="Itens">Preenchido = lançamento agrupado; o Valor é ignorado e vira a soma dos itens.</param>
 /// <param name="Recorrente">Só para gastos fixos ou compartilhados: copiar para os próximos meses.</param>
+/// <param name="Categoria">Nova categoria (vazia = continua na mesma); valem as regras dela.</param>
 public sealed record AtualizarLancamentoRequest(
     [Required(ErrorMessage = "Informe uma descrição.")] string Descricao,
     decimal Valor,
@@ -43,7 +44,8 @@ public sealed record AtualizarLancamentoRequest(
     int? TotalParcelas,
     IReadOnlyList<ItemLancamentoRequest>? Itens = null,
     bool Recorrente = false,
-    Guid? TagId = null);
+    Guid? TagId = null,
+    CategoriaLancamento? Categoria = null);
 
 /// <param name="CartaoId">Cartão próprio do item (vazio = vale o cartão do grupo).</param>
 public sealed record ItemLancamentoDto(Guid Id, string Descricao, decimal Valor, DateOnly Data, Guid? TagId, Guid? CartaoId)

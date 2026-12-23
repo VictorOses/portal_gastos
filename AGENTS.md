@@ -213,6 +213,8 @@ Fonte principal: `api/ApiPortalGastos.Application/Financas/ResolvedorDeMeses.cs`
 - **Lançamento:** descrição até 120; valor > 0; data dentro do mês; `CartaoCredito` exige cartão; `Receita` não aceita
   cartão; parcelamento só para `CartaoCredito` ou `Compartilhado` e **exige cartão**; `Recorrente` só para
   `GastoFixo`/`Compartilhado`.
+- **Trocar a categoria ao editar:** o PUT do lançamento aceita `categoria` (vazia = continua na mesma) e valem as regras da nova. O ID não
+  muda e as cópias nos meses seguintes já salvos acompanham, ou saem se a nova categoria não continua.
 - **Agrupado:** até 200 itens; valor = soma dos itens; não pode ser parcelado; cada item pode ter tag e cartão
   próprios (vazio = vale o do grupo). Uso do cartão, conferência de fatura e filtro da busca contam **item a item** pelo cartão
   efetivo (`LancamentoResolvido.ParteNoCartao`; no front, `cardsOf`/`valueOnCard` em `lib/finance.ts`). Item de `Receita` não aceita
@@ -322,6 +324,15 @@ serviços, `web/src/lib/mockApi.ts` (item 8), `web/src/lib/categories.ts`, teste
 - **Escolha de tema**: menu ⋯ → Tema (Claro, Escuro, Auto), em `lib/theme.ts` + `hooks/useTheme.ts`, salva por aparelho
   no localStorage `portal_gastos_tema` (padrão `dark`; `auto` segue o aparelho). O script no `index.html` repete a regra antes
   da primeira pintura: ao mudar um, mudar o outro (e as cores de `THEME_COLOR`/`manifest.json`).
+- **Ver e editar lançamento**: tocar na linha abre o `TransactionModal` (resumo com Editar, Duplicar e Excluir); tocar num item de grupo já abre
+  a edição dele. Cartão, PIX e Extras são separados por dia (`byDay` em `categories.ts`). O formulário é um só (`TransactionForm`), com
+  `CategoryPicker`, `CardPicker` e `TagPicker` em botões (`ChipStrip`, no máximo duas linhas; "Ver todas" abre uma caixa de altura fixa com
+  busca). Sair com mudança não salva pergunta antes (`useDiscardGuard`).
+- **Novo lançamento** só pelo "+" da barra de baixo e pelo "Adicionar em…" de cada seção: não repetir o botão no topo.
+- **Animações** em `index.css`: usar `backwards` nas de entrada (transform que sobra prende as janelas fixas dentro do elemento) e respeitar
+  `prefers-reduced-motion`.
+- **Porquinho** (`Pig.tsx`, `Confetti.tsx`, `lib/pig.ts`): só visual, comenta o que mudou no mês. As frases brincam com a compra, nunca com a
+  pessoa. Liga e desliga no menu ⋯, por aparelho (`portal_gastos_porquinho`, padrão ligado); desligado, também não há confete.
 - **Gastos fixos pedem só o dia** (`dayOnly` em `categories.ts`, `DayInput`): é só tela; a API continua recebendo e guardando a data
   completa, usada na ordem, no Dashboard, nas cópias dos meses e na conferência de fatura.
 - Combinar classes com `cn()` (`lib/utils.ts`). Cores de categoria escolhidas em `categories.ts`
@@ -372,7 +383,7 @@ serviços, `web/src/lib/mockApi.ts` (item 8), `web/src/lib/categories.ts`, teste
 
 ## 10. Testes e validação
 
-- **Backend [Fato]:** `api/ApiPortalGastos.Tests`, 348 casos (contagem do `dotnet test`, já expandindo
+- **Backend [Fato]:** `api/ApiPortalGastos.Tests`, 356 casos (contagem do `dotnet test`, já expandindo
   `[Theory]`/`[InlineData]`) — `pnpm test` ou
   `dotnet test api/ApiPortalGastos.sln`. Não exigem PostgreSQL:
   - Testes de serviço: `Ambiente` cria um banco InMemory por teste e `NovoContexto()` simula requisições novas;
@@ -381,7 +392,7 @@ serviços, `web/src/lib/mockApi.ts` (item 8), `web/src/lib/categories.ts`, teste
     `ApiHttpTests` garante o contrato JSON consumido por `web/src/lib/api.ts`.
   - Organização por funcionalidade (um arquivo por regra/feature: `TagsTests`, `ResetarMesTests`...).
 - **Frontend [Fato]:** só as estimativas (`web/src/lib/estimates.ts`, usadas pelo Dashboard e pelo "Posso comprar?"), as tarefas da
-  anotação do mês (`note.ts`), o visual dos cartões (`cardBrand.ts`), a busca (`search.ts`), as perguntas (`question.ts`/`questionReader.ts`) e os temas (`theme.test.mjs`: contraste nos dois modos, nenhuma cor fixa nas telas) têm testes automatizados em `web/tests/`: `pnpm test:web` (executor do Node, sem dependência extra; também roda em `pnpm test`, mas ainda não no CI).
+  anotação do mês (`note.ts`), o visual dos cartões (`cardBrand.ts`), a busca (`search.ts`), as perguntas (`question.ts`/`questionReader.ts`), o porquinho (`pig.ts`) e os temas (`theme.test.mjs`: contraste nos dois modos, nenhuma cor fixa nas telas) têm testes automatizados em `web/tests/`: `pnpm test:web` (executor do Node, sem dependência extra; também roda em `pnpm test`, mas ainda não no CI).
   No restante, validar com `pnpm lint` (= `tsc --noEmit`) e `pnpm --dir web build`.
 - **Build completo:** `pnpm build` (front + `dotnet build`).
 - Limitação [Fato]: o provider InMemory não valida constraints relacionais/SQL do PostgreSQL; mudanças de mapeamento

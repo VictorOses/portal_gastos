@@ -187,6 +187,28 @@ public class ApiHttpTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Editar_pode_trocar_a_categoria_no_formato_do_front()
+    {
+        var client = await ClienteAutenticadoAsync();
+        var criado = await (await client.PostAsJsonAsync("/api/meses/2026-10/lancamentos",
+            new { categoria = "Pix", descricao = "Padaria", valor = 10, data = "2026-10-02" })).Content.ReadFromJsonAsync<JsonElement>();
+        var id = criado.GetProperty("lancamentos")[0].GetProperty("id").GetString();
+
+        // Sem "categoria" (front antigo ainda aberto), ela não muda
+        var semCategoria = await client.PutAsJsonAsync($"/api/meses/2026-10/lancamentos/{id}", new { descricao = "Padaria", valor = 12, data = "2026-10-02" });
+        var mes = await semCategoria.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Pix", mes.GetProperty("lancamentos")[0].GetProperty("categoria").GetString());
+
+        var resposta = await client.PutAsJsonAsync($"/api/meses/2026-10/lancamentos/{id}",
+            new { descricao = "Padaria", valor = 12, data = "2026-10-02", categoria = "GastoExtra" });
+        Assert.Equal(HttpStatusCode.OK, resposta.StatusCode);
+        mes = await resposta.Content.ReadFromJsonAsync<JsonElement>();
+        var lancamento = Assert.Single(mes.GetProperty("lancamentos").EnumerateArray());
+        Assert.Equal("GastoExtra", lancamento.GetProperty("categoria").GetString());
+        Assert.Equal(id, lancamento.GetProperty("id").GetString());
+    }
+
+    [Fact]
     public async Task Erros_vem_em_portugues_no_campo_detail()
     {
         var client = await ClienteAutenticadoAsync();

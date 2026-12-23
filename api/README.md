@@ -126,7 +126,7 @@ por IP, 429 ao estourar).
 | GET/PATCH | `/api/meses/{yyyy-MM}` | Mês calculado / altera salário, reserva, % compartilhado, saldo anterior informado e anotação |
 | DELETE | `/api/meses/{yyyy-MM}` | Apaga o que foi salvo no mês (salário, reserva, saldo anterior informado e lançamentos); ele volta a ser derivado automaticamente do mês anterior |
 | POST | `/api/meses/{yyyy-MM}/lancamentos` | Novo lançamento |
-| PUT/DELETE | `/api/meses/{yyyy-MM}/lancamentos/{id}` | Edita / exclui lançamento |
+| PUT/DELETE | `/api/meses/{yyyy-MM}/lancamentos/{id}` | Edita / exclui lançamento. Ao editar, `categoria` é opcional: vazia, continua na mesma; preenchida, valem as regras da nova |
 | PUT/DELETE | `/api/meses/{yyyy-MM}/categorias-ocultas/{Categoria}` | Esconde a categoria a partir do mês / mostra de novo |
 | GET | `/api/meses/{yyyy-MM}/insights` | Tendência, categoria que mais mudou, gasto por tag, maiores lançamentos, projeção e evolução por categoria |
 | GET | `/api/historico?ate=yyyy-MM&quantidade=6` | Entradas, gastos e saldo dos últimos meses |

@@ -94,10 +94,11 @@ public class MesFinanceiro : EntityBase
         return lancamento;
     }
 
-    public Lancamento AtualizarLancamento(Guid lancamentoId, DadosLancamento dados)
+    /// <param name="categoria">Vazia = continua na mesma categoria.</param>
+    public Lancamento AtualizarLancamento(Guid lancamentoId, DadosLancamento dados, CategoriaLancamento? categoria = null)
     {
         var lancamento = ObterLancamento(lancamentoId);
-        lancamento.Atualizar(Competencia, dados);
+        lancamento.Atualizar(Competencia, categoria ?? lancamento.Categoria, dados);
         return lancamento;
     }
 

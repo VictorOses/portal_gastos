@@ -193,7 +193,7 @@ export default function DashboardView({ month, cards, tags, hideValues }: Dashbo
     : [];
 
   return (
-    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-5">
+    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="cascade space-y-5">
       {/* 1. Como o mês vai fechar */}
       <section className={panelClass} aria-labelledby="dash-closing">
         <div className="flex items-start justify-between gap-3">

@@ -84,8 +84,8 @@ export function usePortalData(userId: string | null, monthKey: string) {
       withMonth(() => api.updateMonth(key, changes)),
     addTransaction: (key: string, category: Category, draft: TransactionDraft) =>
       withMonth(() => api.addTransaction(key, category, draft)),
-    updateTransaction: (key: string, id: string, draft: TransactionDraft) =>
-      withMonth(() => api.updateTransaction(key, id, draft)),
+    updateTransaction: (key: string, id: string, draft: TransactionDraft, category?: Category) =>
+      withMonth(() => api.updateTransaction(key, id, draft, category)),
     removeTransaction: (key: string, id: string) =>
       withMonth(() => api.deleteTransaction(key, id)),
     hideCategory: (key: string, category: Category) =>

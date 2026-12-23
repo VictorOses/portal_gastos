@@ -988,12 +988,12 @@ export function createMockApi(getToken: () => string | null, onUnauthorized: () 
       return viewMonth(data, monthKey);
     }),
 
-    updateTransaction: (monthKey, id, draft) => withUser(data => {
+    updateTransaction: (monthKey, id, draft, category) => withUser(data => {
       const month = materialize(data, monthKey);
       const index = month.transactions.findIndex(t => t.id === id);
       if (index === -1) throw new ApiError(404, 'Lançamento não encontrado neste mês.');
       const current = month.transactions[index];
-      const updated = buildTransaction(current.id, current.category, draft, monthKey);
+      const updated = buildTransaction(current.id, category ?? current.category, draft, monthKey);
       ensureCards(data, draft, current);
       ensureTags(data, draft, current);
       month.transactions[index] = updated;

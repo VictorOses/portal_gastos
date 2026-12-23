@@ -74,10 +74,11 @@ export function BottomTabBar({ current, onChange, onOpenCards, onAdd }: BottomTa
               type="button"
               onClick={onAdd}
               aria-label="Novo lançamento"
+              title="Novo lançamento"
               whileTap={{ scale: 0.9 }}
-              className="-mt-9 w-14 h-14 flex items-center justify-center rounded-2xl bg-accent-solid hover:bg-accent-solid-hover text-on-accent shadow-lift ring-4 ring-canvas transition-colors focus:outline-none focus-visible:ring-accent"
+              className="group -mt-9 w-14 h-14 flex items-center justify-center rounded-2xl bg-accent-solid hover:bg-accent-solid-hover text-on-accent shadow-lift ring-4 ring-canvas transition-colors focus:outline-none focus-visible:ring-accent"
             >
-              <Plus className="w-6 h-6" aria-hidden="true" />
+              <Plus className="w-6 h-6 transition-transform duration-300 group-hover:rotate-90 group-active:rotate-90" aria-hidden="true" />
             </motion.button>
           )}
         </div>

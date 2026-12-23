@@ -510,8 +510,9 @@ const httpApi = {
   addTransaction: async (monthKey: string, category: Category, draft: TransactionDraft) =>
     toMonth(await request<MesDto>('POST', `/meses/${monthKey}/lancamentos`, { categoria: CATEGORY_TO_API[category], ...fromDraft(draft) })),
 
-  updateTransaction: async (monthKey: string, id: string, draft: TransactionDraft) =>
-    toMonth(await request<MesDto>('PUT', `/meses/${monthKey}/lancamentos/${id}`, fromDraft(draft))),
+  /** category: só quando o lançamento muda de categoria */
+  updateTransaction: async (monthKey: string, id: string, draft: TransactionDraft, category?: Category) =>
+    toMonth(await request<MesDto>('PUT', `/meses/${monthKey}/lancamentos/${id}`, { ...fromDraft(draft), categoria: category && CATEGORY_TO_API[category] })),
 
   deleteTransaction: async (monthKey: string, id: string) =>
     toMonth(await request<MesDto>('DELETE', `/meses/${monthKey}/lancamentos/${id}`)),

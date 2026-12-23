@@ -84,7 +84,7 @@ public class MesService(IAppDbContext db)
             var antes = LancamentoResolvido.De(atual);
             var depois = mes.AtualizarLancamento(lancamentoId, new DadosLancamento(
                 request.Descricao, request.Valor, request.Data, request.CartaoId, request.ParcelaAtual, request.TotalParcelas,
-                ParaItens(request.Itens), request.Recorrente, request.TagId));
+                ParaItens(request.Itens), request.Recorrente, request.TagId), request.Categoria);
             return new Mudanca(antes, LancamentoResolvido.De(depois));
         });
 

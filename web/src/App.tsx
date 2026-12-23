@@ -16,7 +16,6 @@ import {
   CloudOff,
   MonitorUp,
   Loader2,
-  Plus,
   Search,
   SlidersHorizontal
 } from 'lucide-react';
@@ -34,7 +33,7 @@ import { registerActivity, useInactivityLogout } from './hooks/useInactivityLogo
 import { usePortalData } from './hooks/usePortalData';
 import { useDetectedPurchases } from './hooks/useDetectedPurchases';
 import { carregarEstadoPush, EstadoPush } from './lib/push';
-import { AppState, Category, CreditCard, DetectedPurchase, InvoiceLink, SearchHit, Session, Transaction, TransactionDraft } from './types';
+import { AppState, Category, CreditCard, DetectedPurchase, InvoiceLink, MonthView, SearchHit, Session, Transaction, TransactionDraft } from './types';
 
 // Components
 import { BalanceSummary } from './components/BalanceSummary';
@@ -54,6 +53,10 @@ import { ChangePasswordModal } from './components/ChangePasswordModal';
 import { ReconcileView } from './components/ReconcileView';
 import { useReconciliation } from './hooks/useReconciliation';
 import { LoginScreen } from './components/LoginScreen';
+import { Confetti } from './components/Confetti';
+import { PigPeek } from './components/Pig';
+import { changeEvent, earnEvent, moodOf, PigEvent, reliefEvent, spendEvent } from './lib/pig';
+import { AVAILABLE_HIGH, AVAILABLE_MEDIUM } from './lib/affordability';
 import { SharedSummary } from './components/SharedSummary';
 import { NewTransactionModal } from './components/NewTransactionModal';
 import { DetectedPurchasesModal } from './components/DetectedPurchasesModal';
@@ -79,6 +82,7 @@ const HIDE_VALUES_KEY = 'portal_gastos_ocultar_valores';
 const SECTION_ORDER_KEY = 'portal_gastos_ordem_secoes';
 const CARD_BY_LAST4_KEY = 'portal_gastos_cartao_por_final';
 const SWIPE_HINT_KEY = 'portal_gastos_dica_swipe_vista';
+const PIG_KEY = 'portal_gastos_porquinho';
 // Trocar de mês arrastando: distância (px) ou velocidade (px/s) mínimas (mesmo critério do cartão de compra detectada)
 const SWIPE_DISTANCE = 100;
 const SWIPE_SPEED = 600;
@@ -208,7 +212,12 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
 
   const monthKey = format(currentMonth, 'yyyy-MM');
   /** Troca de mês recolhendo as seções; a busca pede para deixar aberta a do lançamento */
+  /** Para que lado o mês deslizou: a lista entra pelo mesmo lado */
+  const [monthSlide, setMonthSlide] = useState<'slide-next' | 'slide-previous' | ''>('');
+  /** Último lançamento salvo, para a lista mostrar onde ele ficou */
+  const [savedTransaction, setSavedTransaction] = useState<{ id: string } | null>(null);
   const changeMonth = (date: Date, open: Category[] = []) => {
+    setMonthSlide(date > currentMonth ? 'slide-next' : 'slide-previous');
     setCurrentMonth(date);
     setOpenSections(open);
     setIsArranging(false);
@@ -280,12 +289,32 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
     return () => clearTimeout(timer);
   }, [loadedMonthKey]);
 
+  // O porquinho comenta o que mudou no mês; se o card dele não está à vista, ele espia por trás da barra
+  const [showPig, setShowPig] = useLocalStorageState(PIG_KEY, true);
+  const [pig, setPig] = useState<{ event: PigEvent; isPeeking: boolean } | null>(null);
+  const [confettiAt, setConfettiAt] = useState<number | null>(null);
+  const availableOf = (m: MonthView) => Math.max(0, m.totals.balance - m.targetReserve);
+  const pigReact = (event: PigEvent, before: MonthView | null, after: MonthView) => {
+    if (!showPig) return;
+    // Espera a janela do lançamento sair da frente
+    setTimeout(() => {
+      const card = document.getElementById('porquinho')?.getBoundingClientRect();
+      setPig({ event: { ...event, at: Date.now() }, isPeeking: !card || card.top < 60 || card.bottom > window.innerHeight - 110 });
+      if (before && availableOf(before) < AVAILABLE_HIGH && availableOf(after) >= AVAILABLE_HIGH) setConfettiAt(Date.now());
+    }, 350);
+  };
+  /** Gasto grande: a sua parte passa de 10% do que entrou no mês */
+  const isBigSpend = (m: MonthView, category: Category, value: number) =>
+    m.totals.income > 0 && (category === 'shared' ? value * m.sharedPercent / 100 : value) >= m.totals.income * 0.1;
+
   const addTransaction = async (category: Category, draft: TransactionDraft) => {
     const key = monthKey;
     const knownIds = month?.monthKey === key ? new Set(month.transactions.map(t => t.id)) : null;
     const updated = await data.addTransaction(key, category, draft);
     if (!updated) return false;
     const added = knownIds ? updated.transactions.find(t => !knownIds.has(t.id)) : undefined;
+    if (added) setSavedTransaction({ id: added.id });
+    pigReact(category === 'income' ? earnEvent() : spendEvent(tags.find(t => t.id === draft.tagId)?.name, isBigSpend(updated, category, draft.value)), month, updated);
     toast.success(category === 'income' ? 'Entrada adicionada!' : 'Gasto adicionado!', {
       description: details(draft.description, money(draft.value), cardNameOf(draft.cardId), format(currentMonth, 'MMMM', { locale: ptBR })),
       action: added && { label: 'Desfazer', onClick: () => void data.removeTransaction(key, added.id) },
@@ -293,14 +322,25 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
     return true;
   };
 
-  const updateTransaction = async (id: string, draft: TransactionDraft) => {
-    const before = month?.transactions.find(t => t.id === id)?.value;
-    const updated = await data.updateTransaction(monthKey, id, draft);
-    if (updated) {
-      const value = before !== undefined && before !== draft.value ? `${money(before)} → ${money(draft.value)}` : money(draft.value);
-      toast.info('Registro atualizado!', { description: details(draft.description, value) });
-    }
-    return !!updated;
+  const updateTransaction = async (id: string, draft: TransactionDraft, category?: Category) => {
+    const previous = month?.transactions.find(t => t.id === id);
+    if (!previous) return false;
+    // Guarda o mês: o "Desfazer" vale para ele mesmo se o usuário já tiver navegado
+    const key = monthKey;
+    const { id: _id, category: previousCategory, ...previousDraft } = previous;
+    const moved = !!category && category !== previousCategory;
+    const updated = await data.updateTransaction(key, id, draft, category);
+    if (!updated) return false;
+    // A lista de destino abre, para o lançamento não parecer que sumiu
+    if (moved) setOpenSections(prev => (prev.includes(category) ? prev : [...prev, category]));
+    setSavedTransaction({ id });
+    const difference = (draft.value - previous.value) * (previousCategory === 'income' ? -1 : 1);
+    if (!moved && difference !== 0) pigReact(changeEvent(difference), month, updated);
+    toast.info(moved ? `Movido para ${CATEGORIES[category].label}` : 'Registro atualizado!', {
+      description: details(draft.description, previous.value !== draft.value ? `${money(previous.value)} → ${money(draft.value)}` : money(draft.value)),
+      action: { label: 'Desfazer', onClick: () => void data.updateTransaction(key, id, previousDraft, previousCategory).then(undone => undone && setSavedTransaction({ id })) },
+    });
+    return true;
   };
 
   const removeTransaction = async (id: string) => {
@@ -308,9 +348,11 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
     if (!removed) return;
     // Guarda o mês: o "Desfazer" vale para ele mesmo se o usuário já tiver navegado
     const key = monthKey;
-    if (!await data.removeTransaction(key, id)) return;
+    const updated = await data.removeTransaction(key, id);
+    if (!updated) return;
 
     const { id: _id, category, ...draft } = removed;
+    if (category !== 'income') pigReact(reliefEvent(), month, updated);
     removedToast('Registro removido', {
       description: details(removed.description, money(removed.value)),
       action: { label: 'Desfazer', onClick: () => void data.addTransaction(key, category, draft) },
@@ -875,16 +917,24 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
       }
       if (category === 'shared') {
         return {
-          total: month.totals.shared,
-          meta: `sua parte ${formatCurrency(month.totals.sharedMine)}`,
+          // Em destaque, como nas outras seções, o que conta no saldo
+          total: month.totals.sharedMine,
+          meta: month.totals.shared > 0 ? `total ${formatCurrency(month.totals.shared)}` : undefined,
           summary: (
             <SharedSummary
               total={month.totals.shared}
               mine={month.totals.sharedMine}
               percent={month.sharedPercent}
               onChangePercent={async sharedPercent => {
-                const updated = await data.updateMonth(monthKey, { sharedPercent });
-                if (updated) toast.info('Divisão dos compartilhados atualizada!');
+                const key = monthKey;
+                const previous = month.sharedPercent;
+                const updated = await data.updateMonth(key, { sharedPercent });
+                if (updated) {
+                  toast.info('Divisão dos compartilhados atualizada!', {
+                    description: `Sua parte: ${previous}% → ${sharedPercent}%`,
+                    action: { label: 'Desfazer', onClick: () => void data.updateMonth(key, { sharedPercent: previous }) },
+                  });
+                }
                 return !!updated;
               }}
             />
@@ -909,6 +959,8 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
           onChangeCarryOverBalance={savePreviousBalance}
           hideValues={hideValues}
           onToggleHideValues={() => setHideValues(v => !v)}
+          showPig={showPig}
+          pigEvent={pig && !pig.isPeeking ? pig.event : null}
           // Só faz sentido no mês de hoje e com o salário informado
           onAskPurchase={isTodayMonth && month.salary > 0 ? () => setIsBuyOpen(true) : undefined}
         />
@@ -955,16 +1007,6 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
                 Personalizar
               </button>
             )}
-            {visibleCategories.length > 0 && !isArranging && (
-              <button
-                type="button"
-                onClick={() => setNewTransaction({ category: null })}
-                className="hidden sm:flex items-center gap-2 bg-accent-solid hover:bg-accent-solid-hover text-on-accent text-sm font-bold px-4 py-2.5 rounded-xl transition-colors active:scale-95"
-              >
-                <Plus className="w-4 h-4" aria-hidden="true" />
-                Novo lançamento
-              </button>
-            )}
           </div>
 
           {visibleCategories.length === 0 && (
@@ -980,6 +1022,8 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
             </div>
           )}
 
+          {/* Vindo da lupa, a janela do lançamento abre por cima: sem deslizar, para ela não ir junto */}
+          <div key={month.monthKey} className={editRequest ? undefined : monthSlide}>
           <Reorder.Group as="div" axis="y" values={visibleCategories} onReorder={reorderVisible} className="space-y-3">
           {visibleCategories.map((category, index) => (
             // Outro mês, seção nova: grupos abertos e busca digitada não passam de um mês para o outro
@@ -998,6 +1042,10 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
                 onAddClick={() => setNewTransaction({ category })}
                 onUpdate={updateTransaction}
                 onRemove={removeTransaction}
+                onAdd={addTransaction}
+                categories={visibleCategories}
+                sharedPercent={month.sharedPercent}
+                saved={savedTransaction}
                 editRequestId={editRequest?.monthKey === month.monthKey && editRequest.category === category ? editRequest.id : undefined}
                 onEditRequestHandled={clearEditRequest}
               />
@@ -1005,6 +1053,7 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
             </div>
           ))}
           </Reorder.Group>
+          </div>
         </div>
 
       </div>
@@ -1012,7 +1061,7 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
   };
 
   return (
-    <div className="min-h-screen bg-canvas text-ink font-sans" style={{ paddingBottom: 'calc(96px + env(safe-area-inset-bottom))' }}>
+    <div className="min-h-screen overflow-x-clip bg-canvas text-ink font-sans" style={{ paddingBottom: 'calc(96px + env(safe-area-inset-bottom))' }}>
       <header className="sticky top-0 z-50 bg-canvas/95 border-b border-line px-3 sm:px-4 py-3">
         <div className="max-w-6xl mx-auto flex flex-nowrap items-center gap-1.5 sm:gap-3">
           <div className="flex items-center gap-3 mr-auto min-w-0">
@@ -1045,8 +1094,10 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
             </button>
             <span aria-live="polite" className="px-1 sm:px-3 font-bold text-sm capitalize min-w-[5.5rem] sm:min-w-[130px] text-center whitespace-nowrap">
               {/* Abreviado no celular para caber na mesma linha do cabeçalho; o nome completo fica no desktop */}
-              <span className="sm:hidden">{format(currentMonth, 'MMM yyyy', { locale: ptBR })}</span>
-              <span className="hidden sm:inline">{format(currentMonth, 'MMMM yyyy', { locale: ptBR })}</span>
+              <span key={monthKey} className={cn("inline-block", monthSlide)}>
+                <span className="sm:hidden">{format(currentMonth, 'MMM yyyy', { locale: ptBR })}</span>
+                <span className="hidden sm:inline">{format(currentMonth, 'MMMM yyyy', { locale: ptBR })}</span>
+              </span>
             </span>
             <button
               onClick={() => changeMonth(addMonths(currentMonth, 1))}
@@ -1108,6 +1159,13 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
             onLogout={onLogout}
             themeChoice={themeChoice}
             onChangeTheme={onChangeTheme}
+            showPig={showPig}
+            onTogglePig={() => {
+              setShowPig(v => !v);
+              // Ao voltar, não repete o último comentário
+              setPig(null);
+              setConfettiAt(null);
+            }}
           />
         </div>
       </header>
@@ -1338,6 +1396,14 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
         isOpen={isChangePasswordModalOpen}
         onClose={() => setIsChangePasswordModalOpen(false)}
       />
+
+      {showPig && month && currentView === 'home' && (
+        <PigPeek
+          mood={moodOf(availableOf(month) >= AVAILABLE_HIGH ? 'alta' : availableOf(month) >= AVAILABLE_MEDIUM ? 'media' : 'baixa', month.totals.balance, new Date().getHours())}
+          event={pig?.isPeeking ? pig.event : null}
+        />
+      )}
+      <Confetti at={confettiAt} />
 
       <BottomTabBar
         current={currentView}
