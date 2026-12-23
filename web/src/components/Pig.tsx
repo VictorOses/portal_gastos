@@ -141,9 +141,9 @@ export function PigMascot({ mood, event }: PigMascotProps) {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.8 }}
             transition={{ type: 'spring', stiffness: 500, damping: 24 }}
-            className={cn(bubbleClass, "top-full mt-2 z-10 origin-top-right")}
+            className={cn(bubbleClass, "top-full mt-2 z-10 origin-top-right lg:top-2 lg:mt-0 lg:right-auto lg:left-full lg:ml-3 lg:origin-left")}
           >
-            <span className="absolute right-8 -top-1 w-3 h-3 rotate-45 bg-ink" />
+            <span className="absolute right-8 -top-1 lg:right-auto lg:-left-1 lg:top-3 w-3 h-3 rotate-45 bg-ink" />
             {talking.text}
           </motion.p>
         )}
@@ -158,8 +158,7 @@ export function PigPeek({ mood, event }: PigMascotProps) {
   return (
     <div
       aria-hidden="true"
-      className="fixed z-30 pointer-events-none w-20"
-      style={{ bottom: 'calc(env(safe-area-inset-bottom) + 62px)', right: 'max(28px, calc(50% - 200px))' }}
+      className="fixed z-30 pointer-events-none w-20 bottom-[calc(env(safe-area-inset-bottom)+62px)] right-[max(28px,calc(50%-200px))] lg:-bottom-2 lg:right-[420px]"
     >
       <AnimatePresence>
         {talking && (

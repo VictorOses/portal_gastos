@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Wallet, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { cn } from '../lib/utils';
 import { api, isMockApi } from '../lib/api';
 import { Session } from '../types';
+import { AppLogo } from './AppLogo';
 
 interface LoginScreenProps {
   onAuthenticated: (session: Session) => void;
@@ -12,7 +13,7 @@ interface LoginScreenProps {
 const inputClass = "w-full bg-raised border border-edge rounded-xl px-4 py-3 placeholder:text-muted focus:outline-none focus:border-accent transition-colors";
 const labelClass = "block text-xs font-medium text-muted uppercase tracking-wider mb-1.5 ml-1";
 
-// Cadastro não é público (só quem já está logado cria conta nova, no menu ⋯ → Criar conta).
+// Cadastro não é público (só quem já está logado cria conta nova, em Mais → Criar conta).
 export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
   const [form, setForm] = useState({ email: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
@@ -54,9 +55,7 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
         className="w-full max-w-md bg-surface border border-line rounded-2xl p-8 shadow-2xl"
       >
         <div className="flex flex-col items-center mb-8">
-          <div className="w-16 h-16 bg-accent-solid rounded-2xl flex items-center justify-center mb-4 shadow-lift">
-            <Wallet className="text-on-accent w-8 h-8" aria-hidden="true" />
-          </div>
+          <AppLogo className="w-20 h-20 mb-4 rounded-[18px] shadow-lift" />
           <h1 className="text-2xl font-bold tracking-tighter font-display uppercase">Portal de Gastos</h1>
           <p className="text-muted text-sm mt-2">Controle Financeiro Pessoal</p>
         </div>

@@ -102,13 +102,13 @@ ou novas camadas sem pedido explícito.
 ```
 web/src/
 ├── main.tsx            Entrada (StrictMode + MotionConfig reducedMotion="user")
-├── App.tsx             Componente raiz: sessão, navegação por abas, mês selecionado, modais (~740 linhas)
+├── App.tsx             Componente raiz: sessão, navegação por abas, mês selecionado, modais (~1630 linhas)
 ├── types.ts            Tipos do domínio no front
 ├── components/         Componentes de tela e modais (PascalCase.tsx)
-├── hooks/              usePortalData, useModal, useLocalStorageState, useTheme
+├── hooks/              usePortalData, useModal, useLocalStorageState, useTheme, useMediaQuery...
 └── lib/                api.ts (cliente HTTP + mapeamento), mockApi.ts, backup.ts, categories.ts, utils.ts, finance.ts, theme.ts, apiError.ts
 ```
-- Sem roteador: a navegação é por estado (`BottomTabBar` / `MainView`); o backend faz fallback de rotas para
+- Sem roteador: a navegação é por estado (`BottomTabBar` no celular, `SideNav` no computador, tipo `MainView`); o backend faz fallback de rotas para
   `index.html` (`MapFallbackToFile`).
 - Sem biblioteca de estado global: estado em `App.tsx` + hook `usePortalData`.
 - `DashboardView` é carregado com `lazy()` (único `export default` em `components/`) para isolar o `recharts`.
@@ -321,18 +321,28 @@ serviços, `web/src/lib/mockApi.ts` (item 8), `web/src/lib/categories.ts`, teste
   (texto), `accent`/`accent-solid` (botão, sempre com `on-accent`), `ok`/`warn`/`bad`/`info` e `cat-*` (categorias).
   Não usar cor fixa (`text-white`, `bg-gray-*`, hexadecimal) nas telas: quebra um dos modos e o teste acusa.
   Exceção: desenhos dos cartões (`CardThumb`/`cardBrand`).
-- **Escolha de tema**: menu ⋯ → Tema (Claro, Escuro, Auto), em `lib/theme.ts` + `hooks/useTheme.ts`, salva por aparelho
+- **Escolha de tema**: Mais → Tema (Claro, Escuro, Auto), em `lib/theme.ts` + `hooks/useTheme.ts`, salva por aparelho
   no localStorage `portal_gastos_tema` (padrão `dark`; `auto` segue o aparelho). O script no `index.html` repete a regra antes
   da primeira pintura: ao mudar um, mudar o outro (e as cores de `THEME_COLOR`/`manifest.json`).
 - **Ver e editar lançamento**: tocar na linha abre o `TransactionModal` (resumo com Editar, Duplicar e Excluir); tocar num item de grupo já abre
   a edição dele. Cartão, PIX e Extras são separados por dia (`byDay` em `categories.ts`). O formulário é um só (`TransactionForm`), com
   `CategoryPicker`, `CardPicker` e `TagPicker` em botões (`ChipStrip`, no máximo duas linhas; "Ver todas" abre uma caixa de altura fixa com
   busca). Sair com mudança não salva pergunta antes (`useDiscardGuard`).
-- **Novo lançamento** só pelo "+" da barra de baixo e pelo "Adicionar em…" de cada seção: não repetir o botão no topo.
+- **Navegação**: Início, Cartões, Dashboard e Mais (`MoreModal`: tags, backup, tema, porquinho, conta). Abaixo de 1024px, barra de baixo
+  (`BottomTabBar`); a partir daí, menu lateral (`SideNav`). As duas recebem as mesmas props. A largura é decidida em `useMediaQuery`
+  (`WIDE_SCREEN`), igual ao `lg` do Tailwind. Tocar no nome do mês abre os 12 meses (`MonthPickerModal`).
+- **Início**: lançamentos por categoria (`Section`) ou por dia (`DayList` + `lib/dayEntries.ts`, que separa os grupos em itens); no celular a
+  escolha fica por aparelho em `portal_gastos_lista_por_dia`. No computador, as categorias (`CategoryButton`) ficam à esquerda e a
+  escolhida abre no painel da direita.
+- **Cartões** (`CardsView`): fatura do mês de cada cartão, compras dele e entrada para "Conferir fatura" (não tem aba própria). Cadastro e edição no
+  `CardModal`, um cartão por vez. O uso do limite aparece só aqui, não no Dashboard.
+- **Ícone do sistema**: `web/public/icone.svg` (usado na aba e, por `AppLogo`, dentro do app). Os PNG (`favicon-32`, `icon-180/192/512`) são o
+  mesmo desenho: ao mudar um, gerar os outros e subir o `?v=` no `index.html`.
+- **Novo lançamento** só pelo "+" da barra de baixo (ou o botão do menu lateral) e pelo "Adicionar em…" de cada seção: não repetir o botão no topo.
 - **Animações** em `index.css`: usar `backwards` nas de entrada (transform que sobra prende as janelas fixas dentro do elemento) e respeitar
   `prefers-reduced-motion`.
 - **Porquinho** (`Pig.tsx`, `Confetti.tsx`, `lib/pig.ts`): só visual, comenta o que mudou no mês. As frases brincam com a compra, nunca com a
-  pessoa. Liga e desliga no menu ⋯, por aparelho (`portal_gastos_porquinho`, padrão ligado); desligado, também não há confete.
+  pessoa. Liga e desliga em Mais, por aparelho (`portal_gastos_porquinho`, padrão ligado); desligado, também não há confete.
 - **Gastos fixos pedem só o dia** (`dayOnly` em `categories.ts`, `DayInput`): é só tela; a API continua recebendo e guardando a data
   completa, usada na ordem, no Dashboard, nas cópias dos meses e na conferência de fatura.
 - Combinar classes com `cn()` (`lib/utils.ts`). Cores de categoria escolhidas em `categories.ts`
@@ -392,7 +402,7 @@ serviços, `web/src/lib/mockApi.ts` (item 8), `web/src/lib/categories.ts`, teste
     `ApiHttpTests` garante o contrato JSON consumido por `web/src/lib/api.ts`.
   - Organização por funcionalidade (um arquivo por regra/feature: `TagsTests`, `ResetarMesTests`...).
 - **Frontend [Fato]:** só as estimativas (`web/src/lib/estimates.ts`, usadas pelo Dashboard e pelo "Posso comprar?"), as tarefas da
-  anotação do mês (`note.ts`), o visual dos cartões (`cardBrand.ts`), a busca (`search.ts`), as perguntas (`question.ts`/`questionReader.ts`), o porquinho (`pig.ts`) e os temas (`theme.test.mjs`: contraste nos dois modos, nenhuma cor fixa nas telas) têm testes automatizados em `web/tests/`: `pnpm test:web` (executor do Node, sem dependência extra; também roda em `pnpm test`, mas ainda não no CI).
+  anotação do mês (`note.ts`), o visual dos cartões (`cardBrand.ts`), a busca (`search.ts`), as perguntas (`question.ts`/`questionReader.ts`), o porquinho (`pig.ts`), a lista por dia (`dayEntries.ts`) e os temas (`theme.test.mjs`: contraste nos dois modos, nenhuma cor fixa nas telas) têm testes automatizados em `web/tests/`: `pnpm test:web` (executor do Node, sem dependência extra; também roda em `pnpm test`, mas ainda não no CI).
   No restante, validar com `pnpm lint` (= `tsc --noEmit`) e `pnpm --dir web build`.
 - **Build completo:** `pnpm build` (front + `dotnet build`).
 - Limitação [Fato]: o provider InMemory não valida constraints relacionais/SQL do PostgreSQL; mudanças de mapeamento
@@ -421,7 +431,7 @@ Registradas para conhecimento — **não corrigir sem solicitação**.
 6. *(Resolvido: o backup agora considera e leva as categorias escondidas.)*
 7. `App.tsx` traz cabeçalho `SPDX-License-Identifier: Apache-2.0` e `vite.config.ts` menciona "AI Studio" — resquícios
    do template de origem. Licença do projeto **[Não identificada]** (não há arquivo `LICENSE`).
-8. `App.tsx` concentra muita responsabilidade (~740 linhas); `mockApi.ts` (~870 linhas) duplica regras do backend —
+8. `App.tsx` concentra muita responsabilidade (~1630 linhas); `mockApi.ts` (~1100 linhas) duplica regras do backend —
    risco de divergência entre os modos.
 
 ## 12. Documentação de referência

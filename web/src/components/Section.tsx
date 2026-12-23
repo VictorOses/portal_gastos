@@ -1,10 +1,11 @@
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import { Plus, Pencil, ChevronDown, Layers, Repeat, CreditCard as CardIcon, Tag as TagIcon, Search, Share2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { toast } from 'sonner';
 import { format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { cn, formatCurrency } from '../lib/utils';
+import { useSavedHighlight } from '../hooks/useSavedHighlight';
 import { CATEGORIES } from '../lib/categories';
 import { cardsOf, dayOf, monthKeyToDate } from '../lib/finance';
 import { Category, Transaction, TransactionDraft, CreditCard, Tag } from '../types';
@@ -35,6 +36,8 @@ interface SectionProps {
   categories: Category[];
   /** Sua parte (0–100%) nos compartilhados */
   sharedPercent: number;
+  /** Painel do computador: sempre aberto, sem recolher */
+  isPanel?: boolean;
   /** Conteúdo extra no topo da seção aberta (ex.: divisão dos compartilhados) */
   summary?: React.ReactNode;
   /** Lançamento que acabou de ser salvo: acende na lista (ou no card, se estiver fechado). Objeto novo a cada vez */
@@ -54,7 +57,8 @@ export function Section({
   onCreateTag,
   total,
   meta,
-  isOpen,
+  isOpen: isExpandedOpen,
+  isPanel = false,
   onToggle,
   onAddClick,
   onUpdate,
@@ -70,6 +74,7 @@ export function Section({
   const fieldId = useId();
   const { label, icon: Icon, tileClass } = CATEGORIES[category];
   const isIncome = category === 'income';
+  const isOpen = isExpandedOpen || isPanel;
   const bodyId = `${fieldId}-conteudo`;
   // Vazia e fechada vira uma linha fina com "+". Entradas não: é nela que se edita o salário
   const isSlim = items.length === 0 && !isOpen && !isIncome;
@@ -81,24 +86,7 @@ export function Section({
     setTarget({ id: editRequestId, mode: 'view' });
     onEditRequestHandled?.();
   }, [editRequestId, items, onEditRequestHandled]);
-  const sectionRef = useRef<HTMLElement>(null);
-  const shownSaved = useRef(saved);
-  useEffect(() => {
-    if (!saved || saved === shownSaved.current || !items.some(i => i.id === saved.id)) return;
-    shownSaved.current = saved;
-    // Espera a janela fechar e a linha abrir. Sem cancelar: a tela pode redesenhar nesse meio-tempo
-    setTimeout(() => {
-      const row = sectionRef.current?.querySelector<HTMLElement>(`[data-row="${saved.id}"]`);
-      const element = row ?? sectionRef.current;
-      if (!element) return;
-      const { top, bottom } = element.getBoundingClientRect();
-      if (top < 80 || bottom > window.innerHeight - 100) element.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-      element.animate(row
-        ? [{ backgroundColor: 'rgb(var(--accent) / 0.28)' }, { backgroundColor: 'rgb(var(--accent) / 0.28)', offset: 0.35 }, { backgroundColor: 'rgb(var(--accent) / 0)' }]
-        : [{ boxShadow: '0 0 0 3px rgb(var(--accent) / 0.6)' }, { boxShadow: '0 0 0 3px rgb(var(--accent) / 0)' }],
-      { duration: 1500, easing: 'ease-out' });
-    }, 320);
-  }, [saved, items]);
+  const sectionRef = useSavedHighlight<HTMLElement>(saved, items);
   // Grupos com os itens visíveis na lista
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   // Busca por descrição (só aparece quando há itens suficientes pra valer a pena)
@@ -339,17 +327,18 @@ export function Section({
     <section ref={sectionRef} aria-label={label} className={cn(
       "border rounded-2xl overflow-hidden transition-colors",
       isSlim ? "bg-canvas border-dashed" : "card-elevated bg-surface",
-      isOpen ? "border-accent/40" : "border-line",
+      isOpen && !isPanel ? "border-accent/40" : "border-line",
     )}>
       <div className="flex items-center">
       {/* data-hold: segurar aqui liga o modo de organizar (SortableItem) */}
       <h3 data-hold className="flex-1 min-w-0 select-none [-webkit-touch-callout:none]">
         <button
           type="button"
-          onClick={onToggle}
-          aria-expanded={isOpen}
-          aria-controls={bodyId}
-          className={cn(isSlim ? "min-h-[48px] py-1.5 pl-[18px]" : "min-h-[68px] py-3 pl-3.5", "w-full pr-3 flex items-center gap-3 text-left hover:bg-raised/60 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/70")}
+          onClick={isPanel ? undefined : onToggle}
+          aria-expanded={isPanel ? undefined : isOpen}
+          aria-controls={isPanel ? undefined : bodyId}
+          disabled={isPanel}
+          className={cn(isSlim ? "min-h-[48px] py-1.5 pl-[18px]" : "min-h-[68px] py-3 pl-3.5", "w-full pr-3 flex items-center gap-3 text-left enabled:hover:bg-raised/60 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/70")}
         >
           {/* Selo com o ícone da categoria: a cor identifica, o nome em texto confirma */}
           <span className={cn("flex items-center justify-center shrink-0", isSlim ? "w-8 h-8 rounded-lg" : "w-10 h-10 rounded-xl", tileClass, isOpen && "icon-pop")} aria-hidden="true">
@@ -365,9 +354,11 @@ export function Section({
           <span className={cn("font-bold font-display text-base tabular-nums", isIncome && "text-ok")}>
             <AnimatedNumber value={total} />
           </span>
-          <span className={cn("w-7 h-7 rounded-full bg-raised flex items-center justify-center shrink-0 transition-transform", isOpen && "rotate-180")} aria-hidden="true">
-            <ChevronDown className="w-4 h-4 text-soft" />
-          </span>
+          {!isPanel && (
+            <span className={cn("w-7 h-7 rounded-full bg-raised flex items-center justify-center shrink-0 transition-transform", isOpen && "rotate-180")} aria-hidden="true">
+              <ChevronDown className="w-4 h-4 text-soft" />
+            </span>
+          )}
           </>}
         </button>
       </h3>

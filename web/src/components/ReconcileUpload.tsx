@@ -9,7 +9,7 @@ import { Panel, ReconcileViewProps } from './ReconcileView';
 const inputClass = "w-full min-h-[44px] bg-canvas border border-edge rounded-xl px-4 py-2.5 text-sm placeholder:text-muted focus:outline-none focus:border-accent transition-colors";
 const labelClass = "block text-xs font-semibold text-soft mb-1.5";
 
-export function ReconcileUpload({ state, cards, monthLabel }: ReconcileViewProps) {
+export function ReconcileUpload({ state, cards, startCardId, monthLabel }: ReconcileViewProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { drafts } = state;
   const limit = Math.min(MAX_INVOICES, cards.length);
@@ -33,7 +33,7 @@ export function ReconcileUpload({ state, cards, monthLabel }: ReconcileViewProps
     if (files.length > room) {
       problems.push(`Envie no máximo ${limit} fatura${limit > 1 ? 's' : ''}: uma por cartão.`);
     }
-    state.addFiles(files.slice(0, room), cards);
+    state.addFiles(files.slice(0, room), cards, startCardId);
     state.setError(problems.join('\n'));
   };
 

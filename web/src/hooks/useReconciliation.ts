@@ -153,10 +153,10 @@ export function useReconciliation(active: boolean, monthKey: string, monthData: 
       ...current.filter(l => !next.some(n => n.description === l.description)),
       ...next,
     ]),
-    addFiles: (files: InvoiceFile[], cards: CreditCard[]) => setDrafts(current => {
+    addFiles: (files: InvoiceFile[], cards: CreditCard[], suggestedCardId = '') => setDrafts(current => {
       const next = [...current];
       for (const file of files.slice(0, Math.max(MAX_INVOICES - current.length, 0))) {
-        const guess = cards.length === 1 ? cards[0].id : guessCard(file.name, cards);
+        const guess = cards.length === 1 ? cards[0].id : guessCard(file.name, cards) || suggestedCardId;
         const cardId = next.some(d => d.cardId === guess) ? '' : guess;
         next.push({ key: `invoice-${++nextKey}`, file, cardId, total: '' });
       }

@@ -12,6 +12,8 @@ import { ReconcileUpload } from './ReconcileUpload';
 export interface ReconcileViewProps {
   state: ReturnType<typeof useReconciliation>;
   cards: CreditCard[];
+  /** Cartão de onde a conferência foi aberta: sugerido para o primeiro arquivo */
+  startCardId?: string;
   monthKey: string;
   /** Ex.: "novembro 2026" */
   monthLabel: string;
@@ -29,7 +31,7 @@ export function ReconcileView(props: ReconcileViewProps) {
   if (cards.length === 0) {
     return (
       <Panel monthLabel={monthLabel}>
-        <p className="text-sm text-soft">Cadastre um cartão (menu → Cartões) para conferir uma fatura.</p>
+        <p className="text-sm text-soft">Cadastre um cartão para conferir uma fatura.</p>
       </Panel>
     );
   }
@@ -49,11 +51,11 @@ export function ReconcileView(props: ReconcileViewProps) {
 }
 
 export const Panel: React.FC<{ monthLabel: string; children: React.ReactNode }> = ({ monthLabel, children }) => (
-  <section className="max-w-xl mx-auto card-elevated bg-surface border border-line rounded-2xl p-6 space-y-4">
+  <section className="max-w-xl lg:max-w-none mx-auto card-elevated bg-surface border border-line rounded-2xl p-6 space-y-4">
     <div>
       <h2 className="flex items-center gap-2 font-bold font-display text-lg">
         <FileSearch className="w-5 h-5 text-accent" aria-hidden="true" />
-        Conciliação de fatura
+        Conferir fatura
       </h2>
       <p className="text-sm text-muted mt-1">
         Faturas pagas em <strong className="text-ink capitalize">{monthLabel}</strong> (troque o mês no topo).

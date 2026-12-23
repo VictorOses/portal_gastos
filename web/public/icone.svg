@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" ><defs>
+<linearGradient id="bgA" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8b7bff"/><stop offset=".55" stop-color="#4a3fe0"/><stop offset="1" stop-color="#3226a8"/></linearGradient>
+<linearGradient id="goldA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe27a"/><stop offset="1" stop-color="#ffb52e"/></linearGradient>
+<linearGradient id="pigA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffc3d6"/><stop offset="1" stop-color="#ff93b8"/></linearGradient>
+<linearGradient id="whA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dcd9ff"/></linearGradient></defs><rect width="512" height="512" fill="url(#bgA)"/>
+  <clipPath id="cA"><rect x="0" y="0" width="512" height="196"/></clipPath>
+  <path d="M132 232C104 176 108 132 134 124c36-4 76 24 96 62zM380 232c28-56 24-100-2-108-36-4-76 24-96 62z" fill="#f0709f"/>
+  <ellipse cx="256" cy="304" rx="164" ry="136" fill="url(#pigA)"/>
+  <rect x="190" y="186" width="132" height="20" rx="10" fill="#5b1f45"/>
+  <g clip-path="url(#cA)"><circle cx="256" cy="150" r="62" fill="url(#goldA)"/><circle cx="256" cy="150" r="43.4" fill="none" stroke="#e8930c" stroke-width="8.06" opacity=".75"/></g>
+  <circle cx="186" cy="282" r="18" fill="#43183a"/><circle cx="326" cy="282" r="18" fill="#43183a"/>
+  <circle cx="192" cy="276" r="6" fill="#fff"/><circle cx="332" cy="276" r="6" fill="#fff"/>
+  <ellipse cx="256" cy="338" rx="62" ry="43" fill="#f0709f"/>
+  <ellipse cx="235" cy="338" rx="10" ry="15" fill="#43183a"/><ellipse cx="277" cy="338" rx="10" ry="15" fill="#43183a"/>
+  <path d="M222 398q34 24 68 0" fill="none" stroke="#43183a" stroke-width="12" stroke-linecap="round"/></svg>

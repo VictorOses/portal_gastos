@@ -2,7 +2,6 @@ import type { ComponentType, ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import {
-  CreditCard as CardIcon,
   Target,
   Activity,
   TrendingUp,
@@ -44,15 +43,12 @@ import {
   upcomingOf,
 } from '../lib/dashboard';
 import { estimateMonths } from '../lib/estimates';
-import { CreditCard, MonthView, Tag } from '../types';
-import { CardUsage } from './CardUsage';
+import { MonthView, Tag } from '../types';
 import { ForecastPanel } from './ForecastPanel';
-import { CardThumb } from './CardThumb';
 
 interface DashboardViewProps {
   /** Mês exibido: as comparações e estimativas partem dele */
   month: MonthView;
-  cards: CreditCard[];
   tags: Tag[];
   hideValues: boolean;
 }
@@ -126,7 +122,7 @@ interface Loaded {
 }
 
 /** Dashboard em página única: como o mês vai fechar, ritmo, diferença por tag, quanto guardou e o que vem por aí */
-export default function DashboardView({ month, cards, tags, hideValues }: DashboardViewProps) {
+export default function DashboardView({ month, tags, hideValues }: DashboardViewProps) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -194,6 +190,7 @@ export default function DashboardView({ month, cards, tags, hideValues }: Dashbo
 
   return (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="cascade space-y-5">
+      <div className={cn("space-y-5 lg:space-y-0 lg:grid lg:gap-5", pace && "lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]")}>
       {/* 1. Como o mês vai fechar */}
       <section className={panelClass} aria-labelledby="dash-closing">
         <div className="flex items-start justify-between gap-3">
@@ -323,9 +320,12 @@ export default function DashboardView({ month, cards, tags, hideValues }: Dashbo
         </section>
       )}
 
+      </div>
+
+      <div className="space-y-5 lg:space-y-0 lg:flex lg:flex-wrap lg:gap-5">
       {/* 3. De onde veio a diferença */}
       {pace && deviations.length > 0 && (
-        <section className={panelClass} aria-labelledby="dash-diff">
+        <section className={cn(panelClass, "lg:flex-1 lg:min-w-[340px]")} aria-labelledby="dash-diff">
           <PanelHeader
             id="dash-diff" icon={Target} title="De onde veio a diferença" subtitle="Tags que mais mudaram em relação ao normal, até o mesmo dia" />
           <ul className="space-y-2">
@@ -355,7 +355,7 @@ export default function DashboardView({ month, cards, tags, hideValues }: Dashbo
 
       {/* 4. Quanto guardou por mês */}
       {saved.length > 0 && (
-        <section className={panelClass} aria-labelledby="dash-saved">
+        <section className={cn(panelClass, "lg:flex-1 lg:min-w-[340px]")} aria-labelledby="dash-saved">
           <PanelHeader
             id="dash-saved" icon={PiggyBank} title="Quanto você guardou por mês" subtitle="Disponível para guardar no fim de cada mês" />
           <ul className="space-y-2.5">
@@ -392,10 +392,10 @@ export default function DashboardView({ month, cards, tags, hideValues }: Dashbo
       )}
 
       {/* 5. O que vem por aí */}
-      <section className={panelClass} aria-labelledby="dash-next">
+      <section className={cn(panelClass, "lg:basis-full")} aria-labelledby="dash-next">
         <PanelHeader
             id="dash-next" icon={CalendarClock} title="O que vem por aí" subtitle="Disponível estimado nos próximos meses" />
-        <ul className="space-y-2">
+        <ul className="space-y-2 lg:space-y-0 lg:grid lg:grid-cols-3 lg:gap-3">
           {upcoming.months.map(m => (
             <li key={m.monthKey} className="bg-canvas border border-line rounded-2xl p-3.5 flex items-center justify-between gap-3">
               <div className="min-w-0">
@@ -429,25 +429,7 @@ export default function DashboardView({ month, cards, tags, hideValues }: Dashbo
           </div>
         </details>
       </section>
-
-      {/* 6. Uso dos cartões */}
-      {cards.length > 0 && (
-        <section className={panelClass} aria-labelledby="dash-cards">
-          <PanelHeader
-            id="dash-cards" icon={CardIcon} title="Uso dos cartões no mês" subtitle="Quanto cada cartão já consumiu" />
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {cards.map(card => (
-              <div key={card.id} className="bg-canvas border border-line rounded-2xl p-4 space-y-3">
-                <div className="flex items-center gap-2">
-                  <CardThumb name={card.name} />
-                  <span className="font-bold text-sm">{card.name}</span>
-                </div>
-                <CardUsage card={card} used={month.cardUsage[card.id] ?? 0} />
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+      </div>
     </motion.div>
   );
 }

@@ -21,11 +21,12 @@ export function SwipeHint({ onDismiss }: SwipeHintProps) {
   return (
     <motion.div
       aria-hidden="true"
-      initial={{ opacity: 0, y: -6 }}
+      initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -6 }}
+      exit={{ opacity: 0, y: 6 }}
       transition={{ duration: 0.25 }}
-      className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 whitespace-nowrap rounded-full border border-line bg-raised px-3 py-1.5 text-xs font-medium text-ink shadow-lg"
+      style={{ bottom: 'calc(env(safe-area-inset-bottom) + 122px)' }}
+      className="sm:hidden pointer-events-none fixed inset-x-0 mx-auto w-fit z-30 flex items-center gap-2 whitespace-nowrap rounded-full border border-line bg-raised px-3 py-1.5 text-xs font-medium text-ink shadow-lg"
     >
       <ChevronLeft className="w-3.5 h-3.5 text-muted" />
       Deslize para trocar de mês

@@ -21,7 +21,7 @@ interface BalanceSummaryProps {
   onToggleHideValues: () => void;
   /** Abre o "Posso comprar?"; ausente = botão não aparece (ex.: outro mês que não o de hoje) */
   onAskPurchase?: () => void;
-  /** Desligado no menu ⋯ = o cartão fica sem o porquinho */
+  /** Desligado em Mais = o cartão fica sem o porquinho */
   showPig: boolean;
   /** O que o porquinho deve comentar */
   pigEvent: PigEvent | null;
@@ -88,7 +88,8 @@ export function BalanceSummary({
       {/* Brilho sutil da cor do status no topo: reforça sem competir com o número */}
       <div aria-hidden="true" className={cn("pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b to-transparent", status.glow)} />
 
-      <div className="relative">
+      <div className="relative lg:grid lg:grid-cols-[1.2fr_1fr_1fr] lg:gap-8 lg:items-center">
+        <div>
         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <div className="flex items-center gap-2">
             <h2 id="balance-title" className="text-sm font-semibold text-soft">Disponível para guardar</h2>
@@ -108,13 +109,15 @@ export function BalanceSummary({
           </p>
         </div>
         <div className="mt-2 flex items-end justify-between gap-2">
-          <p className={cn("text-4xl md:text-5xl font-semibold font-display tracking-tight tabular-nums leading-none pb-1", status.text)}>
+          <p className={cn("text-4xl md:text-5xl lg:text-4xl xl:text-5xl font-semibold font-display tracking-tight tabular-nums leading-none pb-1", status.text)}>
             <AnimatedNumber value={available} mask={hideValues} />
           </p>
           {showPig && <PigMascot mood={moodOf(status.level, totals.balance, new Date().getHours())} event={pigEvent} />}
         </div>
+        </div>
 
-        <div className="mt-2.5 h-2 bg-line rounded-full overflow-hidden" aria-hidden="true">
+        <div>
+        <div className="mt-2.5 lg:mt-0 h-2 bg-line rounded-full overflow-hidden" aria-hidden="true">
           <div
             className={cn("h-full rounded-full transition-all duration-700 ease-out", status.bar)}
             style={{ width: `${Math.min(Math.max(spentPercent, 0), 100)}%` }}
@@ -146,8 +149,9 @@ export function BalanceSummary({
             <ChevronDown className={cn("w-4 h-4 transition-transform", showDetails && "rotate-180")} aria-hidden="true" />
           </button>
         </div>
+        </div>
 
-        <dl id="balance-details" className={cn("mt-4 pt-1 border-t border-line text-sm text-soft md:block", !showDetails && "hidden")}>
+        <dl id="balance-details" className={cn("mt-4 pt-1 border-t border-line text-sm text-soft md:block lg:mt-0 lg:pt-0 lg:border-t-0 lg:border-l lg:pl-8", !showDetails && "hidden")}>
           <div className="flex items-center justify-between gap-3 min-h-[48px]">
             <dt>Saldo do mês</dt>
             <dd className={cn("font-bold font-display tabular-nums text-ink", totals.balance < 0 && !hideValues && "text-bad")}>

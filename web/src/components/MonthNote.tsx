@@ -96,15 +96,10 @@ export function MonthNote({ monthKey, monthName, note, onSave }: MonthNoteProps)
       <button
         type="button"
         onClick={startEditing}
-        className="w-full min-h-[56px] flex items-center gap-3 px-4 py-2.5 rounded-2xl border border-dashed border-edge text-left hover:border-edge hover:bg-raised transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+        className="w-full min-h-[44px] flex items-center gap-2.5 px-3 rounded-xl text-left text-sm text-muted hover:text-ink hover:bg-raised transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
       >
-        <span className="w-9 h-9 rounded-xl bg-warn/10 text-warn flex items-center justify-center shrink-0">
-          <StickyNote className="w-4 h-4" aria-hidden="true" />
-        </span>
-        <span className="min-w-0">
-          <span className="block text-sm font-semibold text-ink">Anotar algo sobre {monthName}</span>
-          <span className="block text-xs text-muted">Lembretes e contas a pagar, que você marca quando fizer</span>
-        </span>
+        <StickyNote className="w-4 h-4 shrink-0 text-warn" aria-hidden="true" />
+        Anotar algo sobre {monthName}
       </button>
     );
   }

@@ -3,14 +3,15 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspense, type ReactNode } from 'react';
 import {
   Bell,
   Check,
   RefreshCw,
   X,
   AlertTriangle,
-  Wallet,
+  CalendarDays,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CloudOff,
@@ -27,6 +28,7 @@ import { api, ApiError, configureApi, isMockApi } from './lib/api';
 import { downloadFile, readBrowserData } from './lib/backup';
 import { CATEGORIES, CATEGORY_ORDER } from './lib/categories';
 import { useLocalStorageState } from './hooks/useLocalStorageState';
+import { useMediaQuery, WIDE_SCREEN } from './hooks/useMediaQuery';
 import { useTheme } from './hooks/useTheme';
 import { ThemeChoice } from './lib/theme';
 import { registerActivity, useInactivityLogout } from './hooks/useInactivityLogout';
@@ -40,11 +42,17 @@ import { BalanceSummary } from './components/BalanceSummary';
 import { CanIBuyModal } from './components/CanIBuyModal';
 import { AskModal } from './components/AskModal';
 import { SearchModal } from './components/SearchModal';
-import { monthKeyToDate } from './lib/finance';
+import { monthKeyToDate, valueOnCard } from './lib/finance';
 import { MonthNote } from './components/MonthNote';
 import { BottomTabBar, MainView } from './components/BottomTabBar';
+import { AppLogo } from './components/AppLogo';
+import { SideNav } from './components/SideNav';
+import { CategoryButton } from './components/CategoryButton';
 import { Section } from './components/Section';
-import { CardsModal } from './components/CardsModal';
+import { BackButton, CardsView } from './components/CardsView';
+import { CardModal } from './components/CardModal';
+import { DayList } from './components/DayList';
+import { MonthPickerModal } from './components/MonthPickerModal';
 import { TagsModal } from './components/TagsModal';
 import { SalaryModal } from './components/SalaryModal';
 import { DataModal, ImportOutcome } from './components/DataModal';
@@ -64,7 +72,7 @@ import { SettingsModal } from './components/SettingsModal';
 import { LinkTransactionModal } from './components/LinkTransactionModal';
 import { useDetectedMatches } from './hooks/useDetectedMatches';
 import { DetectedMatch, draftWithValue, IncludePlan, planInclude } from './lib/detectedMatch';
-import { UserMenu } from './components/UserMenu';
+import { MoreModal } from './components/MoreModal';
 import { SectionsModal } from './components/SectionsModal';
 import { SortableItem } from './components/SortableItem';
 import { CurrencyInput } from './components/CurrencyInput';
@@ -83,6 +91,7 @@ const SECTION_ORDER_KEY = 'portal_gastos_ordem_secoes';
 const CARD_BY_LAST4_KEY = 'portal_gastos_cartao_por_final';
 const SWIPE_HINT_KEY = 'portal_gastos_dica_swipe_vista';
 const PIG_KEY = 'portal_gastos_porquinho';
+const LIST_VIEW_KEY = 'portal_gastos_lista_por_dia';
 // Trocar de mês arrastando: distância (px) ou velocidade (px/s) mínimas (mesmo critério do cartão de compra detectada)
 const SWIPE_DISTANCE = 100;
 const SWIPE_SPEED = 600;
@@ -174,7 +183,15 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
   const [currentView, setCurrentView] = useState<MainView>('home');
   // Cartões, tags e usuários são só do administrador. No modo offline (um único usuário local) tudo fica disponível.
   const canManage = isMockApi || session.user.isAdmin === true;
-  const [isCardsModalOpen, setIsCardsModalOpen] = useState(false);
+  /** Cartão aberto na tela de cartões; vazio = a lista */
+  const [openCardId, setOpenCardId] = useState('');
+  const [cardForm, setCardForm] = useState<{ card?: CreditCard } | null>(null);
+  const [isMoreOpen, setIsMoreOpen] = useState(false);
+  const [isMonthPickerOpen, setIsMonthPickerOpen] = useState(false);
+  /** Computador: categoria mostrada no painel; null = todos os lançamentos, por dia */
+  const [panelCategory, setPanelCategory] = useState<Category | null>(null);
+  /** Lançamentos por dia em vez de por categoria (preferência deste navegador) */
+  const [listByDay, setListByDay] = useLocalStorageState(LIST_VIEW_KEY, false);
   const [isTagsModalOpen, setIsTagsModalOpen] = useState(false);
   const [isSalaryModalOpen, setIsSalaryModalOpen] = useState(false);
   const [isDataModalOpen, setIsDataModalOpen] = useState(false);
@@ -201,7 +218,7 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
   const [hideValues, setHideValues] = useLocalStorageState(HIDE_VALUES_KEY, false);
   const [isSalaryFocused, setIsSalaryFocused] = useState(false);
   // null = fechado; category null = o usuário escolhe no formulário
-  const [newTransaction, setNewTransaction] = useState<{ category: Category | null } | null>(null);
+  const [newTransaction, setNewTransaction] = useState<{ category: Category | null; cardId?: string } | null>(null);
   const [isSectionsModalOpen, setIsSectionsModalOpen] = useState(false);
   // Ordem das seções (preferência deste navegador); categorias novas entram no fim
   const [savedOrder, setSavedOrder] = useLocalStorageState<Category[]>(SECTION_ORDER_KEY, CATEGORY_ORDER);
@@ -224,6 +241,17 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
   };
   const data = usePortalData(session.user.id, monthKey);
   const { month, cards, tags } = data;
+  const isWide = useMediaQuery(WIDE_SCREEN);
+  // No computador a lista e o cartão ficam lado a lado: sempre há um aberto
+  const openCard = cards.find(c => c.id === openCardId) ?? (isWide ? cards[0] : undefined);
+  const goTo = (view: MainView) => {
+    setCurrentView(view);
+    window.scrollTo(0, 0);
+  };
+  const showCard = (cardId: string) => {
+    setOpenCardId(cardId);
+    goTo('cards');
+  };
   const reconciliation = useReconciliation(currentView === 'reconcile', monthKey, month);
 
   // Compras avisadas pelo atalho do iPhone (sem API não há aviso: no modo offline o sino nem aparece)
@@ -250,6 +278,7 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
   const openSearchHit = (hit: SearchHit) => {
     setIsSearchOpen(false);
     setCurrentView('home');
+    setPanelCategory(null);
     if (hit.monthKey === monthKey) {
       setOpenSections(prev => (prev.includes(hit.category) ? prev : [...prev, hit.category]));
     } else {
@@ -314,6 +343,8 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
     if (!updated) return false;
     const added = knownIds ? updated.transactions.find(t => !knownIds.has(t.id)) : undefined;
     if (added) setSavedTransaction({ id: added.id });
+    // O painel do computador acompanha, para o lançamento não parecer que sumiu
+    setPanelCategory(shown => shown && category);
     pigReact(category === 'income' ? earnEvent() : spendEvent(tags.find(t => t.id === draft.tagId)?.name, isBigSpend(updated, category, draft.value)), month, updated);
     toast.success(category === 'income' ? 'Entrada adicionada!' : 'Gasto adicionado!', {
       description: details(draft.description, money(draft.value), cardNameOf(draft.cardId), format(currentMonth, 'MMMM', { locale: ptBR })),
@@ -332,7 +363,10 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
     const updated = await data.updateTransaction(key, id, draft, category);
     if (!updated) return false;
     // A lista de destino abre, para o lançamento não parecer que sumiu
-    if (moved) setOpenSections(prev => (prev.includes(category) ? prev : [...prev, category]));
+    if (moved) {
+      setOpenSections(prev => (prev.includes(category) ? prev : [...prev, category]));
+      setPanelCategory(shown => shown && category);
+    }
     setSavedTransaction({ id });
     const difference = (draft.value - previous.value) * (previousCategory === 'income' ? -1 : 1);
     if (!moved && difference !== 0) pigReact(changeEvent(difference), month, updated);
@@ -686,6 +720,7 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
   const removeCard = async (id: string) => {
     const index = cards.findIndex(c => c.id === id);
     if (index === -1 || !await data.removeCard(id)) return;
+    setOpenCardId('');
     removedToast('Cartão removido', {
       description: 'Os gastos já registrados não são afetados.',
       action: { label: 'Desfazer', onClick: () => void data.restoreCard(id, index) },
@@ -798,19 +833,70 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
       );
     }
 
+    const reconcileView = (
+      <ReconcileView
+        state={reconciliation}
+        cards={cards}
+        startCardId={openCard?.id}
+        monthKey={monthKey}
+        monthLabel={format(currentMonth, 'MMMM yyyy', { locale: ptBR })}
+        month={month}
+        tags={tags}
+        onCreateTag={addTag}
+        onAdd={async (category, draft) => !!await data.addTransaction(monthKey, category, draft)}
+        onUpdate={async (id, draft) => !!await data.updateTransaction(monthKey, id, draft)}
+      />
+    );
+    const reconcileBack = <BackButton label={openCard?.name ?? 'Cartões'} onClick={() => goTo('cards')} />;
+    // No computador, o envio da fatura fica ao lado da lista; o resultado usa a tela toda
+    const isReconcileBeside = isWide && currentView === 'reconcile' && !reconciliation.invoices && cards.length > 0;
+
+    if (currentView === 'cards' || isReconcileBeside) {
+      const shownMonth = monthKeyToDate(month.monthKey);
+      const counted = month.transactions.filter(t => !month.hiddenCategories.includes(t.category));
+      return (
+        <CardsView
+          cards={cards}
+          usage={month.cardUsage}
+          monthName={format(shownMonth, 'MMMM', { locale: ptBR })}
+          open={openCard}
+          onOpen={showCard}
+          onBack={() => showCard('')}
+          onReconcile={() => goTo('reconcile')}
+          onResumeReconcile={reconciliation.drafts.length > 0 && !isReconcileBeside ? () => goTo('reconcile') : undefined}
+          onNew={canManage ? () => setCardForm({}) : undefined}
+          onEdit={canManage ? card => setCardForm({ card }) : undefined}
+          isWide={isWide}
+          panel={isReconcileBeside ? <div className="space-y-2">{reconcileBack}{reconcileView}</div> : undefined}
+        >
+          {openCard && (
+            <div key={month.monthKey} className={monthSlide}>
+              <DayList
+                transactions={counted.filter(t => valueOnCard(t, openCard.id) > 0)}
+                cardId={openCard.id}
+                monthKey={month.monthKey}
+                cards={cards}
+                tags={tags}
+                categories={visibleCategories}
+                sharedPercent={month.sharedPercent}
+                onCreateTag={addTag}
+                onUpdate={updateTransaction}
+                onAdd={addTransaction}
+                onRemove={removeTransaction}
+                saved={savedTransaction}
+              />
+            </div>
+          )}
+        </CardsView>
+      );
+    }
+
     if (currentView === 'reconcile') {
       return (
-        <ReconcileView
-          state={reconciliation}
-          cards={cards}
-          monthKey={monthKey}
-          monthLabel={format(currentMonth, 'MMMM yyyy', { locale: ptBR })}
-          month={month}
-          tags={tags}
-          onCreateTag={addTag}
-          onAdd={async (category, draft) => !!await data.addTransaction(monthKey, category, draft)}
-          onUpdate={async (id, draft) => !!await data.updateTransaction(monthKey, id, draft)}
-        />
+        <>
+          <div className="max-w-4xl mx-auto -mb-4">{reconcileBack}</div>
+          {reconcileView}
+        </>
       );
     }
 
@@ -821,7 +907,7 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
             Carregando gráficos…
           </div>
         }>
-          <DashboardView month={month} cards={cards} tags={tags} hideValues={hideValues} />
+          <DashboardView month={month} tags={tags} hideValues={hideValues} />
         </Suspense>
       );
     }
@@ -906,7 +992,7 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
     );
 
     // Total, texto de apoio e conteúdo extra de cada seção
-    const sectionDetails = (category: Category) => {
+    const sectionDetails = (category: Category): { total: number; meta?: string; summary?: ReactNode } => {
       if (category === 'income') {
         return {
           // Salário + entradas extras (a receita total inclui também o saldo anterior)
@@ -944,115 +1030,221 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
       return { total: month.totals[category] };
     };
 
+    const balance = (
+      <BalanceSummary
+        totals={month.totals}
+        carryOverBalance={month.carryOverBalance}
+        carryOverBalanceInformed={month.carryOverBalanceInformed}
+        targetReserve={month.targetReserve}
+        onChangeReserve={async targetReserve => {
+          if (await data.updateMonth(monthKey, { targetReserve })) toast.info('Reserva atualizada!');
+        }}
+        onChangeCarryOverBalance={savePreviousBalance}
+        hideValues={hideValues}
+        onToggleHideValues={() => setHideValues(v => !v)}
+        showPig={showPig}
+        pigEvent={pig && !pig.isPeeking ? pig.event : null}
+        // Só faz sentido no mês de hoje e com o salário informado
+        onAskPurchase={isTodayMonth && month.salary > 0 ? () => setIsBuyOpen(true) : undefined}
+      />
+    );
+    const note = (
+      <MonthNote
+        monthKey={monthKey}
+        monthName={format(currentMonth, 'MMMM', { locale: ptBR })}
+        note={month.note}
+        onSave={async (note, quiet) => {
+          const key = monthKey;
+          const previous = month.note;
+          const updated = await data.updateMonth(key, { note });
+          if (!updated) return false;
+          if (note) {
+            if (!quiet) toast.success('Anotação salva.');
+          } else {
+            removedToast('Anotação removida', {
+              action: previous && { label: 'Desfazer', onClick: () => void data.updateMonth(key, { note: previous }) },
+            });
+          }
+          return true;
+        }}
+      />
+    );
+    const dayList = (
+      <DayList
+        transactions={month.transactions}
+        monthKey={month.monthKey}
+        cards={cards}
+        tags={tags}
+        categories={visibleCategories}
+        sharedPercent={month.sharedPercent}
+        onCreateTag={addTag}
+        onUpdate={updateTransaction}
+        onAdd={addTransaction}
+        onRemove={removeTransaction}
+        saved={savedTransaction}
+        editRequestId={editRequest?.monthKey === month.monthKey ? editRequest.id : undefined}
+        onEditRequestHandled={clearEditRequest}
+      />
+    );
+    const noSections = (
+      <div className="card-elevated bg-surface border border-line rounded-2xl p-8 text-center">
+        <p className="text-sm text-soft">Todas as seções estão escondidas neste mês.</p>
+        <button
+          type="button"
+          onClick={() => setIsSectionsModalOpen(true)}
+          className="mt-4 bg-accent-solid hover:bg-accent-solid-hover text-on-accent text-sm font-bold px-4 py-2.5 rounded-xl transition-colors active:scale-95"
+        >
+          Escolher seções
+        </button>
+      </div>
+    );
+    const renderSection = (category: Category, isPanel = false) => (
+      <Section
+        category={category}
+        items={month.transactions.filter(t => t.category === category)}
+        monthKey={month.monthKey}
+        cards={cards}
+        tags={tags}
+        onCreateTag={addTag}
+        {...sectionDetails(category)}
+        isOpen={openSections.includes(category)}
+        isPanel={isPanel}
+        onToggle={() => toggleSection(category)}
+        onAddClick={() => setNewTransaction({ category })}
+        onUpdate={updateTransaction}
+        onRemove={removeTransaction}
+        onAdd={addTransaction}
+        categories={visibleCategories}
+        sharedPercent={month.sharedPercent}
+        saved={savedTransaction}
+        editRequestId={editRequest?.monthKey === month.monthKey && editRequest.category === category ? editRequest.id : undefined}
+        onEditRequestHandled={clearEditRequest}
+      />
+    );
+    const arrangeButton = isArranging ? (
+      <button
+        type="button"
+        onClick={() => setIsArranging(false)}
+        className="min-h-[44px] px-4 rounded-xl text-sm font-bold bg-accent-solid hover:bg-accent-solid-hover text-on-accent transition-colors"
+      >
+        Concluído
+      </button>
+    ) : (
+      <button
+        type="button"
+        onClick={() => setIsSectionsModalOpen(true)}
+        className="flex items-center gap-2 min-h-[44px] px-3 max-[379px]:px-2 rounded-xl text-sm text-muted hover:text-ink hover:bg-raised transition-colors"
+      >
+        <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
+        <span className="max-[379px]:sr-only">Personalizar</span>
+      </button>
+    );
+
+    if (isWide) {
+      const panel = panelCategory && visibleCategories.includes(panelCategory) ? panelCategory : null;
+      return (
+        <div className="space-y-6">
+          {balance}
+          <div className="grid grid-cols-[288px_minmax(0,1fr)] xl:grid-cols-[340px_minmax(0,1fr)] gap-6 items-start">
+            <div className="space-y-2 sticky top-24">
+              <div className="flex items-center justify-between pl-1">
+                <h2 className="text-sm font-bold text-soft font-display" aria-live="polite">{isArranging ? 'Arraste para organizar' : 'Lançamentos'}</h2>
+                {arrangeButton}
+              </div>
+              {visibleCategories.length > 0 && (
+                <CategoryButton
+                  label="Todos por dia"
+                  meta={`${month.transactions.filter(t => visibleCategories.includes(t.category)).length} registros`}
+                  icon={CalendarDays}
+                  tileClass="bg-accent/15 text-accent"
+                  total={month.totals.expenses}
+                  isSelected={!panel}
+                  onSelect={() => setPanelCategory(null)}
+                />
+              )}
+              <Reorder.Group as="div" axis="y" values={visibleCategories} onReorder={reorderVisible} className="space-y-2">
+                {visibleCategories.map((category, index) => {
+                  const { label, icon, tileClass } = CATEGORIES[category];
+                  const count = month.transactions.filter(t => t.category === category).length;
+                  const { total, meta } = sectionDetails(category);
+                  return (
+                    <div key={category}>
+                      <SortableItem value={category} index={index} arranging={isArranging} onHold={startArranging} canDragOnHold>
+                        <CategoryButton
+                          label={label}
+                          meta={meta ?? (count === 0 ? 'nenhum registro' : `${count} ${count === 1 ? 'registro' : 'registros'}`)}
+                          icon={icon}
+                          tileClass={tileClass}
+                          total={total}
+                          isIncome={category === 'income'}
+                          isSelected={panel === category}
+                          onSelect={() => setPanelCategory(category)}
+                        />
+                      </SortableItem>
+                    </div>
+                  );
+                })}
+              </Reorder.Group>
+              {note}
+            </div>
+            <div key={month.monthKey} className={cn("min-w-0", !editRequest && monthSlide)}>
+              {visibleCategories.length === 0 ? noSections : <div key={panel ?? 'todos'} className="step-in">{panel ? renderSection(panel, true) : dayList}</div>}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     // Celular: uma coluna (saldo, anotação, lançamentos). Desktop: saldo e anotação fixos à esquerda, lançamentos à direita
     return (
       <div className="md:grid md:grid-cols-12 md:gap-6 md:items-start space-y-5 md:space-y-0">
         <div className="space-y-5 md:col-span-5 md:sticky md:top-24 md:self-start">
-        <BalanceSummary
-          totals={month.totals}
-          carryOverBalance={month.carryOverBalance}
-          carryOverBalanceInformed={month.carryOverBalanceInformed}
-          targetReserve={month.targetReserve}
-          onChangeReserve={async targetReserve => {
-            if (await data.updateMonth(monthKey, { targetReserve })) toast.info('Reserva atualizada!');
-          }}
-          onChangeCarryOverBalance={savePreviousBalance}
-          hideValues={hideValues}
-          onToggleHideValues={() => setHideValues(v => !v)}
-          showPig={showPig}
-          pigEvent={pig && !pig.isPeeking ? pig.event : null}
-          // Só faz sentido no mês de hoje e com o salário informado
-          onAskPurchase={isTodayMonth && month.salary > 0 ? () => setIsBuyOpen(true) : undefined}
-        />
-
-        <MonthNote
-          monthKey={monthKey}
-          monthName={format(currentMonth, 'MMMM', { locale: ptBR })}
-          note={month.note}
-          onSave={async (note, quiet) => {
-            const key = monthKey;
-            const previous = month.note;
-            const updated = await data.updateMonth(key, { note });
-            if (!updated) return false;
-            if (note) {
-              if (!quiet) toast.success('Anotação salva.');
-            } else {
-              removedToast('Anotação removida', {
-                action: previous && { label: 'Desfazer', onClick: () => void data.updateMonth(key, { note: previous }) },
-              });
-            }
-            return true;
-          }}
-        />
+          {balance}
+          {note}
         </div>
 
         <div className="space-y-3 md:col-span-7">
           <div className="flex items-center gap-2">
-            <h2 className="text-sm font-bold text-soft font-display mr-auto" aria-live="polite">{isArranging ? 'Arraste para organizar' : 'Lançamentos'}</h2>
-            {isArranging ? (
-              <button
-                type="button"
-                onClick={() => setIsArranging(false)}
-                className="min-h-[44px] px-4 rounded-xl text-sm font-bold bg-accent-solid hover:bg-accent-solid-hover text-on-accent transition-colors"
-              >
-                Concluído
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setIsSectionsModalOpen(true)}
-                className="flex items-center gap-2 min-h-[44px] px-3 rounded-xl text-sm text-muted hover:text-ink hover:bg-raised transition-colors"
-              >
-                <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
-                Personalizar
-              </button>
+            <h2 className={cn("text-sm font-bold text-soft font-display mr-auto", !isArranging && "sr-only")} aria-live="polite">{isArranging ? 'Arraste para organizar' : 'Lançamentos'}</h2>
+            {!isArranging && (
+              <div role="group" aria-label="Mostrar lançamentos" className="mr-auto grid grid-cols-2 gap-1 p-1 rounded-xl bg-surface border border-line">
+                {[{ byDay: false, label: 'Por categoria' }, { byDay: true, label: 'Por dia' }].map(({ byDay, label }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => setListByDay(byDay)}
+                    aria-pressed={listByDay === byDay}
+                    className={cn(
+                      "min-h-[40px] px-3 rounded-lg text-xs font-bold whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                      listByDay === byDay ? "bg-raised text-ink shadow-sm" : "text-muted hover:text-ink",
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             )}
+            {arrangeButton}
           </div>
 
-          {visibleCategories.length === 0 && (
-            <div className="card-elevated bg-surface border border-line rounded-2xl p-8 text-center">
-              <p className="text-sm text-soft">Todas as seções estão escondidas neste mês.</p>
-              <button
-                type="button"
-                onClick={() => setIsSectionsModalOpen(true)}
-                className="mt-4 bg-accent-solid hover:bg-accent-solid-hover text-on-accent text-sm font-bold px-4 py-2.5 rounded-xl transition-colors active:scale-95"
-              >
-                Escolher seções
-              </button>
-            </div>
-          )}
+          {visibleCategories.length === 0 && noSections}
 
           {/* Vindo da lupa, a janela do lançamento abre por cima: sem deslizar, para ela não ir junto */}
           <div key={month.monthKey} className={editRequest ? undefined : monthSlide}>
+          {listByDay && visibleCategories.length > 0 ? (
+            <div className="step-in">{dayList}</div>
+          ) : (
           <Reorder.Group as="div" axis="y" values={visibleCategories} onReorder={reorderVisible} className="space-y-3">
           {visibleCategories.map((category, index) => (
             // Outro mês, seção nova: grupos abertos e busca digitada não passam de um mês para o outro
             <div key={`${month.monthKey}-${category}`}>
             <SortableItem value={category} index={index} arranging={isArranging} onHold={startArranging} canDragOnHold={openSections.length === 0}>
-              <Section
-                category={category}
-                items={month.transactions.filter(t => t.category === category)}
-                monthKey={month.monthKey}
-                cards={cards}
-                tags={tags}
-                onCreateTag={addTag}
-                {...sectionDetails(category)}
-                isOpen={openSections.includes(category)}
-                onToggle={() => toggleSection(category)}
-                onAddClick={() => setNewTransaction({ category })}
-                onUpdate={updateTransaction}
-                onRemove={removeTransaction}
-                onAdd={addTransaction}
-                categories={visibleCategories}
-                sharedPercent={month.sharedPercent}
-                saved={savedTransaction}
-                editRequestId={editRequest?.monthKey === month.monthKey && editRequest.category === category ? editRequest.id : undefined}
-                onEditRequestHandled={clearEditRequest}
-              />
+              {renderSection(category)}
             </SortableItem>
             </div>
           ))}
           </Reorder.Group>
+          )}
           </div>
         </div>
 
@@ -1060,17 +1252,27 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
     );
   };
 
+  const navigation = {
+    current: currentView,
+    onChange: (view: MainView) => (view === 'cards' ? showCard('') : goTo(view)),
+    onOpenMore: () => setIsMoreOpen(true),
+    onAdd: visibleCategories.length > 0 ? () => setNewTransaction(
+      // Na tela de um cartão, a compra nova já vem nele
+      currentView === 'cards' && openCard && visibleCategories.includes('credit') ? { category: 'credit', cardId: openCard.id } : { category: null },
+    ) : null,
+  };
+
   return (
-    <div className="min-h-screen overflow-x-clip bg-canvas text-ink font-sans" style={{ paddingBottom: 'calc(96px + env(safe-area-inset-bottom))' }}>
-      <header className="sticky top-0 z-50 bg-canvas/95 border-b border-line px-3 sm:px-4 py-3">
-        <div className="max-w-6xl mx-auto flex flex-nowrap items-center gap-1.5 sm:gap-3">
+    <div className="min-h-screen overflow-x-clip bg-canvas text-ink font-sans pb-[calc(96px+env(safe-area-inset-bottom))] lg:pb-6 lg:pl-[96px] xl:pl-[224px]">
+      <header className="sticky top-0 z-40 bg-canvas/95 border-b border-line px-3 sm:px-4 lg:px-8 py-3">
+        <div className="max-w-6xl lg:max-w-[1520px] mx-auto flex flex-nowrap items-center gap-1.5 sm:gap-3">
           <div className="flex items-center gap-3 mr-auto min-w-0">
-            <div className="w-10 h-10 bg-accent-solid rounded-xl flex items-center justify-center shrink-0 shadow-lg shadow-accent-solid/20">
-              <Wallet className="text-on-accent w-5 h-5" aria-hidden="true" />
-            </div>
+            <AppLogo className="lg:hidden w-10 h-10 rounded-xl" />
             {/* Sem API (modo offline) o selo aparece também no celular; no restante o título some abaixo de sm, sem deixar espaço vazio */}
             <h1 className={cn("font-bold text-lg leading-none font-display tracking-tight items-center gap-2", isMockApi ? "flex" : "hidden sm:flex")}>
-              <span className="hidden sm:inline">Portal de Gastos</span>
+              <span className="hidden sm:inline lg:hidden">Portal de Gastos</span>
+              {/* No computador a marca fica no menu lateral; aqui, o nome da tela */}
+              <span className="hidden lg:inline text-xl">{{ home: 'Início', cards: 'Cartões', reconcile: 'Conferir fatura', dashboard: 'Dashboard' }[currentView]}</span>
               {isMockApi && (
                 <span
                   title="Sem API: os dados ficam só neste navegador"
@@ -1092,13 +1294,22 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <span aria-live="polite" className="px-1 sm:px-3 font-bold text-sm capitalize min-w-[5.5rem] sm:min-w-[130px] text-center whitespace-nowrap">
+            <button
+              type="button"
+              onClick={() => setIsMonthPickerOpen(true)}
+              aria-haspopup="dialog"
+              title="Escolher mês"
+              className="min-h-[44px] px-1 sm:px-3 font-bold text-sm capitalize min-w-[5.5rem] sm:min-w-[130px] text-center whitespace-nowrap rounded-lg hover:bg-raised transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/70"
+            >
               {/* Abreviado no celular para caber na mesma linha do cabeçalho; o nome completo fica no desktop */}
               <span key={monthKey} className={cn("inline-block", monthSlide)}>
                 <span className="sm:hidden">{format(currentMonth, 'MMM yyyy', { locale: ptBR })}</span>
                 <span className="hidden sm:inline">{format(currentMonth, 'MMMM yyyy', { locale: ptBR })}</span>
               </span>
-            </span>
+              <ChevronDown className="inline-block w-3.5 h-3.5 ml-1 -mt-0.5 text-muted" aria-hidden="true" />
+              <span className="sr-only">, escolher mês</span>
+            </button>
+            <span aria-live="polite" className="sr-only">{format(currentMonth, 'MMMM yyyy', { locale: ptBR })}</span>
             <button
               onClick={() => changeMonth(addMonths(currentMonth, 1))}
               aria-label="Próximo mês"
@@ -1146,31 +1357,10 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
               )}
             </button>
           )}
-
-          <UserMenu
-            user={session.user}
-            onOpenCards={canManage ? () => setIsCardsModalOpen(true) : undefined}
-            onOpenTags={canManage ? () => setIsTagsModalOpen(true) : undefined}
-            onOpenBackup={() => setIsDataModalOpen(true)}
-            // Administrador (com a tela Usuários) troca a senha na própria linha de lá; os demais, por aqui
-            onChangePassword={!isMockApi && session.user.isAdmin ? undefined : () => setIsChangePasswordModalOpen(true)}
-            onOpenUsers={!isMockApi && session.user.isAdmin ? () => setIsUsersModalOpen(true) : undefined}
-            onOpenSettings={isMockApi ? undefined : () => setIsSettingsOpen(true)}
-            onLogout={onLogout}
-            themeChoice={themeChoice}
-            onChangeTheme={onChangeTheme}
-            showPig={showPig}
-            onTogglePig={() => {
-              setShowPig(v => !v);
-              // Ao voltar, não repete o último comentário
-              setPig(null);
-              setConfettiAt(null);
-            }}
-          />
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto px-4 pt-4 pb-6 md:px-6 md:pt-6 space-y-5">
+      <main className="max-w-6xl lg:max-w-[1584px] mx-auto px-4 pt-4 pb-6 md:px-6 md:pt-6 lg:px-8 space-y-5">
         {showMigrationBanner && (
           <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-4 rounded-2xl border border-accent/30 bg-accent/5">
             <MonitorUp className="w-5 h-5 text-accent shrink-0" aria-hidden="true" />
@@ -1212,7 +1402,7 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
           </AnimatePresence>
           <AnimatePresence mode="wait">
             <motion.div
-              key={currentView}
+              key={isWide ? (currentView === 'reconcile' ? 'cards' : currentView) : currentView === 'cards' ? `cards-${openCardId}` : currentView}
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -8 }}
@@ -1225,6 +1415,28 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
         </motion.div>
       </main>
 
+      <MoreModal
+        isOpen={isMoreOpen}
+        onClose={() => setIsMoreOpen(false)}
+        user={session.user}
+        onOpenTags={canManage ? () => setIsTagsModalOpen(true) : undefined}
+        onOpenBackup={() => setIsDataModalOpen(true)}
+        // Administrador (com a tela Usuários) troca a senha na própria linha de lá; os demais, por aqui
+        onChangePassword={!isMockApi && session.user.isAdmin ? undefined : () => setIsChangePasswordModalOpen(true)}
+        onOpenUsers={!isMockApi && session.user.isAdmin ? () => setIsUsersModalOpen(true) : undefined}
+        onOpenSettings={isMockApi ? undefined : () => setIsSettingsOpen(true)}
+        onLogout={onLogout}
+        themeChoice={themeChoice}
+        onChangeTheme={onChangeTheme}
+        showPig={showPig}
+        onTogglePig={() => {
+          setShowPig(v => !v);
+          // Ao voltar, não repete o último comentário
+          setPig(null);
+          setConfettiAt(null);
+        }}
+      />
+
       <TagsModal
         isOpen={isTagsModalOpen}
         onClose={() => setIsTagsModalOpen(false)}
@@ -1234,20 +1446,25 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
         onRemove={removeTag}
       />
 
-      <CardsModal
-        isOpen={isCardsModalOpen}
-        onClose={() => setIsCardsModalOpen(false)}
-        cards={cards}
-        usage={month?.cardUsage ?? {}}
-        onAddCard={addCard}
-        onUpdateCard={updateCard}
-        onRemoveCard={removeCard}
+      <CardModal
+        target={cardForm}
+        onClose={() => setCardForm(null)}
+        onSave={(card, id) => (id ? updateCard(id, card) : addCard(card))}
+        onRemove={id => void removeCard(id)}
+      />
+
+      <MonthPickerModal
+        isOpen={isMonthPickerOpen}
+        onClose={() => setIsMonthPickerOpen(false)}
+        selected={currentMonth}
+        onSelect={month => changeMonth(month)}
       />
 
       <NewTransactionModal
         isOpen={newTransaction !== null}
         onClose={() => setNewTransaction(null)}
         initialCategory={newTransaction?.category ?? null}
+        initial={newTransaction?.cardId ? { cardId: newTransaction.cardId } : undefined}
         categories={visibleCategories}
         monthKey={monthKey}
         monthName={monthName}
@@ -1405,12 +1622,8 @@ function Portal({ session, onLogout, themeChoice, onChangeTheme }: PortalProps) 
       )}
       <Confetti at={confettiAt} />
 
-      <BottomTabBar
-        current={currentView}
-        onChange={setCurrentView}
-        onOpenCards={canManage ? () => setIsCardsModalOpen(true) : undefined}
-        onAdd={visibleCategories.length > 0 ? () => setNewTransaction({ category: null }) : null}
-      />
+      <SideNav {...navigation} />
+      <BottomTabBar {...navigation} />
     </div>
   );
 }
