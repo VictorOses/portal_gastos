@@ -36,6 +36,10 @@ public class BackupService(IAppDbContext db)
             .Where(c => c.UsuarioId == usuarioId)
             .OrderBy(c => c.CriadoEm)
             .ToListAsync(ct);
+        var identificacoes = (await db.IdentificacoesDeCartao.AsNoTracking()
+            .Where(i => i.UsuarioId == usuarioId)
+            .OrderBy(i => i.CriadoEm)
+            .ToListAsync(ct)).ToLookup(i => i.CartaoId, i => i.Texto);
         var meses = await db.Meses.AsNoTracking()
             .Include(m => m.Lancamentos).ThenInclude(l => l.Itens)
             .Where(m => m.UsuarioId == usuarioId)
@@ -67,6 +71,7 @@ public class BackupService(IAppDbContext db)
                     Limit = c.Limite,
                     ClosingDay = c.DiaFechamento,
                     Active = c.Ativo ? null : false,
+                    Identifiers = identificacoes[c.Id].ToList(),
                 }).ToList(),
                 Tags = tags.Select(t => new TagBackup
                 {
@@ -135,6 +140,7 @@ public class BackupService(IAppDbContext db)
 
         var ignorados = new List<string>();
         var (cartoes, idsDosCartoes) = MapearCartoes(usuarioId, estado);
+        var identificacoes = MapearIdentificacoes(usuarioId, estado, idsDosCartoes, ignorados);
         // Backup sem tags (versões antigas): a conta mantém as tags que já tem
         var tags = estado.Tags is null ? null : MapearTags(usuarioId, estado.Tags);
         var idsDasTags = tags?.ToDictionary(t => t.IdNoBackup, t => t.Tag.Id) ?? [];
@@ -147,6 +153,7 @@ public class BackupService(IAppDbContext db)
         {
             db.Meses.RemoveRange(await db.Meses.Include(m => m.Lancamentos).ThenInclude(l => l.Itens)
                 .Where(m => m.UsuarioId == usuarioId).ToListAsync(ct));
+            db.IdentificacoesDeCartao.RemoveRange(await db.IdentificacoesDeCartao.Where(i => i.UsuarioId == usuarioId).ToListAsync(ct));
             db.Cartoes.RemoveRange(await db.Cartoes.Where(c => c.UsuarioId == usuarioId).ToListAsync(ct));
         }
         if (tags is not null)
@@ -161,6 +168,7 @@ public class BackupService(IAppDbContext db)
             db.ApelidosDeLoja.AddRange(apelidos);
         }
         db.Cartoes.AddRange(cartoes);
+        db.IdentificacoesDeCartao.AddRange(identificacoes);
         db.Meses.AddRange(meses);
         // Um único SaveChanges: apagar os dados antigos e gravar os novos acontece numa só transação
         await db.SaveChangesAsync(ct);
@@ -247,6 +255,27 @@ public class BackupService(IAppDbContext db)
             }
         }
         return (cartoes, ids);
+    }
+
+    /// <summary>Repetida em dois cartões: fica com o primeiro ativo.</summary>
+    private static List<IdentificacaoDeCartao> MapearIdentificacoes(Guid usuarioId, EstadoBackup estado, Dictionary<string, Guid> idsDosCartoes, List<string> ignorados)
+    {
+        var identificacoes = new List<IdentificacaoDeCartao>();
+        foreach (var c in estado.Cards.OrderBy(c => c.Active == false))
+        {
+            foreach (var texto in c.Identifiers ?? [])
+            {
+                try
+                {
+                    identificacoes.Add(new IdentificacaoDeCartao(usuarioId, idsDosCartoes[c.Id], texto));
+                }
+                catch (RegraDeNegocioException e)
+                {
+                    ignorados.Add($"Identificação do cartão \"{c.Name}\": {e.Message}");
+                }
+            }
+        }
+        return identificacoes.DistinctBy(i => i.Chave).ToList();
     }
 
     private static List<(string IdNoBackup, Tag Tag)> MapearTags(Guid usuarioId, List<TagBackup> tagsDoBackup)

@@ -35,6 +35,22 @@ public class CartaoConfiguracao : IEntityTypeConfiguration<Cartao>
     }
 }
 
+public class IdentificacaoDeCartaoConfiguracao : IEntityTypeConfiguration<IdentificacaoDeCartao>
+{
+    public void Configure(EntityTypeBuilder<IdentificacaoDeCartao> builder)
+    {
+        builder.ToTable("identificacoes_de_cartao");
+        builder.HasKey(i => i.Id);
+        builder.Property(i => i.Id).ValueGeneratedNever();
+        builder.Property(i => i.Texto).HasMaxLength(IdentificacaoDeCartao.TextoTamanhoMaximo).IsRequired();
+        builder.Property(i => i.Chave).HasMaxLength(IdentificacaoDeCartao.TextoTamanhoMaximo).IsRequired();
+        builder.HasOne<Usuario>().WithMany().HasForeignKey(i => i.UsuarioId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<Cartao>().WithMany().HasForeignKey(i => i.CartaoId).OnDelete(DeleteBehavior.Cascade);
+        // O mesmo final não pode apontar para dois cartões
+        builder.HasIndex(i => new { i.UsuarioId, i.Chave }).IsUnique();
+    }
+}
+
 public class MesFinanceiroConfiguracao : IEntityTypeConfiguration<MesFinanceiro>
 {
     public void Configure(EntityTypeBuilder<MesFinanceiro> builder)
@@ -127,6 +143,7 @@ public class CompraDetectadaConfiguracao : IEntityTypeConfiguration<CompraDetect
         builder.Property(c => c.Id).ValueGeneratedNever();
         builder.Property(c => c.Loja).HasMaxLength(CompraDetectada.LojaTamanhoMaximo).IsRequired();
         builder.Property(c => c.FinalDoCartao).HasMaxLength(4).IsRequired();
+        builder.Property(c => c.NomeDoCartao).HasMaxLength(IdentificacaoDeCartao.TextoTamanhoMaximo);
         builder.Property(c => c.Local).HasMaxLength(LocalDaCompra.TamanhoMaximo);
         builder.Property(c => c.Status).HasConversion<int>();
         builder.Property(c => c.ChaveDeDuplicidade).HasMaxLength(CompraDetectada.ChaveDeDuplicidadeTamanhoMaximo).IsRequired();

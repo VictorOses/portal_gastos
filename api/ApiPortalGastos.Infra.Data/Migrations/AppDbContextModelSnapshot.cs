@@ -274,6 +274,10 @@ namespace ApiPortalGastos.Infra.Data.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
 
+                    b.Property<string>("NomeDoCartao")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
@@ -292,6 +296,40 @@ namespace ApiPortalGastos.Infra.Data.Migrations
                     b.HasIndex("UsuarioId", "Status");
 
                     b.ToTable("compras_detectadas", (string)null);
+                });
+
+            modelBuilder.Entity("ApiPortalGastos.Domain.Entidades.IdentificacaoDeCartao", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CartaoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Chave")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Texto")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CartaoId");
+
+                    b.HasIndex("UsuarioId", "Chave")
+                        .IsUnique();
+
+                    b.ToTable("identificacoes_de_cartao", (string)null);
                 });
 
             modelBuilder.Entity("ApiPortalGastos.Domain.Entidades.InscricaoPush", b =>
@@ -595,6 +633,21 @@ namespace ApiPortalGastos.Infra.Data.Migrations
 
             modelBuilder.Entity("ApiPortalGastos.Domain.Entidades.CompraDetectada", b =>
                 {
+                    b.HasOne("ApiPortalGastos.Domain.Entidades.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ApiPortalGastos.Domain.Entidades.IdentificacaoDeCartao", b =>
+                {
+                    b.HasOne("ApiPortalGastos.Domain.Entidades.Cartao", null)
+                        .WithMany()
+                        .HasForeignKey("CartaoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.HasOne("ApiPortalGastos.Domain.Entidades.Usuario", null)
                         .WithMany()
                         .HasForeignKey("UsuarioId")

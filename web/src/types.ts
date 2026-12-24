@@ -53,6 +53,8 @@ export interface CreditCard {
   name: string;
   limit: number;
   closingDay: number;
+  /** Finais ou nomes que o banco usa nos avisos (ver lib/cardIdentity.ts). Ausente ao salvar = não altera */
+  identifiers?: string[];
 }
 
 export interface Totals {
@@ -302,6 +304,9 @@ export type InvoiceRefundKind = 'cancelled' | 'suggested' | 'partial' | 'unmatch
 
 /** Lançamento (ou item de grupo) do app que corresponde a uma compra da fatura */
 export interface InvoiceMatch {
+  transactionId: string;
+  /** Preenchido quando é um item de um lançamento agrupado */
+  itemId?: string;
   description: string;
   value: number;
   date: string; // yyyy-MM-dd
@@ -334,6 +339,8 @@ export interface DetectedPurchase {
   time: string; // HH:mm
   /** Só os 4 últimos dígitos */
   cardLast4: string;
+  /** Nome do cartão, para os bancos que não informam o final */
+  cardName?: string;
   /** Onde o iPhone estava (ver lib/place.ts); só nas pendentes */
   place?: string;
   status: DetectedStatus;

@@ -1,4 +1,6 @@
 using ApiPortalGastos.Application.Abstracoes;
+using ApiPortalGastos.Application.Dtos;
+using ApiPortalGastos.Application.Servicos;
 using ApiPortalGastos.Domain;
 using ApiPortalGastos.Domain.Entidades;
 using ApiPortalGastos.Domain.Entidades.Enum;
@@ -31,8 +33,9 @@ public static class DadosDemo
         var tags = Tag.Sugestoes.ToDictionary(nome => nome, nome => new Tag(usuario.Id, nome));
         Guid T(string nome) => tags[nome].Id;
 
-        // Dois meses salvos antes do atual: o mês atual aparece derivado (fixos e parcelas copiados)
-        var atual = Competencia.De(DateOnly.FromDateTime(DateTime.Today));
+        // Dois meses salvos antes do atual: o mês atual recebe deles o que continua (parcelas e recorrentes)
+        var hoje = DateOnly.FromDateTime(DateTime.Today);
+        var atual = Competencia.De(hoje);
         var anterior = Competencia.Deslocar(atual, -1);
         var retrasado = Competencia.Deslocar(atual, -2);
 
@@ -66,11 +69,54 @@ public static class DadosDemo
         Lancar(mesAnterior, CategoriaLancamento.Compartilhado, "Mercado do mês", 900, 6, recorrente: true, tag: T("Mercado"));
         Lancar(mesAnterior, CategoriaLancamento.Compartilhado, "Condomínio", 650, 10, recorrente: true);
         Lancar(mesAnterior, CategoriaLancamento.Compartilhado, "Jantar fora", 240, 21, nubank.Id, tag: T("Alimentação"));
+        // Grupo que se repete: somar uma compra detectada nele pede confirmação
+        Lancar(mesAnterior, CategoriaLancamento.Compartilhado, "Casa", 0, 5, nubank.Id, recorrente: true, tag: T("Casa"), itens:
+        [
+            ("Diarista", 180, 5, null),
+            ("Produtos de limpeza", 64.80m, 10, null),
+        ]);
 
         db.Usuarios.Add(usuario);
         db.Cartoes.AddRange(nubank, inter);
         db.Tags.AddRange(tags.Values);
         db.Meses.AddRange(mesRetrasado, mesAnterior);
+        await db.SaveChangesAsync();
+
+        await LancarGruposDoMesAsync(db, usuario.Id, hoje, nubank.Id, T("Transporte"), T("Alimentação"));
+        await AvisarComprasAsync(db, usuario.Id, hoje, T("Alimentação"));
+    }
+
+    /// <summary>Grupos do mês atual, que podem receber as compras detectadas. Pelo serviço, para o mês ser gravado como no uso normal.</summary>
+    private static async Task LancarGruposDoMesAsync(AppDbContext db, Guid usuarioId, DateOnly hoje, Guid cartaoId, Guid transporte, Guid alimentacao)
+    {
+        // Nenhum item depois de hoje
+        DateOnly Dia(int dia) => new(hoje.Year, hoje.Month, Math.Min(dia, hoje.Day));
+        var meses = new MesService(db);
+        await meses.AdicionarLancamentoAsync(usuarioId, Competencia.De(hoje), new NovoLancamentoRequest(
+            CategoriaLancamento.CartaoCredito, "Uber", 0, Dia(17), cartaoId, null, null,
+            [new("Trabalho", 18.70m, Dia(4)), new("Aeroporto", 52.30m, Dia(11)), new("Consulta", 21.40m, Dia(17))], TagId: transporte), default);
+        await meses.AdicionarLancamentoAsync(usuarioId, Competencia.De(hoje), new NovoLancamentoRequest(
+            CategoriaLancamento.CartaoCredito, "iFood", 0, Dia(13), cartaoId, null, null,
+            [new("Almoço", 39.90m, Dia(6)), new("Hambúrguer", 57.50m, Dia(13))], TagId: alimentacao), default);
+    }
+
+    /// <summary>Avisos como os do atalho do iPhone. A pizzaria já está vinculada ao grupo iFood; as outras lojas são novas.</summary>
+    private static async Task AvisarComprasAsync(AppDbContext db, Guid usuarioId, DateOnly hoje, Guid alimentacao)
+    {
+        // No dia 1º, "ontem" cairia no mês anterior, que não tem esses grupos
+        var ontem = hoje.Day == 1 ? hoje : hoje.AddDays(-1);
+        var vinculo = new ApelidoDeLoja(usuarioId, "PIZZARIA BELLA");
+        vinculo.Vincular("iFood", CategoriaLancamento.CartaoCredito, alimentacao);
+
+        db.ApelidosDeLoja.Add(vinculo);
+        db.ComprasDetectadas.AddRange(
+            new CompraDetectada(usuarioId, "UBER TRIP", 23.90m, hoje, new TimeOnly(9, 42), "4821", "Av. Paulista, 1000\nBela Vista"),
+            new CompraDetectada(usuarioId, "LEROY MERLIN", 142, hoje, new TimeOnly(8, 15), "4821"),
+            new CompraDetectada(usuarioId, "UBER TRIP", 31.50m, ontem, new TimeOnly(22, 8), "4821"),
+            new CompraDetectada(usuarioId, "PIZZARIA BELLA", 68.90m, ontem, new TimeOnly(20, 31), "4821"),
+            new CompraDetectada(usuarioId, "PADARIA CENTRAL", 18.40m, ontem, new TimeOnly(8, 12), "4821"),
+            // Banco que manda o nome do cartão em vez do final
+            new CompraDetectada(usuarioId, "FARMACIA SAO JOAO", 27.35m, ontem, new TimeOnly(18, 5), "", nomeDoCartao: "Exemplo Gold"));
         await db.SaveChangesAsync();
     }
 

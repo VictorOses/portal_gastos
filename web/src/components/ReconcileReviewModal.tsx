@@ -5,7 +5,7 @@ import { cn, formatCurrency } from '../lib/utils';
 import { CATEGORIES } from '../lib/categories';
 import {
   buildAdditions, completeGroup, dateInMonth, Entry, InvoiceCategory, missingItems, missingValue,
-  NewEntryForm, ReconcileAction, shortDate, sumValues,
+  NewEntryForm, ReconcileAction, shortDate, SourcedEntry, sourcedPurchases, sumValues,
 } from '../lib/reconcile';
 import { useModal } from '../hooks/useModal';
 import { Category, InvoicePurchase, Tag, Transaction } from '../types';
@@ -14,8 +14,7 @@ import { TagPicker } from './TagPicker';
 
 interface ReconcileReviewModalProps {
   /** Compras não registradas a incluir, ou um grupo parcial a completar */
-  entries: Entry[];
-  cardId: string;
+  entries: SourcedEntry[];
   monthKey: string;
   transactions: Transaction[];
   hiddenCategories: Category[];
@@ -51,7 +50,7 @@ const choiceClass = (active: boolean) => cn(
 );
 
 export function ReconcileReviewModal({
-  entries, cardId, monthKey, transactions, hiddenCategories, sharedPercent, tags, onCreateTag, onConfirm, onClose,
+  entries, monthKey, transactions, hiddenCategories, sharedPercent, tags, onCreateTag, onConfirm, onClose,
 }: ReconcileReviewModalProps) {
   const [isSaving, setIsSaving] = useState(false);
   const close = () => {
@@ -62,19 +61,21 @@ export function ReconcileReviewModal({
   const offered = OPTIONS.filter(o => !hiddenCategories.includes(o.id));
   const defaultCategory = offered[0]?.id ?? 'credit';
 
-  const completing = entries.find(e => e.status === 'partial');
+  const partial = entries.find(e => e.entry.status === 'partial');
+  const completing = partial?.entry;
   const target = completing && transactions.find(t => t.id === completing.group?.id);
 
   const [forms, setForms] = useState<NewEntryForm[]>(() => entries
-    .filter(e => e.status === 'pending')
-    .map(e => {
+    .filter(e => e.entry.status === 'pending')
+    .map(source => {
+      const purchases = sourcedPurchases(source);
       // Um vínculo salvo preenche nome, categoria e tag
-      const link = e.purchases[0].link;
+      const link = purchases[0].link;
       return {
-        key: e.key,
-        purchases: e.purchases,
+        key: `${source.invoiceKey}-${source.entry.key}`,
+        purchases,
         mode: 'group' as const,
-        name: link?.appName ?? e.purchases[0].description,
+        name: link?.appName ?? purchases[0].description,
         category: offered.find(o => o.id === link?.category)?.id ?? defaultCategory,
         tagId: tags.find(t => t.id === link?.tagId && t.active)?.id ?? '',
       };
@@ -106,9 +107,9 @@ export function ReconcileReviewModal({
   const confirm = async () => {
     if (!isValid || isSaving) return;
     setIsSaving(true);
-    const actions = completing && target
-      ? [completeGroup(target, completing, cardId, monthKey)]
-      : buildAdditions(visibleForms, cardId, monthKey);
+    const actions = partial && target
+      ? [completeGroup(target, partial, monthKey)]
+      : buildAdditions(visibleForms, monthKey);
     await onConfirm(remember ? actions : actions.map(a => ({ ...a, links: [] })));
     // Mesmo com falha, fecha: a conferência é refeita e mostra o que ainda falta, sem duplicar
     onClose();

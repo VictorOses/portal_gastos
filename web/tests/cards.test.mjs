@@ -30,7 +30,7 @@ test('item sem cartão próprio usa o do grupo', () => {
 test('completar grupo pela fatura mantém o cartão dos itens e usa o da fatura no que entra', () => {
   const compra = { line: 1, description: 'Loja', value: 20, date: '2026-12-08', status: 'partial' };
   const entry = { key: 'k', status: 'partial', purchases: [compra], group: { id: 'g', difference: 20, lines: [1] } };
-  const cartoes = (transaction, fatura) => completeGroup(transaction, entry, fatura, '2026-12').draft.items.map(i => i.cardId);
+  const cartoes = (transaction, fatura) => completeGroup(transaction, { entry, invoiceKey: 'f', cardId: fatura }, '2026-12').draft.items.map(i => i.cardId);
   assert.deepEqual(cartoes(grupo('nu', undefined, 'inter'), 'inter'), [undefined, 'inter', 'inter']);
   assert.deepEqual(cartoes(grupo('nu', undefined, 'inter'), 'nu'), [undefined, 'inter', undefined]);
 });

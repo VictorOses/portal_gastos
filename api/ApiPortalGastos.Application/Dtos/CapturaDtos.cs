@@ -27,12 +27,14 @@ public enum EstadoDaCaptura
 
 public sealed record CapturaResultadoDto(EstadoDaCaptura Estado);
 
+/// <param name="NomeDoCartao">Só quando o banco não informa o final.</param>
 /// <param name="Hora">Formato HH:mm, horário de Brasília.</param>
 public sealed record CompraDetectadaDto(
-    Guid Id, string Loja, decimal Valor, DateOnly Data, string Hora, string FinalDoCartao, StatusCompraDetectada Status, string? Local)
+    Guid Id, string Loja, decimal Valor, DateOnly Data, string Hora, string FinalDoCartao, StatusCompraDetectada Status, string? Local,
+    string? NomeDoCartao = null)
 {
     public static CompraDetectadaDto De(CompraDetectada c) =>
-        new(c.Id, c.Loja, c.Valor, c.Data, c.Hora.ToString("HH:mm"), c.FinalDoCartao, c.Status, c.Local);
+        new(c.Id, c.Loja, c.Valor, c.Data, c.Hora.ToString("HH:mm"), c.FinalDoCartao, c.Status, c.Local, c.NomeDoCartao);
 }
 
 public sealed record ChaveDeCapturaDto(bool Ativa, string? Prefixo, DateTime? CriadaEm, DateTime? UltimoUsoEm)

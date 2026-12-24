@@ -172,7 +172,7 @@ web/src/
   (`UserSecretsId = portal-de-gastos-api`) ou variável de ambiente; **nunca** em `appsettings`.
 - `PostgresConfig.ParaFormatoNpgsql` converte URIs `postgres://...` (formato do Render) e força `SslMode=Require`.
 - **Modo demo [Fato]:** `--ModoDemo=true` usa EF InMemory com dados de exemplo (`Infra.Data/Demo/DadosDemo.cs`);
-  bloqueado fora de `Development`.
+  bloqueado fora de `Development`. Abre com 6 compras detectadas pendentes e os grupos Uber, iFood e Casa no mês atual.
 - **Mapeamento [Fato]:** Fluent API em `Infra.Data/Configuracoes/Configuracoes.cs` (todas as configurações num
   arquivo, uma classe `<Entidade>Configuracao` por entidade), aplicadas por `ApplyConfigurationsFromAssembly`.
   - Tabelas em snake_case minúsculo (`usuarios`, `cartoes`, `meses`, `lancamentos`, `itens_lancamento`, `tags`,
@@ -235,7 +235,7 @@ Fonte principal: `api/ApiPortalGastos.Application/Financas/ResolvedorDeMeses.cs`
   - Não vai para parcelas, cópias e duplicados, não conta como edição da cópia (`PropagadorDeLancamentos`) e nunca é enviado à IA.
   - No PUT do lançamento: omitido = mantém; vazio = apaga. Itens de grupo não têm local.
 - **Backup:** importação só em conta vazia, salvo `substituir=true` (409 caso contrário); limite de 10 MB. Leva meses (com saldo
-  anterior informado e anotação; lançamentos com o local), cartões (inclusive removidos), tags, categorias escondidas e nomes da conciliação; o que faltar
+  anterior informado e anotação; lançamentos com o local), cartões (inclusive removidos, com os finais usados nos avisos), tags, categorias escondidas e nomes da conciliação; o que faltar
   em arquivos antigos (tags, categorias escondidas, nomes) fica como está na conta. Não leva compras detectadas, a chave do atalho, as chaves de acesso nem a ligação de "Dividir gastos".
 - **Alterar senha:** `PATCH /api/auth/senha` (usuário logado, sobre si mesmo) — exige a senha atual correta,
   mínimo 8 caracteres na nova e nova ≠ atual. Rate limit `"auth"`. Não invalida o JWT já emitido (sem lista de
@@ -273,6 +273,9 @@ Fonte principal: `api/ApiPortalGastos.Application/Financas/ResolvedorDeMeses.cs`
   `totalInformado` quando a soma não bate) com os lançamentos do cartão no mês escolhido **e no anterior**.
   **Só confere — não grava nada.** Reconhece compras somadas em um lançamento/grupo (consolidado ou parcial, com
   a diferença). Comparação de nome usa os vínculos salvos (`Apelidos`) e os encontrados na própria conferência.
+  **Valor diferente** (último passo, só para compra à vista que sobrou): mesma loja no mesmo cartão, anotada até 7 dias
+  antes ou depois e com diferença de até 25% do valor da fatura → `Possivel` com motivo "Valor diferente." e o
+  lançamento (ou item) apontado; antes virava pendente e seria incluída em dobro.
 - **Apelidos** (`ApelidoService`): vínculo persistente `descricao da fatura → nome usado no app` (+ categoria/tag
   opcionais, + `ignorar`), um por loja (normaliza removendo acento/número/`*`/`#`), vale para todos os cartões da
   conta. `GET/PUT /api/apelidos`, `DELETE /api/apelidos/{id}` (não altera lançamentos já lançados). Não entram no
@@ -289,6 +292,12 @@ Fonte principal: `api/ApiPortalGastos.Application/Financas/ResolvedorDeMeses.cs`
   - `GET /api/compras-detectadas`: avisos pendentes + tratados nos últimos 7 dias. O usuário decide manualmente
     (`.../incluida`, `.../descartada`, `.../pendente` — só muda o status do aviso); o lançamento em si é criado
     pelo fluxo normal de novo lançamento, não por esse endpoint.
+  - **Qual cartão foi usado** (`IdentificacaoDeCartao`, tabela `identificacoes_de_cartao`): cada cartão guarda como o banco o chama nos
+    avisos — os 4 últimos dígitos ou, se o banco não os informa (Itaú), o nome (`CompraDetectada.NomeDoCartao`). Até 10 por cartão, cada
+    uma em um cartão só; mais de 4 dígitos é recusado, para nunca guardar o número completo. Quem compara é o front (`lib/cardIdentity.ts`).
+    - `PUT /api/cartoes/{id}/identificacoes`: aprende quando o usuário escolhe o cartão no aviso; se era de outro cartão, **passa** para este.
+    - No cadastro (`CartaoRequest.Identificacoes`): omitido = mantém, lista vazia = apaga; a de outro cartão ativo é recusada.
+    - A memória antiga de cada aparelho (`portal_gastos_cartao_por_final`) vai para a conta ao abrir o app.
 - **Pergunte ao app** (`PerguntaService`, `Infra.Data/Ia/InterpretadorGemini.cs`): `POST /api/perguntas`. A IA (Gemini, por HTTP, sem
   pacote) **só transforma a pergunta em filtros**; quem procura e soma é a `BuscaService.FiltrarAsync` e quem escreve a frase é o front.
   - Para a IA vão **somente** a pergunta, a data e os nomes das tags ativas (`store: false`). Nunca lançamentos, valores, cartões ou a
@@ -357,7 +366,7 @@ serviços, `web/src/lib/mockApi.ts` (item 8), `web/src/lib/categories.ts`, teste
 - **Início**: lançamentos por categoria (`Section`) ou por dia (`DayList` + `lib/dayEntries.ts`, que separa os grupos em itens); no celular a
   escolha fica por aparelho em `portal_gastos_lista_por_dia`. No computador, as categorias (`CategoryButton`) ficam à esquerda e a
   escolhida abre no painel da direita.
-- **Cartões** (`CardsView`): fatura do mês de cada cartão, compras dele e entrada para "Conferir fatura" (não tem aba própria). Cadastro e edição no
+- **Cartões** (`CardsView`): fatura do mês de cada cartão, compras dele e entrada para "Conferir fatura" (não tem aba própria; a lista tem "Conferir faturas", para enviar as de todos de uma vez). Cadastro e edição no
   `CardModal`, um cartão por vez. O uso do limite aparece só aqui, não no Dashboard.
 - **Ícone do sistema**: `web/public/icone.svg` (usado na aba e, por `AppLogo`, dentro do app). Os PNG (`favicon-32`, `icon-180/192/512`) são o
   mesmo desenho: ao mudar um, gerar os outros e subir o `?v=` no `index.html`.
@@ -380,12 +389,21 @@ serviços, `web/src/lib/mockApi.ts` (item 8), `web/src/lib/categories.ts`, teste
 - Inputs com `font-size` forçado a 16px em `@media (pointer: coarse)` (`!important`, por cima das classes do
   Tailwind) — evita o zoom automático do Safari/iPhone ao focar um campo. Não usar `maximum-scale`/
   `user-scalable=no` no viewport pra "resolver" isso: bloquearia o zoom por pinça (acessibilidade).
-- **Conferência de fatura** (telas novas): `ReconcileView`/`ReconcileUpload`/`ReconcileOverview`/`ReconcileDetail`/
-  `ReconcileEntryCard`/`ReconcileLinkModal`/`ReconcileReviewModal`/`ReconcileLinks` + hook `useReconciliation` +
-  `lib/reconcile.ts`/`reconcileOverview.ts`/`invoiceFile.ts` + `components/reconcileActions.ts`. Só confere/vincula;
-  quem grava lançamento é o fluxo normal (`TransactionForm`).
+- **Conferência de fatura**: `ReconcileView` escolhe entre `ReconcileUpload` (envio), `ReconcileOverview` (resultado) e
+  `ReconcileLinks` (vínculos). O resultado é **uma tela só** para uma ou várias faturas: resumo com uma linha por cartão
+  (tocar filtra), abas Resolver / Conferidas (com os estornos) / Só no app (`ReconcileOnlyInApp`, avisa o que parece
+  repetido e permite excluir) e gráficos recolhidos (`ReconcileCharts`). Dá para marcar compras de cartões diferentes e
+  incluir juntas (`ReconcileReviewModal`; num grupo só, o item de outro cartão leva o cartão dele). Trocar as faturas
+  pede confirmação (`ReconcileSwapModal`). Partes: `ReconcileEntryCard`, `ReconcileLinkModal`, hook `useReconciliation`,
+  `lib/reconcile.ts`/`reconcileOverview.ts`/`invoiceFile.ts`. As gravações (incluir, completar grupo, atualizar valor,
+  excluir) ficam em `components/reconcileActions.ts`, usam as rotas normais de lançamento e têm Desfazer, que volta
+  junto as respostas e os vínculos. Testes: `web/tests/reconcile.test.mjs`.
 - **Compras detectadas**: `DetectedPurchasesModal`, `CaptureKeySettings` (gerar/revogar a chave do atalho do
   iPhone), hooks `useDetectedPurchases`/`useDetectedMatches`, `lib/detectedMatch.ts`.
+  **Somar em grupo** (só front; grava pelo PUT normal do lançamento): em Vincular dá para escolher um agrupado do mês e a compra entra como
+  mais um item (`AddToGroupModal`). Com "Lembrar esta loja" o vínculo (apelido) aponta o grupo e as próximas somam com um toque.
+  Grupo que se repete sempre pede confirmação e fica fora do "Resolver prontas", porque o item também vai para os próximos meses. Itens não
+  guardam o local. O Desfazer acha o item pelo conteúdo (os IDs dos itens mudam a cada gravação) e desfaz o vínculo criado junto.
   O local (`PlaceRow`, `lib/place.ts`) aparece na compra aberta e no resumo do lançamento; o mapa só abre no toque (link do Mapas da Apple).
   O passo a passo do atalho é o `ShortcutGuide`, com telas do iPhone **desenhadas em código** (`IphoneScreen.tsx`, cores
   `ios-*` em `index.css`; só ilustração). O gatilho de notificação existe a partir do iOS 27; se a Apple mudar nomes ou

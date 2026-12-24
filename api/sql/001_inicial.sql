@@ -556,3 +556,53 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261224203238_IdentificacoesDeCartao') THEN
+    ALTER TABLE compras_detectadas ADD "NomeDoCartao" character varying(60);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261224203238_IdentificacoesDeCartao') THEN
+    CREATE TABLE identificacoes_de_cartao (
+        "Id" uuid NOT NULL,
+        "UsuarioId" uuid NOT NULL,
+        "CartaoId" uuid NOT NULL,
+        "Texto" character varying(60) NOT NULL,
+        "Chave" character varying(60) NOT NULL,
+        "CriadoEm" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_identificacoes_de_cartao" PRIMARY KEY ("Id"),
+        CONSTRAINT "FK_identificacoes_de_cartao_cartoes_CartaoId" FOREIGN KEY ("CartaoId") REFERENCES cartoes ("Id") ON DELETE CASCADE,
+        CONSTRAINT "FK_identificacoes_de_cartao_usuarios_UsuarioId" FOREIGN KEY ("UsuarioId") REFERENCES usuarios ("Id") ON DELETE CASCADE
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261224203238_IdentificacoesDeCartao') THEN
+    CREATE INDEX "IX_identificacoes_de_cartao_CartaoId" ON identificacoes_de_cartao ("CartaoId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261224203238_IdentificacoesDeCartao') THEN
+    CREATE UNIQUE INDEX "IX_identificacoes_de_cartao_UsuarioId_Chave" ON identificacoes_de_cartao ("UsuarioId", "Chave");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261224203238_IdentificacoesDeCartao') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261224203238_IdentificacoesDeCartao', '8.0.32');
+    END IF;
+END $EF$;
+COMMIT;
+

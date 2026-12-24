@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { api } from '../lib/api';
-import type { Resolution } from '../lib/reconcile';
+import type { InvoiceLine, Resolution } from '../lib/reconcile';
 import { guessCard, Invoice } from '../lib/reconcileOverview';
 import { parseAmount } from '../lib/utils';
 import { CreditCard, InvoiceAnalysis, InvoiceFile, InvoiceLink, InvoiceLinkInput } from '../types';
@@ -24,6 +24,18 @@ interface Request {
 
 type Outcome = { analysis?: InvoiceAnalysis; error?: string };
 
+type Answers = Record<string, Record<number, Resolution>>;
+
+/** Sem resposta = a linha volta a perguntar */
+function withAnswers(current: Answers, changes: (InvoiceLine & { answer?: Resolution })[]) {
+  const next = { ...current };
+  for (const { invoiceKey, line, answer } of changes) {
+    const { [line]: _previous, ...others } = next[invoiceKey] ?? {};
+    next[invoiceKey] = answer ? { ...others, [line]: answer } : others;
+  }
+  return next;
+}
+
 let nextKey = 0;
 
 /**
@@ -41,7 +53,7 @@ export function useReconciliation(active: boolean, monthKey: string, monthData: 
   const [error, setError] = useState('');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   /** Respostas a "é a mesma compra?", por fatura e linha */
-  const [resolutions, setResolutions] = useState<Record<string, Record<number, Resolution>>>({});
+  const [resolutions, setResolutions] = useState<Answers>({});
   /** Linhas ignoradas, por fatura. Dura enquanto o arquivo estiver carregado */
   const [ignored, setIgnored] = useState<Record<string, number[]>>({});
   /** Vínculos salvos */
@@ -51,8 +63,6 @@ export function useReconciliation(active: boolean, monthKey: string, monthData: 
   /** Muda quando os vínculos mudam, para buscar a lista e conferir de novo */
   const [linksVersion, setLinksVersion] = useState(0);
   const [showLinks, setShowLinks] = useState(false);
-  /** Fatura aberta em detalhe; vazio mostra o painel */
-  const [openKey, setOpenKey] = useState('');
 
   const isCurrent = request?.monthKey === monthKey;
 
@@ -134,7 +144,6 @@ export function useReconciliation(active: boolean, monthKey: string, monthData: 
     setResponse(null);
     setError('');
     setResolutions({});
-    setOpenKey('');
   };
 
   return {
@@ -142,12 +151,23 @@ export function useReconciliation(active: boolean, monthKey: string, monthData: 
     error, setError,
     isAnalyzing,
     invoices,
-    openKey, setOpenKey,
     links,
     showLinks, setShowLinks,
-    saveLinks: (next: InvoiceLinkInput[], success?: string) => changeLinks(async () => {
-      for (const link of next) await api.saveInvoiceLink(link);
-    }, success),
+    /** Devolve como desfazer: volta o vínculo que a loja tinha antes, ou apaga o que foi criado */
+    saveLinks: async (next: InvoiceLinkInput[], success?: string) => {
+      const saved: InvoiceLink[] = [];
+      await changeLinks(async () => {
+        for (const link of next) saved.push(await api.saveInvoiceLink(link));
+      }, success);
+      return () => changeLinks(async () => {
+        // Duas descrições da mesma loja gravam um vínculo só
+        for (const link of new Map(saved.map(l => [l.id, l])).values()) {
+          const before = links.find(l => l.id === link.id);
+          if (before) await api.saveInvoiceLink(before);
+          else if (link.id) await api.deleteInvoiceLink(link.id);
+        }
+      });
+    },
     deleteLink: (id: string) => changeLinks(() => api.deleteInvoiceLink(id)),
     linkOnce: (next: InvoiceLinkInput[]) => setTemporaryLinks(current => [
       ...current.filter(l => !next.some(n => n.description === l.description)),
@@ -175,11 +195,12 @@ export function useReconciliation(active: boolean, monthKey: string, monthData: 
       setIgnored(current => ({ ...current, [key]: [...(current[key] ?? []), ...lines] })),
     restore: (key: string, lines: number[]) =>
       setIgnored(current => ({ ...current, [key]: (current[key] ?? []).filter(line => !lines.includes(line)) })),
-    resolve: (key: string, lines: number[], answer: Resolution) =>
-      setResolutions(current => ({
-        ...current,
-        [key]: { ...current[key], ...Object.fromEntries(lines.map(line => [line, answer])) },
-      })),
+    /** Devolve como desfazer: as linhas voltam à resposta que tinham (ou a nenhuma) */
+    resolve: (lines: InvoiceLine[], answer: Resolution) => {
+      const before = lines.map(l => ({ ...l, answer: resolutions[l.invoiceKey]?.[l.line] }));
+      setResolutions(current => withAnswers(current, lines.map(l => ({ ...l, answer }))));
+      return () => setResolutions(current => withAnswers(current, before));
+    },
     analyze: () => {
       clearResult();
       setRequest({ monthKey, drafts });

@@ -133,7 +133,7 @@ public class LeitorDeNotificacaoBancariaTests
     {
         var compra = LeitorDeNotificacaoBancaria.Ler(FraseSemFinalNemAno, new DateOnly(2026, 12, 21));
 
-        Assert.Equal(new CompraLida("LOJA EXEMPLO BAIRRO", 19.90m, new DateOnly(2026, 12, 21), new TimeOnly(12, 31), ""), compra);
+        Assert.Equal(new CompraLida("LOJA EXEMPLO BAIRRO", 19.90m, new DateOnly(2026, 12, 21), new TimeOnly(12, 31), "", "Exemplo"), compra);
     }
 
     [Theory]
@@ -255,7 +255,8 @@ public class CapturaServiceTests
             "Compra aprovada de R$ 19,90 em LOJA EXEMPLO no dia 15/12 às 13:24 no seu cartão Exemplo.", null, _ct);
 
         Assert.Equal(EstadoDaCaptura.Registrada, resultado.Estado);
-        Assert.Equal("", Assert.Single(await Capturas().ListarAsync(_amb.UsuarioId, _ct)).FinalDoCartao);
+        var aviso = Assert.Single(await Capturas().ListarAsync(_amb.UsuarioId, _ct));
+        Assert.Equal(("", "Exemplo"), (aviso.FinalDoCartao, aviso.NomeDoCartao));
     }
 
     [Theory]

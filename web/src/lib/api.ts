@@ -74,7 +74,7 @@ interface UsuarioAdminDto { id: string; nome: string; email: string; administrad
 interface AuthResponse { expiraEm: string; usuario: UsuarioDto }
 interface ChaveDeAcessoDto { id: string; credencial: string; aparelho: string; criadaEm: string; ultimoUsoEm: string | null }
 interface PedidoDeChaveDeAcessoDto { id: string; opcoes: PasskeyOptions }
-interface CartaoDto { id: string; nome: string; limite: number; diaFechamento: number }
+interface CartaoDto { id: string; nome: string; limite: number; diaFechamento: number; identificacoes?: string[] }
 interface TagDto { id: string; nome: string; ativa: boolean }
 interface LancamentoDto {
   id: string;
@@ -192,7 +192,8 @@ const ASK_MODE_FROM_API = Object.fromEntries(
   Object.entries(ASK_MODE_TO_API).map(([front, api]) => [api, front]),
 ) as Record<string, AskMode>;
 
-const toCard = (c: CartaoDto): CreditCard => ({ id: c.id, name: c.nome, limit: c.limite, closingDay: c.diaFechamento });
+const toCard = (c: CartaoDto): CreditCard => ({ id: c.id, name: c.nome, limit: c.limite, closingDay: c.diaFechamento, identifiers: c.identificacoes ?? [] });
+const fromCard = (c: Omit<CreditCard, 'id'>) => ({ nome: c.name, limite: c.limit, diaFechamento: c.closingDay, identificacoes: c.identifiers });
 
 const toTag = (t: TagDto): Tag => ({ id: t.id, name: t.nome, active: t.ativa });
 
@@ -320,7 +321,7 @@ const fromDraft = (draft: TransactionDraft) => ({
 
 // ---------- Conferência de fatura ----------
 
-interface ReferenciaAppDto { descricao: string; valor: number; data: string; mesAnterior: boolean }
+interface ReferenciaAppDto { lancamentoId: string; itemId: string | null; descricao: string; valor: number; data: string; mesAnterior: boolean }
 interface ApelidoDto {
   id: string | null; descricao: string; nomeNoApp: string | null; categoria: string | null; tagId: string | null; ignorar: boolean;
 }
@@ -352,7 +353,7 @@ interface AnaliseFaturaDto {
 
 interface CompraDetectadaDto {
   id: string; loja: string; valor: number; data: string; hora: string; finalDoCartao: string;
-  status: 'Pendente' | 'Incluida' | 'Descartada'; local: string | null;
+  status: 'Pendente' | 'Incluida' | 'Descartada'; local: string | null; nomeDoCartao?: string | null;
 }
 interface ChaveDeCapturaDto { ativa: boolean; prefixo: string | null; criadaEm: string | null; ultimoUsoEm: string | null }
 
@@ -366,6 +367,7 @@ const toDetected = (c: CompraDetectadaDto): DetectedPurchase => ({
   date: c.data,
   time: c.hora,
   cardLast4: c.finalDoCartao,
+  cardName: c.nomeDoCartao ?? undefined,
   place: c.local ?? undefined,
   status: DETECTED_FROM_API[c.status],
 });
@@ -388,7 +390,7 @@ const toCaptureKey = (c: ChaveDeCapturaDto): CaptureKeyStatus => ({
 const INVOICE_STATUS = { Encontrada: 'found', Possivel: 'possible', Pendente: 'pending', Parcial: 'partial' } as const;
 const REFUND_KIND = { Anulacao: 'cancelled', AnulacaoSugerida: 'suggested', Parcial: 'partial', SemCompra: 'unmatched' } as const;
 
-const toMatch = (r: ReferenciaAppDto) => ({ description: r.descricao, value: r.valor, date: r.data, previousMonth: r.mesAnterior });
+const toMatch = (r: ReferenciaAppDto) => ({ transactionId: r.lancamentoId, itemId: r.itemId ?? undefined, description: r.descricao, value: r.valor, date: r.data, previousMonth: r.mesAnterior });
 
 const toLink = (a: ApelidoDto): InvoiceLink => ({
   id: a.id ?? undefined,
@@ -558,10 +560,14 @@ const httpApi = {
   getCards: async () => (await request<CartaoDto[]>('GET', '/cartoes')).map(toCard),
 
   createCard: async (card: Omit<CreditCard, 'id'>) =>
-    toCard(await request<CartaoDto>('POST', '/cartoes', { nome: card.name, limite: card.limit, diaFechamento: card.closingDay })),
+    toCard(await request<CartaoDto>('POST', '/cartoes', fromCard(card))),
 
   updateCard: async (id: string, card: Omit<CreditCard, 'id'>) =>
-    toCard(await request<CartaoDto>('PUT', `/cartoes/${id}`, { nome: card.name, limite: card.limit, diaFechamento: card.closingDay })),
+    toCard(await request<CartaoDto>('PUT', `/cartoes/${id}`, fromCard(card))),
+
+  /** Guarda como o banco chama o cartão; se era de outro, passa para este. Devolve todos os cartões */
+  identifyCard: async (id: string, identifier: string) =>
+    (await request<CartaoDto[]>('PUT', `/cartoes/${id}/identificacoes`, { identificacao: identifier })).map(toCard),
 
   deleteCard: (id: string) => request<void>('DELETE', `/cartoes/${id}`),
 

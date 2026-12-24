@@ -8,6 +8,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 {
     public DbSet<Usuario> Usuarios => Set<Usuario>();
     public DbSet<Cartao> Cartoes => Set<Cartao>();
+    public DbSet<IdentificacaoDeCartao> IdentificacoesDeCartao => Set<IdentificacaoDeCartao>();
     public DbSet<MesFinanceiro> Meses => Set<MesFinanceiro>();
     public DbSet<Lancamento> Lancamentos => Set<Lancamento>();
     public DbSet<CategoriaOculta> CategoriasOcultas => Set<CategoriaOculta>();

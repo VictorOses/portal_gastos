@@ -20,7 +20,7 @@ public partial class CompraDetectada : EntityBase
     // EF Core
     private CompraDetectada() { }
 
-    public CompraDetectada(Guid usuarioId, string loja, decimal valor, DateOnly data, TimeOnly hora, string finalDoCartao, string? local = null)
+    public CompraDetectada(Guid usuarioId, string loja, decimal valor, DateOnly data, TimeOnly hora, string finalDoCartao, string? local = null, string? nomeDoCartao = null)
     {
         var lojaLimpa = (loja ?? string.Empty).Trim();
         if (lojaLimpa.Length == 0) throw new RegraDeNegocioException("Informe a loja da compra.");
@@ -34,6 +34,7 @@ public partial class CompraDetectada : EntityBase
         Data = data;
         Hora = hora;
         FinalDoCartao = finalDoCartao ?? string.Empty;
+        NomeDoCartao = FinalDoCartao.Length == 0 ? LimparNomeDoCartao(nomeDoCartao) : null;
         Local = LocalDaCompra.Limpar(local);
         ChaveDeDuplicidade = GerarChaveDeDuplicidade(Loja, Valor, data, hora, FinalDoCartao);
     }
@@ -46,6 +47,8 @@ public partial class CompraDetectada : EntityBase
     public TimeOnly Hora { get; private set; }
     /// <summary>Só os 4 últimos dígitos, para o usuário reconhecer o cartão. Vazio se o banco não informar.</summary>
     public string FinalDoCartao { get; private set; } = null!;
+    /// <summary>Nome do cartão no aviso, para os bancos que não informam o final.</summary>
+    public string? NomeDoCartao { get; private set; }
     /// <summary>Onde o iPhone estava (ver LocalDaCompra). Só existe enquanto o aviso está pendente: ao incluir, passa para o lançamento.</summary>
     public string? Local { get; private set; }
     public StatusCompraDetectada Status { get; private set; } = StatusCompraDetectada.Pendente;
@@ -63,6 +66,13 @@ public partial class CompraDetectada : EntityBase
     {
         Status = status;
         Local = null;
+    }
+
+    /// <summary>Nome estranho não pode custar o aviso: fica sem nome e o usuário escolhe o cartão.</summary>
+    private static string? LimparNomeDoCartao(string? nome)
+    {
+        var limpo = (nome ?? string.Empty).Trim();
+        return limpo.Length is 0 or > IdentificacaoDeCartao.TextoTamanhoMaximo || IdentificacaoDeCartao.PareceNumeroCompleto(limpo) ? null : limpo;
     }
 
     public static string GerarChaveDeDuplicidade(string loja, decimal valor, DateOnly data, TimeOnly hora, string finalDoCartao)

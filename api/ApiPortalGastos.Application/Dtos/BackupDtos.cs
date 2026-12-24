@@ -62,6 +62,8 @@ public sealed class CartaoBackup
     public int ClosingDay { get; set; }
     /// <summary>false = cartão removido (mantido por causa dos lançamentos antigos).</summary>
     public bool? Active { get; set; }
+    /// <summary>Finais ou nomes que o banco usa nos avisos. Ausente em backups antigos.</summary>
+    public List<string>? Identifiers { get; set; }
 }
 
 public sealed class MesBackup

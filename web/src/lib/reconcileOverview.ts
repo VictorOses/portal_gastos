@@ -1,8 +1,8 @@
 /** Contas do painel que reúne várias faturas. Sem React. */
 import { addMonths, format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
-import { Entry, entryTotal, merchantKey, missingValue, Resolution, splitIgnored, sumValues, toEntries } from './reconcile';
-import { CreditCard, InvoiceAnalysis, InvoiceStatus } from '../types';
+import { differentValue, Entry, merchantKey, missingValue, Resolution, splitIgnored, sumValues, toEntries } from './reconcile';
+import { CreditCard, InvoiceAnalysis } from '../types';
 
 /** Uma fatura enviada: o resultado da conferência ou o motivo de não ter sido lida */
 export interface Invoice {
@@ -31,19 +31,21 @@ export function guessCard(fileName: string, cards: CreditCard[]) {
   return matches.length === 1 ? matches[0].id : '';
 }
 
-const ORDER: Record<InvoiceStatus, number> = { pending: 0, partial: 1, possible: 2, found: 3 };
-
 export function summarize(invoice: ReadInvoice) {
   const { entries, ignored } = splitIgnored(toEntries(invoice.analysis, invoice.resolutions), invoice.ignored);
-  const todo = entries.filter(e => e.status !== 'found').sort((a, b) => ORDER[a.status] - ORDER[b.status]);
+  const todo = entries.filter(e => e.status !== 'found');
   const count = (list: Entry[]) => list.reduce((total, e) => total + e.purchases.length, 0);
+  // "É outra compra": o lançamento que parecia ser ela volta a não ter par na fatura
+  const released = invoice.analysis.purchases.flatMap(p =>
+    p.match && invoice.resolutions[p.line] === 'other' && differentValue({ key: '', status: p.status, purchases: [p] })
+      ? [{ ...p.match, possibleDuplicate: false }] : []);
   return {
     todo,
+    done: entries.filter(e => e.status === 'found'),
     ignored,
+    onlyInApp: [...invoice.analysis.onlyInApp, ...released],
     total: invoice.analysis.summary.net,
     missing: sumValues(todo.map(missingValue)),
-    /** O que já está no app: compras conferidas e a parte anotada dos grupos incompletos */
-    noted: sumValues(entries.map(e => e.status === 'found' ? entryTotal(e) : e.status === 'partial' ? entryTotal(e) - missingValue(e) : 0)),
     all: count(entries),
     checked: count(entries) - count(todo),
   };

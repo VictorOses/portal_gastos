@@ -44,12 +44,18 @@ public sealed record ResultadoConciliacao(
 
 /// <summary>
 /// Confere as compras de uma fatura com os lançamentos do app. O valor decide quem é candidato; a descrição, o grau
-/// de confiança; a data só desempata. Cada lançamento (ou item) corresponde a uma única compra. Não grava nada.
+/// de confiança; a data só desempata. Só no fim uma compra sem par é comparada com outro valor da mesma loja. Cada lançamento (ou item) corresponde a uma única compra. Não grava nada.
 /// </summary>
 public static partial class ConciliadorDeFatura
 {
     /// <summary>No mês anterior só vale o que foi anotado na época da compra: evita casar a assinatura do mês passado com a deste.</summary>
     public const int DiasDeToleranciaNoMesAnterior = 3;
+
+    /// <summary>Até quanto (em relação à fatura) o valor anotado pode variar e ainda parecer a mesma compra: gorjeta, frete, erro de digitação.</summary>
+    public const decimal VariacaoMaximaDoValor = 0.25m;
+
+    /// <summary>Com valor diferente, só vale o que foi anotado perto da data: duas compras na mesma loja são comuns.</summary>
+    public const int DiasDeToleranciaComOutroValor = 7;
 
     /// <summary>Descrição do item que a tela de conciliação cria quando só sabe a diferença de um grupo.</summary>
     private const string DescricaoDoComplemento = "Complemento da fatura";
@@ -93,6 +99,8 @@ public static partial class ConciliadorDeFatura
 
         // 4. Agrupamentos: grupos conferidos item a item e totais que não batem
         CasarGruposComItens();
+        // Vinculada pelo usuário e sozinha na loja: um valor próximo é a própria compra, não um total em que ela entra
+        CasarValorDiferente(l => vinculadas?.Contains(l.Numero) == true && compras.Count(c => Loja(c) == Loja(l)) == 1);
         CasarAgrupamentosPeloTotal();
 
         // 5. Divergências que o usuário precisa olhar
@@ -109,6 +117,9 @@ public static partial class ConciliadorDeFatura
         Casar(unidades.Where(u => u.CartaoId != cartaoId && !u.Ref.MesAnterior).ToList(),
             (l, u) => u.Ref.Valor == l.Valor,
             (_, u) => (SituacaoConciliacao.Possivel, u.CartaoId is null ? "Anotada sem cartão." : "Anotada em outro cartão."));
+
+        // 6. Mesma loja, perto da data, com outro valor: sem isso a compra seria incluída de novo
+        CasarValorDiferente(_ => true);
 
         var linhas = compras.Select((l, i) => resultado[i] ?? new LinhaConciliada(l, SituacaoConciliacao.Pendente)).ToList();
 
@@ -144,6 +155,18 @@ public static partial class ConciliadorDeFatura
                 resultado[i] = new LinhaConciliada(compras[i], situacao, u.Ref, motivo);
                 usadas.Add(u);
             }
+        }
+
+        void CasarValorDiferente(Func<LinhaFatura, bool> vale)
+        {
+            // O que está num grupo com total diferente já é resolvido completando o grupo
+            var candidatas = doCartao
+                .Where(u => !u.Ref.MesAnterior && !u.Total.HasValue && grupos.All(g => g.LancamentoId != u.Ref.LancamentoId))
+                .ToList();
+            Casar(candidatas,
+                (l, u) => !l.TotalParcelas.HasValue && vale(l) && ValorProximo(l, u)
+                          && SemelhancaDeDescricao.Nota(l.Descricao, u.Texto) > 0.5,
+                (_, _) => (SituacaoConciliacao.Possivel, "Valor diferente."));
         }
 
         void CasarSomas()
@@ -255,6 +278,10 @@ public static partial class ConciliadorDeFatura
     private static string Loja(LinhaFatura linha) => string.Join(' ', SemelhancaDeDescricao.Palavras(linha.Descricao));
 
     private static string TextoCompleto(LancamentoResolvido l) => string.Join(' ', l.Itens.Select(i => i.Descricao).Prepend(l.Descricao));
+
+    private static bool ValorProximo(LinhaFatura linha, Unidade unidade) =>
+        Math.Abs(linha.Valor - unidade.Ref.Valor) <= linha.Valor * VariacaoMaximaDoValor
+        && unidade.DataDaCompra is { } data && Math.Abs(linha.Data.DayNumber - data.DayNumber) <= DiasDeToleranciaComOutroValor;
 
     private static bool DentroDoPeriodo(LinhaFatura linha, Unidade unidade) =>
         !unidade.Ref.MesAnterior

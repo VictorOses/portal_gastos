@@ -1,13 +1,14 @@
 import { useRef, useState } from 'react';
-import { Bell, Check, ChevronDown, ChevronRight, Loader2, MapPin, RefreshCw } from 'lucide-react';
+import { Bell, Check, ChevronDown, ChevronRight, Layers, Loader2, MapPin, RefreshCw } from 'lucide-react';
 import { motion } from 'motion/react';
 import { format, subDays } from 'date-fns';
 import { cn, formatCurrency, friendlyStore } from '../lib/utils';
 import { useModal } from '../hooks/useModal';
 import { CATEGORIES } from '../lib/categories';
-import { DetectedMatch, IncludePlan, isReady } from '../lib/detectedMatch';
+import { askCardLabel } from '../lib/cardIdentity';
+import { DetectedMatch, IncludePlan, isReady, needsCard } from '../lib/detectedMatch';
 import { shortPlace } from '../lib/place';
-import { CreditCard, DetectedPurchase, Tag } from '../types';
+import { CreditCard, DetectedPurchase, Tag, Transaction } from '../types';
 import { ModalShell } from './ModalShell';
 import { CardThumb } from './CardThumb';
 import { PlaceRow } from './PlaceRow';
@@ -19,6 +20,8 @@ interface DetectedPurchasesModalProps {
   /** Mês exibido e quanto ainda pode ser guardado nele (para mostrar o efeito de resolver tudo) */
   monthKey: string;
   available: number;
+  /** Sua parte (0–100%) nos compartilhados do mês exibido */
+  sharedPercent: number;
   hideValues: boolean;
   cards: CreditCard[];
   tags: Tag[];
@@ -39,9 +42,15 @@ interface DetectedPurchasesModalProps {
   onConfirmMatch: (purchase: DetectedPurchase, match: DetectedMatch) => void;
   /** Lançada com outro valor: atualiza o lançamento */
   onUpdateMatch: (purchase: DetectedPurchase, match: DetectedMatch) => void;
+  /** O vínculo aponta um grupo: soma a compra nele direto */
+  onAddToGroup: (purchase: DetectedPurchase, group: Transaction) => void;
+  /** Mostra como o grupo fica antes de somar (grupo que se repete ou cartão ainda desconhecido) */
+  onReviewGroup: (purchase: DetectedPurchase, group: Transaction) => void;
+  /** Lança fora do grupo, pelo formulário */
+  onSeparate: (purchase: DetectedPurchase) => void;
   /** Resolve de uma vez as que não deixam dúvida */
   onResolveAll: (purchases: DetectedPurchase[]) => void;
-  /** Escolher, na mão, o lançamento que esta loja representa */
+  /** Escolher, na mão, o grupo ou o lançamento desta loja */
   onLink: (purchase: DetectedPurchase) => void;
   /** Apaga o local (ex.: compra online feita de casa) */
   onRemovePlace: (purchase: DetectedPurchase) => void;
@@ -62,8 +71,8 @@ const sum = (list: DetectedPurchase[]) => Math.round(list.reduce((t, p) => t + p
 
 /** Compras avisadas pelo atalho do iPhone, aguardando revisão. Só contam no mês depois de incluídas. */
 export function DetectedPurchasesModal({
-  isOpen, onClose, purchases, monthKey, available, hideValues, cards, tags, cardName, matches, planOf, resolving,
-  onChooseCard, onInclude, onEdit, onConfirmMatch, onUpdateMatch, onResolveAll, onLink, onRemovePlace, onDiscard, onRestore, onOpenSettings,
+  isOpen, onClose, purchases, monthKey, available, sharedPercent, hideValues, cards, tags, cardName, matches, planOf, resolving,
+  onChooseCard, onInclude, onEdit, onConfirmMatch, onUpdateMatch, onAddToGroup, onReviewGroup, onSeparate, onResolveAll, onLink, onRemovePlace, onDiscard, onRestore, onOpenSettings,
 }: DetectedPurchasesModalProps) {
   const dialogRef = useModal<HTMLDivElement>(isOpen, onClose);
   const pending = purchases.filter(p => p.status === 'pending');
@@ -83,11 +92,21 @@ export function DetectedPurchasesModal({
 
   // Ação principal da compra: o que o botão da linha (e o arrastar para a direita) faz
   const primaryLabel = (p: DetectedPurchase) => {
-    const kind = matches[p.id]?.kind;
-    return kind === 'same' ? 'Conferir' : kind === 'different' ? 'Atualizar valor' : 'Incluir';
+    const match = matches[p.id];
+    return match?.kind === 'same' ? 'Conferir' : match?.kind === 'different' ? 'Atualizar valor'
+      : match?.kind === 'group' ? `Somar em ${match.transaction.description}` : 'Incluir';
+  };
+  /** Vai para um grupo e ainda não se sabe o cartão */
+  const groupAsksCard = (p: DetectedPurchase) => {
+    const match = matches[p.id];
+    return match?.kind === 'group' && needsCard(match.transaction.category, cards, cardName(p));
   };
   const runPrimary = (p: DetectedPurchase) => {
     const match = matches[p.id];
+    if (match?.kind === 'group') {
+      const review = match.transaction.recurring || groupAsksCard(p);
+      return review ? onReviewGroup(p, match.transaction) : onAddToGroup(p, match.transaction);
+    }
     if (match?.kind === 'same') return onConfirmMatch(p, match);
     if (match?.kind === 'different') return onUpdateMatch(p, match);
     const plan = planOf(p);
@@ -95,15 +114,17 @@ export function DetectedPurchasesModal({
     else onEdit(p);
   };
 
-  const ready = pending.filter(p => isReady(matches[p.id], planOf(p)));
-  const readyNew = ready.filter(p => matches[p.id]?.kind !== 'same');
-  const readySame = ready.length - readyNew.length;
+  const ready = pending.filter(p => isReady(matches[p.id], planOf(p), groupAsksCard(p)));
+  const readyGroup = ready.filter(p => matches[p.id]?.kind === 'group');
+  const readySame = ready.filter(p => matches[p.id]?.kind === 'same').length;
+  const readyNew = ready.filter(p => !['same', 'group'].includes(matches[p.id]?.kind));
 
-  // Efeito no disponível: compra nova pesa o valor todo; já lançada com o mesmo valor não pesa; com outro valor, só a diferença
+  // Efeito no disponível: compra nova pesa o valor todo; em grupo compartilhado, só a sua parte; já lançada com o mesmo valor não pesa; com outro valor, só a diferença
   const effectOf = (p: DetectedPurchase) => {
     const match = matches[p.id];
     if (match?.kind === 'same') return 0;
     if (match?.kind === 'different') return p.value - match.transaction.value;
+    if (match?.kind === 'group' && match.transaction.category === 'shared') return p.value * sharedPercent / 100;
     return p.value;
   };
   const pendingInMonth = pending.filter(p => p.date.startsWith(monthKey));
@@ -115,19 +136,21 @@ export function DetectedPurchasesModal({
     const plan = planOf(p);
     const isNew = !match || match.kind === 'none';
     const changed = match?.kind === 'different';
-    const similar = match?.kind === 'none' ? match.similar : undefined;
+    const group = match?.kind === 'group' ? match.transaction : undefined;
+    const similar = match?.kind === 'none' || match?.kind === 'group' ? match.similar : undefined;
     const name = cardName(p);
     const store = friendlyStore(p.store);
-    const askCard = isNew && !!plan?.needsCard;
+    const askCard = (isNew && !!plan?.needsCard) || groupAsksCard(p);
     const isOpenRow = openId === p.id;
     const isBusy = resolving === p.id;
     const tagName = tags.find(t => t.id === plan?.draft.tagId)?.name;
-    const PrimaryIcon = isBusy ? Loader2 : changed ? RefreshCw : Check;
-    const tone = changed ? 'text-warn' : isNew ? 'text-ok' : 'text-soft';
+    const PrimaryIcon = isBusy ? Loader2 : changed ? RefreshCw : group ? Layers : Check;
+    const tone = changed ? 'text-warn' : group ? 'text-accent' : isNew ? 'text-ok' : 'text-soft';
 
     const detail = match?.kind === 'same' ? `Já lançada em “${match.linkName}”`
       : match?.kind === 'different' ? `“${match.linkName}” está em ${mask(match.transaction.value)}`
       : similar ? `Pode já estar em “${similar}”`
+      : group ? [`Soma em “${group.description}”`, group.recurring && 'repete todo mês'].filter(Boolean).join(' · ')
       : [
         p.time,
         // O que foge do comum aparece: outro nome (do vínculo) ou outra categoria que não o cartão de crédito
@@ -137,15 +160,15 @@ export function DetectedPurchasesModal({
       ].filter(Boolean).join(' · ');
 
     const actionClass = cn(
-      'min-h-[44px] rounded-xl border border-line bg-surface text-sm font-bold text-soft hover:text-ink hover:border-edge transition-colors disabled:opacity-50',
+      'min-h-[44px] px-1.5 leading-tight rounded-xl border border-line bg-surface text-sm font-bold text-soft hover:text-ink hover:border-edge transition-colors disabled:opacity-50',
       FOCUS,
     );
 
     return (
       <li key={p.id} className="relative overflow-hidden rounded-2xl">
         {/* Fundo revelado ao arrastar: direita = ação principal, esquerda = ignorar */}
-        <div aria-hidden="true" className="absolute inset-0 flex items-center justify-between px-5 text-sm font-bold">
-          <span className={tone}>✓ {primaryLabel(p)}</span>
+        <div aria-hidden="true" className="absolute inset-0 flex items-center justify-between px-5 gap-3 text-sm font-bold">
+          <span className={cn('min-w-0 truncate', tone)}>✓ {primaryLabel(p)}</span>
           <span className="text-soft">Ignorar ✕</span>
         </div>
         <motion.div
@@ -179,7 +202,7 @@ export function DetectedPurchasesModal({
                 : <span aria-hidden="true" className="shrink-0 w-11 h-7 rounded-md border border-dashed border-edge text-muted grid place-items-center text-xs font-bold">?</span>}
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-bold leading-snug break-words">{store}</span>
-                <span className={cn('block text-xs', changed || similar ? 'text-warn' : 'text-muted')}>
+                <span className={cn('block text-xs', changed || similar ? 'text-warn' : group ? 'font-semibold text-accent' : 'text-muted')}>
                   {detail}
                   {p.place && (
                     <>
@@ -204,7 +227,7 @@ export function DetectedPurchasesModal({
                 className={cn(
                   'shrink-0 w-11 h-11 grid place-items-center rounded-xl transition-colors',
                   tone,
-                  changed ? 'bg-warn/15 hover:bg-warn/25' : isNew ? 'bg-ok/15 hover:bg-ok/25' : 'bg-ink/10 hover:bg-ink/15',
+                  changed ? 'bg-warn/15 hover:bg-warn/25' : group ? 'bg-accent/15 hover:bg-accent/25' : isNew ? 'bg-ok/15 hover:bg-ok/25' : 'bg-ink/10 hover:bg-ink/15',
                   resolving && !isBusy && 'opacity-50',
                   FOCUS,
                 )}
@@ -216,7 +239,7 @@ export function DetectedPurchasesModal({
 
           {askCard && (
             <div role="group" aria-label={`Cartão da compra em ${store}`} className="px-3 pb-3">
-              <p className="text-xs text-soft">{p.cardLast4 ? `Final ${p.cardLast4}: qual é o cartão?` : 'Em qual cartão?'}</p>
+              <p className="text-xs text-soft">{askCardLabel(p)}</p>
               <div className="mt-1.5 flex flex-wrap gap-2">
                 {cards.map(card => (
                   <button
@@ -241,8 +264,8 @@ export function DetectedPurchasesModal({
           {isOpenRow && (
             <div className="grid grid-cols-3 gap-1.5 px-2.5 pb-2.5">
               {/* Já existe um lançamento: o formulário cria outro, e o nome do botão diz isso */}
-              <button type="button" disabled={resolving !== null} onClick={() => onEdit(p)} className={actionClass}>{isNew ? 'Editar' : 'Incluir nova'}</button>
-              <button type="button" disabled={resolving !== null} onClick={() => onLink(p)} className={actionClass}>Vincular</button>
+              <button type="button" disabled={resolving !== null} onClick={() => (group ? onSeparate(p) : onEdit(p))} className={actionClass}>{isNew ? 'Editar' : group ? 'Incluir separada' : 'Incluir nova'}</button>
+              <button type="button" disabled={resolving !== null} onClick={() => onLink(p)} className={actionClass}>{group ? 'Trocar vínculo' : 'Vincular'}</button>
               <button type="button" disabled={resolving !== null} onClick={() => onDiscard(p)} className={actionClass}>Ignorar</button>
             </div>
           )}
@@ -352,7 +375,8 @@ export function DetectedPurchasesModal({
             <span className="block font-bold">{resolving === 'all' ? 'Resolvendo…' : `Resolver ${ready.length} prontas`}</span>
             <span className="block text-xs">
               {[
-                readyNew.length > 0 && `${readyNew.length} ${readyNew.length === 1 ? 'entra' : 'entram'} no mês (${mask(sum(readyNew))})`,
+                readyNew.length > 0 && `${readyNew.length} ${readyNew.length === 1 ? 'nova' : 'novas'} (${mask(sum(readyNew))})`,
+                readyGroup.length > 0 && `${readyGroup.length} em ${readyGroup.length === 1 ? 'grupo' : 'grupos'} (${mask(sum(readyGroup))})`,
                 readySame > 0 && `${readySame} já ${readySame === 1 ? 'lançada' : 'lançadas'}`,
               ].filter(Boolean).join(' · ')}
             </span>

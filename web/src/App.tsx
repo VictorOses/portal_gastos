@@ -68,11 +68,13 @@ import { changeEvent, earnEvent, moodOf, PigEvent, reliefEvent, spendEvent } fro
 import { AVAILABLE_HIGH, AVAILABLE_MEDIUM } from './lib/affordability';
 import { SharedSummary } from './components/SharedSummary';
 import { NewTransactionModal } from './components/NewTransactionModal';
+import { AddToGroupModal } from './components/AddToGroupModal';
 import { DetectedPurchasesModal } from './components/DetectedPurchasesModal';
 import { SettingsModal } from './components/SettingsModal';
 import { LinkTransactionModal } from './components/LinkTransactionModal';
 import { useDetectedMatches } from './hooks/useDetectedMatches';
-import { DetectedMatch, draftWithValue, IncludePlan, planInclude } from './lib/detectedMatch';
+import { DetectedMatch, draftWithItem, draftWithoutItem, draftWithValue, GroupItem, IncludePlan, isGroup, itemFor, linkOf, needsCard, planInclude } from './lib/detectedMatch';
+import { cardOfIdentifier, identifierOf } from './lib/cardIdentity';
 import { MoreModal } from './components/MoreModal';
 import { AccessKeyInvite } from './components/AccessKeyInvite';
 import { AccessKeysModal } from './components/AccessKeysModal';
@@ -95,6 +97,7 @@ const LAST_BACKUP_KEY = 'portal_gastos_last_backup';
 const MIGRATED_KEY = 'portal_gastos_migrado_em';
 const HIDE_VALUES_KEY = 'portal_gastos_ocultar_valores';
 const SECTION_ORDER_KEY = 'portal_gastos_ordem_secoes';
+/** Memória antiga, só deste aparelho: hoje a identificação fica na conta, dentro do cartão */
 const CARD_BY_LAST4_KEY = 'portal_gastos_cartao_por_final';
 const SWIPE_HINT_KEY = 'portal_gastos_dica_swipe_vista';
 const PIG_KEY = 'portal_gastos_porquinho';
@@ -117,6 +120,10 @@ interface ResolvedPurchase {
   transactionId?: string;
   /** Lançamento que já existia e ganhou o local dela */
   placedOn?: Transaction;
+  /** Grupo em que entrou, e o item que ela virou */
+  grouped?: { id: string; item: GroupItem };
+  /** Vínculo da loja criado agora, e o que valia antes dele */
+  linked?: { saved: InvoiceLink; before?: InvoiceLink };
 }
 
 const removedToast = (title: string, options: Parameters<typeof toast>[1]) =>
@@ -287,6 +294,11 @@ function Portal({ passkey, invitePasskey, onInviteClosed, session, onLogout, the
     setOpenCardId(cardId);
     goTo('cards');
   };
+  /** Com o cartão, ele é sugerido para o arquivo; '' = faturas de todos */
+  const openReconcile = (cardId: string) => {
+    setOpenCardId(cardId);
+    goTo('reconcile');
+  };
   const reconciliation = useReconciliation(currentView === 'reconcile', monthKey, month);
 
   // Compras avisadas pelo atalho do iPhone (sem API não há aviso: no modo offline o sino nem aparece)
@@ -324,13 +336,14 @@ function Portal({ passkey, invitePasskey, onInviteClosed, session, onLogout, the
   };
   const [including, setIncluding] = useState<{ purchase: DetectedPurchase; link?: InvoiceLink } | null>(null);
   const [linking, setLinking] = useState<DetectedPurchase | null>(null);
+  /** Compra e grupo na tela que confirma a soma */
+  const [grouping, setGrouping] = useState<{ purchase: DetectedPurchase; group: Transaction } | null>(null);
   // Aviso sendo resolvido ('all' = vários de uma vez). Um por vez: dois lançamentos juntos disputariam o mesmo mês
   const [resolving, setResolving] = useState<string | null>(null);
   const isResolving = useRef(false);
-  // Cartão escolhido no aviso que veio sem final (com final, a escolha fica lembrada em cardByLast4)
+  // Escolha que vale só para o aviso: o banco não identificou o cartão, ou não deu para guardar na conta
   const [chosenCards, setChosenCards] = useState<Record<string, string>>({});
   const detectedMatches = useDetectedMatches(detected.items, isDetectedOpen && !including);
-  // O aviso traz só o final do cartão: a primeira vez o usuário escolhe o cartão, e o app lembra
   const [cardByLast4, setCardByLast4] = useLocalStorageState<Record<string, string>>(CARD_BY_LAST4_KEY, {});
 
   // Dados da versão antiga, salvos só neste navegador (lidos, nunca apagados)
@@ -507,17 +520,33 @@ function Portal({ passkey, invitePasskey, onInviteClosed, session, onLogout, the
   // Seção escondida some da tela e para de contar no saldo a partir do mês exibido
   const visibleCategories = sectionOrder.filter(c => !month?.hiddenCategories.includes(c));
 
-  // Sem final (ex.: Itaú) não há como reconhecer o cartão: o usuário escolhe a cada compra
-  const cardOfDetected = (purchase: DetectedPurchase) => {
-    const id = purchase.cardLast4 ? cardByLast4[purchase.cardLast4] : chosenCards[purchase.id];
-    return cards.find(c => c.id === id);
-  };
+  // Leva para a conta o que este aparelho já tinha aprendido. O que a conta já sabe vale mais; o que falhar fica para a próxima
+  const isMovingCards = useRef(false);
+  useEffect(() => {
+    const pending = Object.entries<string>(cardByLast4).filter(([, id]) => cards.some(c => c.id === id));
+    if (pending.length === 0 || isMovingCards.current) return;
+    isMovingCards.current = true;
+    void (async () => {
+      const moved: string[] = [];
+      for (const [last4, id] of pending) {
+        if (cardOfIdentifier(cards, last4) || await data.identifyCard(id, last4, true)) moved.push(last4);
+      }
+      setCardByLast4(prev => Object.fromEntries(Object.entries<string>(prev).filter(([last4]) => !moved.includes(last4))));
+    })();
+  }, [cards, cardByLast4]);
 
-  const chooseDetectedCard = (purchase: DetectedPurchase, card: CreditCard) => {
-    if (purchase.cardLast4) setCardByLast4(prev => ({ ...prev, [purchase.cardLast4]: card.id }));
-    else setChosenCards(prev => ({ ...prev, [purchase.id]: card.id }));
+  // O banco identifica o cartão pelo final ou pelo nome; sem nenhum dos dois, o usuário escolhe a cada compra
+  const cardOfDetected = (purchase: DetectedPurchase) =>
+    cardOfIdentifier(cards, identifierOf(purchase))
+      ?? cards.find(c => c.id === (chosenCards[purchase.id] ?? cardByLast4[purchase.cardLast4]));
+
+  const chooseDetectedCard = async (purchase: DetectedPurchase, card: CreditCard) => {
+    setChosenCards(prev => ({ ...prev, [purchase.id]: card.id }));
+    const identifier = identifierOf(purchase);
+    // Se não der para guardar, o erro aparece e a escolha ainda vale para esta compra
+    if (identifier && !await data.identifyCard(card.id, identifier)) return;
     toast.success(`Cartão escolhido: ${card.name}`, {
-      description: purchase.cardLast4 ? `O app vai lembrar do final ${purchase.cardLast4}.` : 'Agora é só incluir.',
+      description: !identifier ? 'Agora é só incluir.' : purchase.cardLast4 ? `O app vai lembrar do final ${identifier}.` : `O app vai lembrar de “${identifier}”.`,
     });
   };
 
@@ -526,7 +555,8 @@ function Portal({ passkey, invitePasskey, onInviteClosed, session, onLogout, the
     void detected.refresh();
   };
 
-  const startInclude = async (purchase: DetectedPurchase) => {
+  /** `separate` = fora do grupo que o vínculo aponta: não repete o nome dele */
+  const startInclude = async (purchase: DetectedPurchase, separate = false) => {
     // Vínculos salvos na conciliação sugerem nome, categoria e tag para a mesma loja
     let link: InvoiceLink | undefined;
     try {
@@ -535,7 +565,7 @@ function Portal({ passkey, invitePasskey, onInviteClosed, session, onLogout, the
     } catch {
       // Sem vínculo: segue com o nome da loja
     }
-    setIncluding({ purchase, link });
+    setIncluding({ purchase, link: separate && link ? { ...link, appName: undefined } : link });
   };
 
   /** Ignora novos toques até terminar e, no fim, compara de novo os avisos com os lançamentos */
@@ -571,16 +601,65 @@ function Portal({ passkey, invitePasskey, onInviteClosed, session, onLogout, the
     return null;
   };
 
+  /** Lê o grupo como está agora: numa fila, a compra anterior pode ter acabado de entrar nele */
+  const readGroup = async (key: string, id: string) => {
+    try {
+      const group = (await api.getMonth(key)).transactions.find(t => t.id === id);
+      if (group && isGroup(group)) return group;
+      toast.error('Esse grupo não existe mais neste mês.');
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Não foi possível abrir o grupo.');
+    }
+    return null;
+  };
+
+  /** Tira do grupo o item que a compra virou. false = não deu (já avisado) */
+  const removeFromGroup = async (key: string, { id, item }: NonNullable<ResolvedPurchase['grouped']>) => {
+    const group = await readGroup(key, id);
+    if (!group) return false;
+    const draft = draftWithoutItem(group, item);
+    if (draft) return !!await data.updateTransaction(key, id, draft);
+    toast.error(`Não foi possível desfazer: “${group.description}” mudou depois.`, { description: 'Ajuste os itens direto no grupo.' });
+    return false;
+  };
+
+  /** Soma a compra no grupo e encerra o aviso. Devolve o que o Desfazer precisa e como o grupo ficou, ou null se falhou (já avisado) */
+  const sumInGroup = async (purchase: DetectedPurchase, groupId: string) => {
+    const key = purchase.date.slice(0, 7);
+    const group = await readGroup(key, groupId);
+    if (!group) return null;
+    const grouped = { id: groupId, item: itemFor(purchase, group, cardOfDetected(purchase)?.id) };
+    const updated = await data.updateTransaction(key, groupId, draftWithItem(group, grouped.item));
+    if (!updated) return null;
+    const done: ResolvedPurchase = { purchase, grouped };
+    if (await detected.setStatus(purchase.id, 'included')) return { done, group: updated.transactions.find(t => t.id === groupId) ?? group };
+    // O aviso continuou pendente: sem tirar o item, a próxima tentativa o duplicaria
+    await removeFromGroup(key, grouped);
+    return null;
+  };
+
   /** Volta o aviso para pendente com o local que ele tinha (a API o apaga quando o aviso é tratado) */
   const reopenDetected = async ({ id, place }: DetectedPurchase) => {
     if (await detected.setStatus(id, 'pending') && place) await detected.setPlace(id, place);
   };
 
+  /** Desfaz o "Lembrar esta loja": volta o vínculo de antes ou apaga o que foi criado */
+  const restoreLink = async ({ saved, before }: NonNullable<ResolvedPurchase['linked']>) => {
+    try {
+      if (before) await api.saveInvoiceLink(before);
+      else if (saved.id) await api.deleteInvoiceLink(saved.id);
+    } catch {
+      toast.warning('A compra voltou, mas a loja continua vinculada ao grupo.');
+    }
+  };
+
   const undoDetected = (done: ResolvedPurchase[]) => resolve('all', async () => {
-    for (const { purchase, transactionId, placedOn } of done) {
+    for (const { purchase, transactionId, placedOn, grouped, linked } of done) {
       const key = purchase.date.slice(0, 7);
       if (transactionId && !await data.removeTransaction(key, transactionId)) continue;
       if (placedOn && !await data.updateTransaction(key, placedOn.id, { ...draftWithValue(placedOn, placedOn.value), place: null })) continue;
+      if (grouped && !await removeFromGroup(key, grouped)) continue;
+      if (linked) await restoreLink(linked);
       await reopenDetected(purchase);
     }
   });
@@ -621,6 +700,29 @@ function Portal({ passkey, invitePasskey, onInviteClosed, session, onLogout, the
     });
   });
 
+  /** Soma a compra no grupo; `remember` guarda a loja para as próximas já sugerirem o mesmo */
+  const addToGroup = (purchase: DetectedPurchase, group: Transaction, remember = false) => resolve(purchase.id, async () => {
+    const result = await sumInGroup(purchase, group.id);
+    if (!result) return;
+    const { done, group: updated } = result;
+    setGrouping(null);
+    setLinking(null);
+    if (remember) {
+      try {
+        const before = detectedMatches.links.find(l => merchantKey(l.description) === merchantKey(purchase.store));
+        const saved = await api.saveInvoiceLink({ description: purchase.store, appName: group.description, category: group.category, tagId: group.tagId });
+        done.linked = { saved, before };
+      } catch {
+        toast.warning('A compra foi somada, mas não deu para lembrar a loja.');
+      }
+    }
+    const count = updated.items?.length ?? 0;
+    toast.success(`Somada em ${updated.description}!`, {
+      description: details(`${count} ${count === 1 ? 'item' : 'itens'}`, money(updated.value)),
+      action: { label: 'Desfazer', onClick: () => void undoDetected([done]) },
+    });
+  });
+
   /** Lançamento já existe com o mesmo valor: só marca o aviso como conferido */
   const confirmMatch = (purchase: DetectedPurchase, match: DetectedMatch) => resolve(purchase.id, async () => {
     const done = await confirmPurchase(purchase, match);
@@ -633,7 +735,7 @@ function Portal({ passkey, invitePasskey, onInviteClosed, session, onLogout, the
 
   /** Troca o valor do lançamento pelo cobrado pelo banco e encerra o aviso */
   const updateMatch = (purchase: DetectedPurchase, match: DetectedMatch) => resolve(purchase.id, async () => {
-    if (match.kind === 'none') return;
+    if (match.kind !== 'different') return;
     const { transaction } = match;
     const setValue = (value: number, place?: string | null) =>
       data.updateTransaction(purchase.date.slice(0, 7), transaction.id, { ...draftWithValue(transaction, value), place });
@@ -650,30 +752,37 @@ function Portal({ passkey, invitePasskey, onInviteClosed, session, onLogout, the
     });
   });
 
-  /** Inclui as novas e confere as já lançadas, uma a uma; para no primeiro erro, e o que já foi feito fica */
+  /** Inclui as novas, soma as de grupo e confere as já lançadas, uma a uma; para no primeiro erro, e o que já foi feito fica */
   const resolveAll = (ready: DetectedPurchase[]) => resolve('all', async () => {
     const steps = ready
-      .map(purchase => ({ purchase, plan: planOf(purchase), same: detectedMatches.matches[purchase.id]?.kind === 'same' }))
-      .filter(step => step.same || step.plan);
+      .map(purchase => ({ purchase, plan: planOf(purchase), match: detectedMatches.matches[purchase.id] }))
+      .filter(step => step.match?.kind === 'same' || step.match?.kind === 'group' || step.plan);
     const done: ResolvedPurchase[] = [];
     let included = 0;
-    for (const { purchase, plan, same } of steps) {
-      if (!same && plan) {
+    let summed = 0;
+    for (const { purchase, plan, match } of steps) {
+      if (match?.kind === 'group') {
+        const result = await sumInGroup(purchase, match.transaction.id);
+        if (!result) break;
+        done.push(result.done);
+        summed++;
+      } else if (match?.kind !== 'same' && plan) {
         const result = await includePlanned(purchase, plan);
         if (!result) break;
         done.push(result);
         included++;
       } else {
-        const result = await confirmPurchase(purchase, detectedMatches.matches[purchase.id]);
+        const result = await confirmPurchase(purchase, match);
         if (!result) break;
         done.push(result);
       }
     }
     if (done.length === 0) return;
-    const checked = done.length - included;
+    const checked = done.length - included - summed;
     toast.success(done.length === 1 ? '1 compra resolvida!' : `${done.length} compras resolvidas!`, {
       description: details(
         included > 0 && `${included} ${included === 1 ? 'incluída' : 'incluídas'}`,
+        summed > 0 && `${summed} em ${summed === 1 ? 'grupo' : 'grupos'}`,
         checked > 0 && `${checked} ${checked === 1 ? 'conferida' : 'conferidas'}`,
       ),
       action: { label: 'Desfazer', onClick: () => void undoDetected(done) },
@@ -738,7 +847,8 @@ function Portal({ passkey, invitePasskey, onInviteClosed, session, onLogout, the
     const updated = await data.addTransaction(purchaseMonth, category, { ...draft, place: purchase.place });
     if (!updated) return false;
     toast.success('Compra incluída!', { description: includedDetails(purchase, draft) });
-    if (draft.cardId && purchase.cardLast4) setCardByLast4(prev => ({ ...prev, [purchase.cardLast4]: draft.cardId as string }));
+    const identifier = identifierOf(purchase);
+    if (draft.cardId && identifier && cardOfIdentifier(cards, identifier)?.id !== draft.cardId) await data.identifyCard(draft.cardId, identifier, true);
     await detected.setStatus(purchase.id, 'included');
     return true;
   };
@@ -917,17 +1027,18 @@ function Portal({ passkey, invitePasskey, onInviteClosed, session, onLogout, the
       <ReconcileView
         state={reconciliation}
         cards={cards}
-        startCardId={openCard?.id}
+        startCardId={openCardId || undefined}
         monthKey={monthKey}
         monthLabel={format(currentMonth, 'MMMM yyyy', { locale: ptBR })}
         month={month}
         tags={tags}
         onCreateTag={addTag}
-        onAdd={async (category, draft) => !!await data.addTransaction(monthKey, category, draft)}
+        onAdd={(category, draft) => data.addTransaction(monthKey, category, draft)}
         onUpdate={async (id, draft) => !!await data.updateTransaction(monthKey, id, draft)}
+        onRemove={async id => !!await data.removeTransaction(monthKey, id)}
       />
     );
-    const reconcileBack = <BackButton label={openCard?.name ?? 'Cartões'} onClick={() => goTo('cards')} />;
+    const reconcileBack = <BackButton label={(openCardId && openCard?.name) || 'Cartões'} onClick={() => goTo('cards')} />;
     // No computador, o envio da fatura fica ao lado da lista; o resultado usa a tela toda
     const isReconcileBeside = isWide && currentView === 'reconcile' && !reconciliation.invoices && cards.length > 0;
 
@@ -939,10 +1050,12 @@ function Portal({ passkey, invitePasskey, onInviteClosed, session, onLogout, the
           cards={cards}
           usage={month.cardUsage}
           monthName={format(shownMonth, 'MMMM', { locale: ptBR })}
-          open={openCard}
+          // Conferência aberta pela lista: nenhum cartão em destaque, porque vale para todos
+          open={isReconcileBeside && !openCardId ? undefined : openCard}
           onOpen={showCard}
           onBack={() => showCard('')}
-          onReconcile={() => goTo('reconcile')}
+          onReconcile={cardId => openReconcile(cardId)}
+          onReconcileAll={isReconcileBeside ? undefined : () => openReconcile('')}
           onResumeReconcile={reconciliation.drafts.length > 0 && !isReconcileBeside ? () => goTo('reconcile') : undefined}
           onNew={canManage ? () => setCardForm({}) : undefined}
           onEdit={canManage ? card => setCardForm({ card }) : undefined}
@@ -975,7 +1088,7 @@ function Portal({ passkey, invitePasskey, onInviteClosed, session, onLogout, the
     if (currentView === 'reconcile') {
       return (
         <>
-          <div className="max-w-4xl mx-auto -mb-4">{reconcileBack}</div>
+          <div className="max-w-5xl mx-auto -mb-4">{reconcileBack}</div>
           {reconcileView}
         </>
       );
@@ -1600,7 +1713,7 @@ function Portal({ passkey, invitePasskey, onInviteClosed, session, onLogout, the
 
       {/* O painel fica escondido enquanto a janela de inclusão está aberta e volta quando ela fecha */}
       <DetectedPurchasesModal
-        isOpen={isDetectedOpen && !including && !linking}
+        isOpen={isDetectedOpen && !including && !linking && !grouping}
         onClose={() => setIsDetectedOpen(false)}
         purchases={detected.items}
         matches={detectedMatches.matches}
@@ -1608,10 +1721,14 @@ function Portal({ passkey, invitePasskey, onInviteClosed, session, onLogout, the
         resolving={resolving}
         cards={cards}
         tags={tags}
-        onChooseCard={chooseDetectedCard}
+        onChooseCard={(p, card) => void chooseDetectedCard(p, card)}
         onResolveAll={list => void resolveAll(list)}
         onConfirmMatch={(p, m) => void confirmMatch(p, m)}
         onUpdateMatch={(p, m) => void updateMatch(p, m)}
+        onAddToGroup={(p, group) => void addToGroup(p, group)}
+        onReviewGroup={(purchase, group) => setGrouping({ purchase, group })}
+        onSeparate={p => void startInclude(p, true)}
+        sharedPercent={month?.sharedPercent ?? 100}
         onLink={p => setLinking(p)}
         monthKey={monthKey}
         available={month ? Math.max(0, month.totals.balance - month.targetReserve) : 0}
@@ -1668,11 +1785,38 @@ function Portal({ passkey, invitePasskey, onInviteClosed, session, onLogout, the
       />
 
       <LinkTransactionModal
-        isOpen={linking !== null}
+        isOpen={linking !== null && !grouping}
         onClose={() => setLinking(null)}
         purchase={linking}
         transactions={linking ? detectedMatches.transactionsOf(linking) : []}
+        hidden={linking ? detectedMatches.hiddenOf(linking) : []}
         onChoose={t => void linkTransaction(t)}
+        onChooseGroup={group => linking && setGrouping({ purchase: linking, group })}
+      />
+
+      {/* "Voltar" retorna à escolha do lançamento, se veio de lá; fechar volta para a lista de compras */}
+      <AddToGroupModal
+        purchase={grouping?.purchase ?? null}
+        group={grouping?.group ?? null}
+        cards={cards}
+        card={grouping ? cardOfDetected(grouping.purchase) : undefined}
+        asksCard={!!grouping && needsCard(grouping.group.category, cards, cardOfDetected(grouping.purchase)?.id)}
+        isLinked={!!grouping && linkOf(grouping.purchase, detectedMatches.links)?.appName === grouping.group.description}
+        hideValues={hideValues}
+        busy={resolving !== null}
+        onChooseCard={card => grouping && void chooseDetectedCard(grouping.purchase, card)}
+        onConfirm={remember => grouping && void addToGroup(grouping.purchase, grouping.group, remember)}
+        onSeparate={() => {
+          if (!grouping) return;
+          void startInclude(grouping.purchase, true);
+          setGrouping(null);
+          setLinking(null);
+        }}
+        onBack={() => setGrouping(null)}
+        onClose={() => {
+          setGrouping(null);
+          setLinking(null);
+        }}
       />
 
       <NewTransactionModal

@@ -35,7 +35,7 @@ public class CapturaService(IAppDbContext db, PushService pushService)
             return new CapturaResultadoDto(EstadoDaCaptura.Ignorada);
         }
 
-        var compra = new CompraDetectada(chaveSalva.UsuarioId, lida.Loja, lida.Valor, lida.Data, lida.Hora, lida.FinalDoCartao, local);
+        var compra = new CompraDetectada(chaveSalva.UsuarioId, lida.Loja, lida.Valor, lida.Data, lida.Hora, lida.FinalDoCartao, local, lida.NomeDoCartao);
         var usuarioId = chaveSalva.UsuarioId;
         if (await ExistenteAsync(compra, ct) is { } existente)
         {

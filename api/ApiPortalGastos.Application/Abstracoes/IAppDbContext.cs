@@ -7,6 +7,7 @@ public interface IAppDbContext
 {
     DbSet<Usuario> Usuarios { get; }
     DbSet<Cartao> Cartoes { get; }
+    DbSet<IdentificacaoDeCartao> IdentificacoesDeCartao { get; }
     DbSet<MesFinanceiro> Meses { get; }
     DbSet<Lancamento> Lancamentos { get; }
     DbSet<CategoriaOculta> CategoriasOcultas { get; }

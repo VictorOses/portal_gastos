@@ -1,10 +1,7 @@
 import React from 'react';
 import { FileSearch } from 'lucide-react';
 import type { useReconciliation } from '../hooks/useReconciliation';
-import type { InvoiceCategory } from '../lib/reconcile';
-import type { ReadInvoice } from '../lib/reconcileOverview';
-import { CreditCard, MonthView, Tag, TransactionDraft } from '../types';
-import { ReconcileDetail } from './ReconcileDetail';
+import { Category, CreditCard, MonthView, Tag, TransactionDraft } from '../types';
 import { ReconcileLinks } from './ReconcileLinks';
 import { ReconcileOverview } from './ReconcileOverview';
 import { ReconcileUpload } from './ReconcileUpload';
@@ -20,12 +17,13 @@ export interface ReconcileViewProps {
   month: MonthView;
   tags: Tag[];
   onCreateTag: (name: string) => Promise<Tag | null>;
-  /** Gravações: devolvem false se falhar (o erro já foi avisado) */
-  onAdd: (category: InvoiceCategory, draft: TransactionDraft) => Promise<boolean>;
+  /** Gravações: devolvem o mês atualizado (ou true); null ou false se falhar (o erro já foi avisado) */
+  onAdd: (category: Category, draft: TransactionDraft) => Promise<MonthView | null>;
   onUpdate: (id: string, draft: TransactionDraft) => Promise<boolean>;
+  onRemove: (id: string) => Promise<boolean>;
 }
 
-/** Escolhe a tela: envio dos arquivos, painel com todas as faturas ou uma fatura aberta */
+/** Escolhe a tela: envio dos arquivos, resultado da conferência ou vínculos salvos */
 export function ReconcileView(props: ReconcileViewProps) {
   const { state, cards, monthLabel } = props;
   if (cards.length === 0) {
@@ -37,17 +35,7 @@ export function ReconcileView(props: ReconcileViewProps) {
   }
   if (state.showLinks) return <ReconcileLinks state={state} />;
   if (!state.invoices) return <ReconcileUpload {...props} />;
-
-  const show = (key: string) => {
-    state.setOpenKey(key);
-    window.scrollTo(0, 0);
-  };
-  const single = state.invoices.length === 1;
-  const open = state.invoices.find((i): i is ReadInvoice => !!i.analysis && (single || i.key === state.openKey));
-  if (open) {
-    return <ReconcileDetail key={open.key} {...props} invoice={open} onBack={single ? undefined : () => show('')} />;
-  }
-  return <ReconcileOverview {...props} invoices={state.invoices} onOpen={show} />;
+  return <ReconcileOverview {...props} invoices={state.invoices} />;
 }
 
 export const Panel: React.FC<{ monthLabel: string; children: React.ReactNode }> = ({ monthLabel, children }) => (

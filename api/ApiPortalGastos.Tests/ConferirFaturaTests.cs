@@ -177,10 +177,63 @@ public class ConciliadorDeFaturaTests
     [Fact]
     public void Sem_valor_igual_fica_pendente_e_o_lancamento_aparece_so_no_app()
     {
-        var r = Conciliar([Linha("Mercado", 80m)], [App("Mercado", 79m)]);
+        var r = Conciliar([Linha("Mercado", 80m)], [App("Mercado", 40m)]);
 
         Assert.Equal(SituacaoConciliacao.Pendente, r.Linhas[0].Situacao);
         Assert.False(Assert.Single(r.SoNoApp).PossivelDuplicidade);
+    }
+
+    [Fact]
+    public void Mesma_loja_perto_da_data_com_valor_proximo_e_valor_diferente()
+    {
+        var app = App("Leroy Merlin", 142m, new DateOnly(2026, 11, 12));
+
+        var r = Conciliar([Linha("LEROY MERLIN SP", 152m)], [app]);
+
+        var linha = Assert.Single(r.Linhas);
+        Assert.Equal((SituacaoConciliacao.Possivel, "Valor diferente."), (linha.Situacao, linha.Motivo));
+        Assert.Equal((app.Id, 142m), (linha.Correspondente!.LancamentoId, linha.Correspondente.Valor));
+        Assert.Empty(r.SoNoApp);
+    }
+
+    [Theory]
+    [InlineData("Leroy Merlin", 100, 10)] // valor longe demais
+    [InlineData("Leroy Merlin", 142, 20)] // data longe demais
+    [InlineData("Posto Merlin", 142, 10)] // só metade do nome
+    public void Compra_distante_em_valor_data_ou_nome_continua_pendente(string descricao, int valor, int dia)
+    {
+        var r = Conciliar([Linha("Leroy Merlin", 152m)], [App(descricao, valor, new DateOnly(2026, 11, dia))]);
+
+        Assert.Equal(SituacaoConciliacao.Pendente, r.Linhas[0].Situacao);
+        Assert.Single(r.SoNoApp);
+    }
+
+    [Fact]
+    public void Valor_igual_tem_preferencia_sobre_valor_diferente()
+    {
+        var certo = App("iFood", 50m, new DateOnly(2026, 11, 16));
+
+        var r = Conciliar([Linha("iFood", 50m)], [App("iFood", 48m), certo]);
+
+        Assert.Equal((SituacaoConciliacao.Encontrada, certo.Id), (r.Linhas[0].Situacao, r.Linhas[0].Correspondente!.LancamentoId));
+    }
+
+    [Fact]
+    public void Valor_diferente_aponta_o_item_do_grupo()
+    {
+        var item = new ItemResolvido(Guid.NewGuid(), "Leroy Merlin", 142m, new DateOnly(2026, 11, 10));
+        var r = Conciliar([Linha("Leroy Merlin", 152m)], [App("Reforma", 142m) with { Itens = [item] }]);
+
+        Assert.Equal(("Valor diferente.", item.Id), (r.Linhas[0].Motivo, r.Linhas[0].Correspondente!.ItemId));
+    }
+
+    [Fact]
+    public void Vinculada_com_valor_proximo_e_valor_diferente_e_nao_grupo_incompleto()
+    {
+        var r = ConciliadorDeFatura.Conciliar([Linha("Reforma", 152m)], Cartao, [App("Reforma", 142m)], [], new HashSet<int> { 1 });
+
+        Assert.Empty(r.Grupos);
+        Assert.Equal("Valor diferente.", r.Linhas[0].Motivo);
     }
 
     [Fact]

@@ -131,6 +131,13 @@ export function usePortalData(userId: string | null, monthKey: string) {
       if (updated) setCards(prev => prev.map(c => (c.id === id ? updated : c)));
       return updated;
     },
+    /** Guarda na conta como o banco chama o cartão. `quiet` = sem aviso de erro */
+    identifyCard: async (id: string, identifier: string, quiet = false) => {
+      const save = () => api.identifyCard(id, identifier);
+      const updated = quiet ? await save().catch(() => null) : await run(save);
+      if (updated) setCards(updated);
+      return !!updated;
+    },
     removeCard: async (id: string) => {
       const ok = await run(async () => {
         await api.deleteCard(id);

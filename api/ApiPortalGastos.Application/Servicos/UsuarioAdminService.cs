@@ -77,6 +77,7 @@ public class UsuarioAdminService(IAppDbContext db, IHasherDeSenha hasher, Admini
             .Include(m => m.Lancamentos).ThenInclude(l => l.Itens)
             .ToListAsync(ct);
         db.Meses.RemoveRange(meses);
+        db.IdentificacoesDeCartao.RemoveRange(await db.IdentificacoesDeCartao.Where(i => i.UsuarioId == usuarioId).ToListAsync(ct));
         db.Cartoes.RemoveRange(await db.Cartoes.Where(c => c.UsuarioId == usuarioId).ToListAsync(ct));
         db.ApelidosDeLoja.RemoveRange(await db.ApelidosDeLoja.Where(a => a.UsuarioId == usuarioId).ToListAsync(ct));
         db.Tags.RemoveRange(await db.Tags.Where(t => t.UsuarioId == usuarioId).ToListAsync(ct));

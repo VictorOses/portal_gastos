@@ -15,6 +15,8 @@ interface CardsViewProps {
   onOpen: (cardId: string) => void;
   onBack: () => void;
   onReconcile: (cardId: string) => void;
+  /** Conferir várias faturas de uma vez, sem escolher um cartão; ausente = já está aberta */
+  onReconcileAll?: () => void;
   /** Conferência já começada: atalho para voltar a ela */
   onResumeReconcile?: () => void;
   /** Ausentes para quem não gerencia cartões */
@@ -40,7 +42,7 @@ export function BackButton({ label, onClick }: { label: string; onClick: () => v
 }
 
 /** Tela de cartões: a fatura do mês de cada um e, ao tocar, as compras dele e a conferência com o banco */
-export function CardsView({ cards, usage, monthName, open, onOpen, onBack, onReconcile, onResumeReconcile, onNew, onEdit, isWide, panel, children }: CardsViewProps) {
+export function CardsView({ cards, usage, monthName, open, onOpen, onBack, onReconcile, onReconcileAll, onResumeReconcile, onNew, onEdit, isWide, panel, children }: CardsViewProps) {
   const detail = open && (
       <div className="max-w-3xl lg:max-w-none mx-auto lg:mx-0 space-y-3">
         {!isWide && <BackButton label="Cartões" onClick={onBack} />}
@@ -50,6 +52,7 @@ export function CardsView({ cards, usage, monthName, open, onOpen, onBack, onRec
             <div className="min-w-0">
               <h2 id="card-title" className="font-bold font-display text-lg truncate">{open.name}</h2>
               <p className="text-xs text-muted">Fecha dia {open.closingDay}</p>
+              {!!open.identifiers?.length && <p className="text-xs text-muted break-words">Nos avisos: {open.identifiers.join(', ')}</p>}
             </div>
           </div>
           <CardUsage card={open} used={usage[open.id] ?? 0} />
@@ -120,6 +123,17 @@ export function CardsView({ cards, usage, monthName, open, onOpen, onBack, onRec
             </li>
           ))}
         </ul>
+      )}
+
+      {onReconcileAll && !onResumeReconcile && cards.length > 0 && (
+        <button type="button" onClick={onReconcileAll} className={`w-full min-h-[60px] px-4 py-2.5 flex items-center gap-3 rounded-2xl bg-raised border border-line hover:border-edge text-left transition-colors ${focusClass}`}>
+          <FileSearch className="w-5 h-5 text-accent shrink-0" aria-hidden="true" />
+          <span className="flex-1">
+            <span className="block text-sm font-bold">{cards.length > 1 ? 'Conferir faturas' : 'Conferir fatura'}</span>
+            <span className="block text-xs text-muted">{cards.length > 1 ? 'Envie as de todos os cartões de uma vez' : 'Compare com o arquivo do banco'}</span>
+          </span>
+          <ChevronRight className="w-4 h-4 text-muted shrink-0" aria-hidden="true" />
+        </button>
       )}
 
       {onNew && (

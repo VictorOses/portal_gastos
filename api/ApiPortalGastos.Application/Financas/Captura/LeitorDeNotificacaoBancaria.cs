@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace ApiPortalGastos.Application.Financas.Captura;
 
 /// <summary>Compra lida da notificação do banco. O horário é o de Brasília, como no texto.</summary>
-public sealed record CompraLida(string Loja, decimal Valor, DateOnly Data, TimeOnly Hora, string FinalDoCartao);
+public sealed record CompraLida(string Loja, decimal Valor, DateOnly Data, TimeOnly Hora, string FinalDoCartao, string? NomeDoCartao = null);
 
 /// <summary>
 /// Lê a frase que o banco envia ao aprovar uma compra. Em vez de um regex por banco (frase inteira),
@@ -15,7 +15,7 @@ public sealed record CompraLida(string Loja, decimal Valor, DateOnly Data, TimeO
 /// Nubank: "Sua compra no cartão final 1234 no valor de R$ 9,99, dia 15/12/2026 às 13:24, em LOJA EXEMPLO   SAO PAULO   BRA, foi aprovada."
 /// C6 Bank: "Compra aprovada no cartão final 1234, de R$ 9,99, em LOJA EXEMPLO   SAO PAULO   BRA, em 15/12/2026, às 13:24."
 /// Itaú: "Compra aprovada de R$ 9,99 em LOJA EXEMPLO no dia 15/12 às 13:24 no seu cartão NOME." (sem final do
-/// cartão, que fica vazio, e sem ano)
+/// cartão, que fica vazio, e sem ano; o nome do cartão vai à parte)
 /// Qualquer outro texto (saldo, código, alerta, propaganda) não é reconhecido e é descartado sem ser guardado.
 /// </summary>
 public static partial class LeitorDeNotificacaoBancaria
@@ -35,6 +35,10 @@ public static partial class LeitorDeNotificacaoBancaria
 
     [GeneratedRegex(@"cart[ãa]o\s+final\s+(?<final>\d{4})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex FinalDoCartaoRegex();
+
+    // Nome do cartão (Itaú). Só logo depois da hora, onde o banco o coloca: solta, a regra pegaria outras palavras da frase.
+    [GeneratedRegex(@"\d{1,2}:\d{2}\s+no\s+seu\s+cart[ãa]o\s+(?>(?:de\s+(?:cr[ée]dito|d[ée]bito)\b\s*)?)(?!final\b)(?<nome>[^.,\r\n]+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex NomeDoCartaoRegex();
 
     [GeneratedRegex(@"R\$\s*(?<valor>\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ValorRegex();
@@ -90,7 +94,9 @@ public static partial class LeitorDeNotificacaoBancaria
         if (!TimeOnly.TryParseExact(mHora.Value, ["H:mm", "HH:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var hora)) return null;
 
         var loja = ExtrairLoja(lojaBruta);
-        return loja.Length == 0 ? null : new CompraLida(loja, valor, data, hora, mFinal.Groups["final"].Value);
+        if (loja.Length == 0) return null;
+        var nome = mFinal.Success ? string.Empty : NomeDoCartaoRegex().Match(texto).Groups["nome"].Value.Trim();
+        return new CompraLida(loja, valor, data, hora, mFinal.Groups["final"].Value, nome.Length == 0 ? null : nome);
     }
 
     private static DateOnly? LerData(string texto, DateOnly hoje)

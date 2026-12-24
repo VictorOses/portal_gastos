@@ -3,6 +3,7 @@ import { AppState, Category, CategoriaGasto, CreditCard, HistoryPoint, Insights,
 import { plain } from './question';
 import { readQuestion } from './questionReader';
 import { createMatcher, filterResult } from './search';
+import { cardOfIdentifier, identifierError, identifierKey, IDENTIFIERS_PER_CARD, withIdentifier } from './cardIdentity';
 import { valueOnCard } from './finance';
 import { ApiError, ImportResult } from './apiError';
 import type { PortalApi } from './api';
@@ -542,6 +543,30 @@ function validateCard(card: Omit<CreditCard, 'id'>) {
   if (!(card.closingDay >= 1 && card.closingDay <= 31)) throw new ApiError(400, 'O dia de fechamento deve estar entre 1 e 31.');
 }
 
+function validIdentifiers(texts: string[]) {
+  const problem = texts.map(identifierError).find(Boolean);
+  if (problem) throw new ApiError(400, problem);
+  const list = texts.reduce(withIdentifier, []);
+  if (list.length > IDENTIFIERS_PER_CARD) throw new ApiError(400, `Cada cartão pode ter até ${IDENTIFIERS_PER_CARD} identificações.`);
+  return list;
+}
+
+/** Cada identificação aponta para um cartão só: sai dos outros */
+function takeIdentifiers(cards: MockCard[], owner: MockCard, identifiers: string[]) {
+  const keys = new Set(identifiers.map(identifierKey));
+  cards.filter(c => c !== owner).forEach(c => {
+    c.identifiers = c.identifiers?.filter(i => !keys.has(identifierKey(i)));
+  });
+  owner.identifiers = identifiers;
+}
+
+function ensureFreeIdentifiers(cards: MockCard[], identifiers: string[], ownId?: string) {
+  for (const identifier of identifiers) {
+    const owner = cardOfIdentifier(cards.filter(c => c.active && c.id !== ownId), identifier);
+    if (owner) throw new ApiError(400, `“${identifier}” já identifica o cartão ${owner.name}.`);
+  }
+}
+
 /** Termo vazio = todos os gastos do período */
 function findExpenses(data: MockUserData, term: string, from: string, to: string): SearchResult {
   const text = term.trim();
@@ -687,6 +712,14 @@ function importState(state: AppState): { data: Omit<MockUserData, 'hiddenCategor
       throw new ApiError(400, `Cartão "${c.name}": ${(e as Error).message}`);
     }
     return { ...card, id: c.id, active: c.active !== false, createdAt: now + i };
+  });
+  // Repetida em dois cartões: fica com o primeiro ativo
+  const seen = new Set<string>();
+  [...state.cards].sort((a, b) => Number(a.active === false) - Number(b.active === false)).forEach(c => {
+    const own = (c.identifiers ?? []).filter(i => !identifierError(i) && !seen.has(identifierKey(i))).reduce(withIdentifier, []);
+    own.forEach(i => seen.add(identifierKey(i)));
+    const card = cards.find(x => x.id === c.id);
+    if (card) card.identifiers = own;
   });
 
   const ignored: string[] = [];
@@ -858,7 +891,7 @@ export function createMockApi(getToken: () => string | null, onUnauthorized: () 
     return card;
   };
 
-  const publicCard = ({ id, name, limit, closingDay }: MockCard): CreditCard => ({ id, name, limit, closingDay });
+  const publicCard = ({ id, name, limit, closingDay, identifiers }: MockCard): CreditCard => ({ id, name, limit, closingDay, identifiers: identifiers ?? [] });
 
   // Dados salvos antes das tags ganham as sugestões, como uma conta nova
   const userTags = (data: MockUserData) => (data.tags ??= suggestedTags());
@@ -997,16 +1030,29 @@ export function createMockApi(getToken: () => string | null, onUnauthorized: () 
 
     createCard: card => withUser(data => {
       validateCard(card);
+      const identifiers = validIdentifiers(card.identifiers ?? []);
+      ensureFreeIdentifiers(data.cards, identifiers);
       const created: MockCard = { ...card, name: card.name.trim(), id: newId(), active: true, createdAt: Date.now() };
       data.cards.push(created);
+      takeIdentifiers(data.cards, created, identifiers);
       return publicCard(created);
     }),
 
     updateCard: (id, card) => withUser(data => {
       const current = findCard(data, id);
       validateCard(card);
+      const identifiers = card.identifiers && validIdentifiers(card.identifiers);
+      if (identifiers) ensureFreeIdentifiers(data.cards, identifiers, id);
       Object.assign(current, { name: card.name.trim(), limit: card.limit, closingDay: card.closingDay });
+      if (identifiers) takeIdentifiers(data.cards, current, identifiers);
       return publicCard(current);
+    }),
+
+    identifyCard: (id, identifier) => withUser(data => {
+      const card = findCard(data, id);
+      if (!card.active) throw new ApiError(404, 'Cartão não encontrado.');
+      takeIdentifiers(data.cards, card, validIdentifiers([...(card.identifiers ?? []), identifier]));
+      return data.cards.filter(c => c.active).sort((a, b) => a.createdAt - b.createdAt).map(publicCard);
     }),
 
     deleteCard: id => withUser(data => {

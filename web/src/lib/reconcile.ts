@@ -2,7 +2,7 @@
  * Regras da tela de conciliação: como as compras são reunidas na lista e o que é gravado
  * quando o usuário inclui o que falta. Sem React, para ficar fácil de ler e conferir.
  */
-import { InvoiceAnalysis, InvoiceGroup, InvoiceLinkInput, InvoicePurchase, InvoiceStatus, Transaction, TransactionDraft } from '../types';
+import { InvoiceAnalysis, InvoiceGroup, InvoiceLinkInput, InvoiceMatch, InvoicePurchase, InvoiceStatus, Transaction, TransactionDraft } from '../types';
 
 /** Resposta do usuário para "é a mesma compra?" (vale só durante a conferência) */
 export type Resolution = 'same' | 'other';
@@ -19,9 +19,27 @@ export interface Entry {
   group?: InvoiceGroup;
 }
 
+/** De qual fatura (e cartão) a compra veio */
+export interface EntrySource {
+  invoiceKey: string;
+  cardId: string;
+}
+
+export interface SourcedEntry extends EntrySource {
+  entry: Entry;
+}
+
+export type SourcedPurchase = InvoicePurchase & EntrySource;
+
+/** Linha de uma das faturas enviadas */
+export interface InvoiceLine {
+  invoiceKey: string;
+  line: number;
+}
+
 export interface NewEntryForm {
   key: string;
-  purchases: InvoicePurchase[];
+  purchases: SourcedPurchase[];
   /** Só para várias compras: um grupo ou um lançamento para cada */
   mode: 'group' | 'split';
   name: string;
@@ -30,10 +48,10 @@ export interface NewEntryForm {
 }
 
 export type ReconcileAction =
-  | { type: 'add'; category: InvoiceCategory; draft: TransactionDraft; lines: number[]; links: InvoiceLinkInput[] }
-  | { type: 'update'; id: string; draft: TransactionDraft; lines: number[]; links: InvoiceLinkInput[] };
+  | { type: 'add'; category: InvoiceCategory; draft: TransactionDraft; lines: InvoiceLine[]; links: InvoiceLinkInput[] }
+  | { type: 'update'; id: string; draft: TransactionDraft; lines: InvoiceLine[]; links: InvoiceLinkInput[] };
 
-const DESCRIPTION_MAX = 120;
+export const DESCRIPTION_MAX = 120;
 
 const cents = (value: number) => Math.round(value * 100);
 export const sumValues = (values: number[]) => values.reduce((total, v) => total + cents(v), 0) / 100;
@@ -56,6 +74,11 @@ export const cleanName = (description: string) => description.replace(/\s*\(\d{2
 
 /** Descrições da fatura reunidas num cartão da lista, sem repetir */
 export const entryDescriptions = (entry: Entry) => [...new Set(entry.purchases.map(p => p.description))];
+
+export const sourcedPurchases = ({ entry, invoiceKey, cardId }: SourcedEntry): SourcedPurchase[] =>
+  entry.purchases.map(p => ({ ...p, invoiceKey, cardId }));
+
+const linesOf = (purchases: SourcedPurchase[]): InvoiceLine[] => purchases.map(p => ({ invoiceKey: p.invoiceKey, line: p.line }));
 
 const linksFor = (purchases: InvoicePurchase[], link: Omit<InvoiceLinkInput, 'description'>): InvoiceLinkInput[] =>
   [...new Set(purchases.map(p => p.description))].map(description => ({ ...link, description }));
@@ -122,9 +145,18 @@ export function splitIgnored(all: Entry[], ignoredLines: number[]) {
 
 export const entryTotal = (entry: Entry) => sumValues(entry.purchases.map(p => p.value));
 
+/** Lançamento que parece ser a compra, mas com outro valor (numa soma de várias compras a comparação não vale) */
+export function differentValue(entry: Entry): InvoiceMatch | undefined {
+  const { match } = entry.purchases[0];
+  if (entry.status !== 'possible' || entry.group || !match) return undefined;
+  return cents(match.value) === cents(entryTotal(entry)) ? undefined : match;
+}
+
 /** Quanto falta anotar */
 export function missingValue(entry: Entry) {
   if (entry.status === 'pending') return entryTotal(entry);
+  const different = differentValue(entry);
+  if (different) return Math.max(sumValues([entryTotal(entry), -different.value]), 0);
   if (entry.status === 'partial') return Math.max(entry.group?.difference ?? 0, 0);
   return 0;
 }
@@ -150,7 +182,8 @@ export function missingItems(entry: Entry, monthKey: string) {
  * Acrescenta ao lançamento o que falta; lançamento simples vira um grupo com o valor atual como primeiro item.
  * O que entra veio da fatura de `cardId`: se o cartão do grupo é outro (ou nenhum), o item leva o cartão dele.
  */
-export function completeGroup(transaction: Transaction, entry: Entry, cardId: string, monthKey: string): ReconcileAction {
+export function completeGroup(transaction: Transaction, source: SourcedEntry, monthKey: string): ReconcileAction {
+  const { entry, cardId } = source;
   const current = transaction.items?.length
     ? transaction.items.map(({ id: _id, ...item }) => item)
     : [{ description: transaction.description, value: transaction.value, date: transaction.date }];
@@ -159,7 +192,7 @@ export function completeGroup(transaction: Transaction, entry: Entry, cardId: st
   return {
     type: 'update',
     id: transaction.id,
-    lines: entry.purchases.map(p => p.line),
+    lines: linesOf(sourcedPurchases(source)),
     links: linksFor(entry.purchases, { appName: cleanName(transaction.description), category: transaction.category, tagId: transaction.tagId }),
     draft: {
       description: transaction.description,
@@ -173,8 +206,31 @@ export function completeGroup(transaction: Transaction, entry: Entry, cardId: st
   };
 }
 
-export function buildAdditions(forms: NewEntryForm[], cardId: string, monthKey: string): ReconcileAction[] {
+/** O lançamento como está, pronto para ser gravado de novo (é o que o Desfazer usa) */
+export function draftOf({ id: _id, category: _category, items, ...draft }: Transaction): TransactionDraft {
+  return { ...draft, items: items?.map(({ id: _itemId, ...item }) => item) };
+}
+
+/** Passa o valor da fatura para o lançamento (ou para o item do grupo). Nulo = ele mudou e não dá mais para corrigir */
+export function correctValue(transaction: Transaction, match: InvoiceMatch, value: number): TransactionDraft | null {
+  const draft = draftOf(transaction);
+  if (!match.itemId) return transaction.items?.length ? null : { ...draft, value };
+  const index = transaction.items?.findIndex(i => i.id === match.itemId) ?? -1;
+  if (index < 0 || !draft.items) return null;
+  const items = draft.items.map((item, i) => i === index ? { ...item, value } : item);
+  return { ...draft, items, value: sumValues(items.map(i => i.value)) };
+}
+
+/** Tira um item do grupo. Nulo = era o único: é o lançamento inteiro que sai */
+export function withoutItem(transaction: Transaction, itemId: string): TransactionDraft | null {
+  const items = draftOf({ ...transaction, items: transaction.items?.filter(i => i.id !== itemId) }).items ?? [];
+  return items.length > 0 ? { ...draftOf(transaction), items, value: sumValues(items.map(i => i.value)) } : null;
+}
+
+export function buildAdditions(forms: NewEntryForm[], monthKey: string): ReconcileAction[] {
   return forms.flatMap((form): ReconcileAction[] => {
+    // Compras de vários cartões num grupo só: ele fica no cartão da primeira, e os itens dos outros levam o seu
+    const { cardId } = form.purchases[0];
     const base = { cardId, tagId: form.tagId || undefined, recurring: false };
 
     if (form.purchases.length > 1 && form.mode === 'group') {
@@ -182,11 +238,12 @@ export function buildAdditions(forms: NewEntryForm[], cardId: string, monthKey: 
         description: describe(p.description, p.date, monthKey),
         value: p.value,
         date: dateInMonth(p.date, monthKey),
+        cardId: p.cardId === cardId ? undefined : p.cardId,
       }));
       return [{
         type: 'add',
         category: form.category,
-        lines: form.purchases.map(p => p.line),
+        lines: linesOf(form.purchases),
         links: linksFor(form.purchases, { appName: cleanName(form.name), category: form.category, tagId: base.tagId }),
         draft: {
           ...base,
@@ -203,7 +260,7 @@ export function buildAdditions(forms: NewEntryForm[], cardId: string, monthKey: 
       return {
         type: 'add' as const,
         category: form.category,
-        lines: [p.line],
+        lines: linesOf([p]),
         links: linksFor([p], { appName: cleanName(form.name), category: form.category, tagId: base.tagId }),
         draft: {
           ...base,

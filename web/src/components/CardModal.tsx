@@ -7,6 +7,8 @@ import { ModalShell } from './ModalShell';
 import { CurrencyInput } from './CurrencyInput';
 import { CardThumb } from './CardThumb';
 import { cardBrand } from '../lib/cardBrand';
+import { identifierError, withIdentifier } from '../lib/cardIdentity';
+import { CardIdentifiers } from './CardIdentifiers';
 
 const inputClass = "w-full min-h-[44px] bg-canvas border border-edge rounded-xl px-4 py-2.5 text-sm placeholder:text-muted focus:outline-none focus:border-accent transition-colors";
 const labelClass = "block text-xs font-semibold text-soft mb-1.5";
@@ -15,14 +17,19 @@ interface CardDraft {
   name: string;
   limit: string;
   closingDay: string;
+  identifiers: string[];
+  /** Final digitado e ainda não adicionado */
+  newIdentifier: string;
 }
 
-const EMPTY_DRAFT: CardDraft = { name: '', limit: '', closingDay: '' };
+const EMPTY_DRAFT: CardDraft = { name: '', limit: '', closingDay: '', identifiers: [], newIdentifier: '' };
 
 const toDraft = (card: CreditCard): CardDraft => ({
   name: card.name,
   limit: card.limit > 0 ? card.limit.toFixed(2) : '',
   closingDay: String(card.closingDay),
+  identifiers: card.identifiers ?? [],
+  newIdentifier: '',
 });
 
 interface CardFormProps {
@@ -45,7 +52,7 @@ function CardForm({ title, draft, onChange, onSubmit, onCancel, isEditing }: Car
   const name = draft.name.trim();
   const bank = cardBrand(name).bank;
 
-  const updateField = (field: keyof CardDraft, value: string) => {
+  const updateField = (field: 'name' | 'limit' | 'closingDay', value: string) => {
     onChange({ ...draft, [field]: value });
     setError('');
   };
@@ -61,8 +68,12 @@ function CardForm({ title, draft, onChange, onSubmit, onCancel, isEditing }: Car
     if (isNaN(limit) || limit < 0) return setError('Informe um limite válido.');
     if (!Number.isInteger(closingDay) || closingDay < 1 || closingDay > 31) return setError('O dia de fechamento deve estar entre 1 e 31.');
 
+    const pending = draft.newIdentifier.trim();
+    const identifierProblem = pending && identifierError(pending);
+    if (identifierProblem) return setError(identifierProblem);
+
     setIsSaving(true);
-    await onSubmit({ name, limit, closingDay });
+    await onSubmit({ name, limit, closingDay, identifiers: pending ? withIdentifier(draft.identifiers, pending) : draft.identifiers });
     setIsSaving(false);
   };
 
@@ -117,6 +128,16 @@ function CardForm({ title, draft, onChange, onSubmit, onCancel, isEditing }: Car
           />
         </div>
       </div>
+      <CardIdentifiers
+        identifiers={draft.identifiers}
+        pending={draft.newIdentifier}
+        onChange={(identifiers, newIdentifier) => {
+          onChange({ ...draft, identifiers, newIdentifier });
+          setError('');
+        }}
+        inputClass={inputClass}
+        labelClass={labelClass}
+      />
       {error && <p role="alert" className="text-xs text-bad">{error}</p>}
       <div className="flex gap-2">
           <button
