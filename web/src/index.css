@@ -263,6 +263,18 @@ body {
   }
 }
 
+/* O Safari do iPhone dá ao campo de data uma largura própria, que ignora o w-full e vaza da tela,
+   e centraliza o texto. Sem a aparência nativa ele segue as classes como os outros campos. */
+input[type='date'] {
+  -webkit-appearance: none;
+  appearance: none;
+  min-width: 0;
+}
+
+input[type='date']::-webkit-date-and-time-value {
+  text-align: left;
+}
+
 
 /* ---------- Animações curtas da interface ----------
    Sempre "backwards": ao terminar não sobra transform, que prenderia as janelas fixas dentro do elemento. */

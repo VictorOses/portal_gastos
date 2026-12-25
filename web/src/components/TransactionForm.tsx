@@ -66,6 +66,8 @@ interface FormState {
 }
 
 const inputClass = "w-full min-h-[44px] bg-canvas border border-edge rounded-xl px-3 py-2 text-sm placeholder:text-muted focus:outline-none focus:border-accent";
+// Na coluna de 11rem, este recuo deixa caber "25 de dez. de 2026" em 16px, como o iPhone escreve a data
+const dateInputClass = cn(inputClass, "px-2.5");
 const labelClass = "block text-xs font-semibold text-soft mb-1.5";
 
 const defaultDate = (monthKey: string) => {
@@ -348,7 +350,7 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
           />
         </div>
         <div className="grid grid-cols-2 gap-2">
-          <div>
+          <div className="min-w-0">
             <label htmlFor={`${rowId}-value`} className={labelClass}>Valor (R$)</label>
             <CurrencyInput
               id={`${rowId}-value`}
@@ -358,7 +360,7 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
               onChange={v => updateItemRow(row.key, 'value', v)}
             />
           </div>
-          <div>
+          <div className="min-w-0">
             <label htmlFor={`${rowId}-date`} className={labelClass}>{config.dayOnly ? 'Dia' : 'Data'}</label>
             {config.dayOnly ? (
               <DayInput id={`${rowId}-date`} monthKey={monthKey} className={inputClass} value={row.date} onChange={date => updateItemRow(row.key, 'date', date)} />
@@ -368,7 +370,7 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
                 type="date"
                 min={dateMin}
                 max={dateMax}
-                className={inputClass}
+                className={dateInputClass}
                 value={row.date}
                 onChange={e => updateItemRow(row.key, 'date', e.target.value)}
               />
@@ -474,7 +476,7 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
         </p>
       )}
 
-      <div className={cn(!form.grouped && "grid gap-2", !form.grouped && (config.dayOnly ? "grid-cols-[1fr_5rem]" : "grid-cols-[1fr_9rem]"))}>
+      <div className={cn(!form.grouped && "grid gap-2", !form.grouped && (config.dayOnly ? "grid-cols-[1fr_5rem]" : "grid-cols-[minmax(0,1fr)_11rem]"))}>
         <div className="min-w-0">
           <label htmlFor={`${fieldId}-desc`} className={labelClass}>Descrição</label>
           <input
@@ -496,7 +498,7 @@ export function TransactionForm({ category, monthKey, cards, tags, onCreateTag, 
                 type="date"
                 min={dateMin}
                 max={dateMax}
-                className={inputClass}
+                className={dateInputClass}
                 value={form.date}
                 onChange={e => updateField('date', e.target.value)}
               />
